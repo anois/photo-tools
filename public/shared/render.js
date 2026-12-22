@@ -108,6 +108,20 @@
       + ' · ' + Math.abs(b).toFixed(4) + '°' + (b >= 0 ? 'E' : 'W');
   }
 
+  // A place as people copy it from a map or type it: "39.9042, 116.4074",
+  // "39.9042N 116.4074E", "39.9042°N · 116.4074°E". → { latitude, longitude }
+  // as numbers, null for anything else.
+  const GPS_TEXT = /^([+-]?\d+(?:\.\d+)?)\s*°?\s*([NSEW]?)[\s,;·]+([+-]?\d+(?:\.\d+)?)\s*°?\s*([NSEW]?)$/;
+  function parseGps(text) {
+    const m = GPS_TEXT.exec(String(text).normalize('NFKC').replace(/−/g, '-').trim().toUpperCase());
+    if (!m) return null;
+    const signed = function (n, side) { return side === 'S' || side === 'W' ? -Math.abs(n) : Number(n); };
+    let a = { n: signed(m[1], m[2]), side: m[2] }, b = { n: signed(m[3], m[4]), side: m[4] };
+    if (/[EW]/.test(a.side) || /[NS]/.test(b.side)) { const first = a; a = b; b = first; }
+    if (/[EW]/.test(a.side) || /[NS]/.test(b.side)) return null;   // two of the same
+    return Math.abs(a.n) <= 90 && Math.abs(b.n) <= 180 ? { latitude: a.n, longitude: b.n } : null;
+  }
+
   // LensInfo is a 4-element array [minFocal, maxFocal, maxApMin, maxApMax] that
   // most cameras write even when LensModel is blank. We synthesize a readable
   // "18-50mm F2.8" / "24-70mm F2.8-4" / "50mm F1.4" string so prime and
@@ -795,6 +809,7 @@
     ['radiusOverride', 'captionOverlayTextLift', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']
       .forEach(function (k) { if (cfg[k] != null) layoutOpts[k] = cfg[k]; });
     if (cfg.captionForceOverlay) layoutOpts.captionForceOverlay = true;
+    if (cfg.captionSide) layoutOpts.captionPrefer = cfg.captionSide;
     if (cfg.instaxSlab != null && cfg.frame === 'instax') {
       layoutOpts.extraBottom = Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
     }
@@ -2424,6 +2439,7 @@
     formatBrand: formatBrand,
     formatDate: formatDate,
     formatGps: formatGps,
+    parseGps: parseGps,
     escapeXml: escapeXml,
 
     // Layout

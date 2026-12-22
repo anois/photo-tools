@@ -69,6 +69,14 @@ for (const captionOverlayTextLift of [0, 32, 120]) {
 for (const topTemplate of ['brand-model', 'brand-only', 'wordmark']) {
   on(['frosted-noir', 'torn', 'slide-mount'], `badge-${topTemplate}`, { topTemplate, paddingTop: 180 });
 }
+// The side the caption was told to be on. `main` does not know the key.
+const chosen = (id, frame, captionSide, cfg) => add(`caption-side-${id}/${frame}`, { frame, captionSide, ...cfg }, { parityOnly: true });
+for (const frame of ['gallery-white', 'slide-mount']) chosen('top', frame, 'top', { paddingTop: 180 });
+for (const frame of ['frosted-noir', 'film-mf']) {
+  chosen('left', frame, 'left', { paddingLeft: 200, template: 'spec-rail' });
+  chosen('right', frame, 'right', { paddingRight: 200, template: 'tech-stack' });
+}
+chosen('no-room', 'gallery-white', 'left', { paddingLeft: 10 });
 on(['frosted-noir', 'film-35', 'halftone'], 'frameless', { frameless: true });
 add('frameless-all', { frame: 'halftone', frameless: true, crop, rotation: 7.5, customLogo: SEAL });
 

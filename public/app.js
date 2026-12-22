@@ -47,6 +47,9 @@ function defaultCfg() {
     // true = force overlay placement regardless of available padding,
     // for "watermark stamped inside the photo" looks (e.g. authentic film).
     captionForceOverlay: false,
+    // 'top' | 'left' | 'right': where the caption goes if it fits there.
+    // null = below the photo, or wherever there is room.
+    captionSide: null,
     // [frame-specific cfg keys harnessed below via R.collectFrameCfgDefaults]
     // Top-of-frame badge (cfg.topTemplate). Independent of bottom caption —
     // stamps brand identity into the frame's top padding. 'none' = no badge.
@@ -154,12 +157,14 @@ const els = {
   frameStrip: document.getElementById('frame-strip'),
   frameKnobs: document.getElementById('frame-knobs'),
   framelessNote: document.getElementById('frameless-note'),
-  templateSeg: document.getElementById('template-seg'),
+  templateStrip: document.getElementById('template-strip'),
+  templateHint: document.getElementById('template-compat-hint'),
   format: document.getElementById('format'),
   quality: document.getElementById('quality'),
-  captionOverlayToggle: document.getElementById('caption-overlay-toggle'),
+  captionSide: document.getElementById('caption-side'),
+  captionSideNote: document.getElementById('caption-side-note'),
   topTemplateSeg: document.getElementById('top-template-seg'),
-  notationNoCaptionHint: document.getElementById('notation-nocaption-hint'),
+  captionNoneNote: document.getElementById('caption-none-note'),
   lookToOthersBtn: document.getElementById('look-to-others'),
   lookBtn: document.getElementById('look-btn'),
   lookBtnName: document.getElementById('look-btn-name'),
@@ -171,7 +176,7 @@ const els = {
   lookSaveBtn: document.getElementById('look-save-btn'),
   lookShareBtn: document.getElementById('look-share-btn'),
   lookPasteBtn: document.getElementById('look-paste-btn'),
-  showFields: document.getElementById('show-fields'),
+  infoFields: document.getElementById('info-fields'),
   signatureInput: document.getElementById('signature-input'),
   signaturePreview: document.getElementById('signature-preview'),
   signaturePreviewImg: document.getElementById('signature-preview-img'),
@@ -210,20 +215,6 @@ const els = {
   dropHint: document.getElementById('drop-hint'),
   exifWarn: document.getElementById('exif-warn'),
   railPos: document.getElementById('rail-pos'),
-  exif: {
-    make: document.getElementById('exif-make'),
-    model: document.getElementById('exif-model'),
-    focalLength: document.getElementById('exif-focalLength'),
-    fNumber: document.getElementById('exif-fNumber'),
-    exposureTime: document.getElementById('exif-exposureTime'),
-    iso: document.getElementById('exif-iso'),
-    lensModel: document.getElementById('exif-lensModel'),
-    dateTimeOriginal: document.getElementById('exif-dateTimeOriginal'),
-    author: document.getElementById('exif-author'),
-    flash: document.getElementById('exif-flash'),
-    latitude: document.getElementById('exif-latitude'),
-    longitude: document.getElementById('exif-longitude')
-  }
 };
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -269,19 +260,16 @@ function refreshLocaleSensitive() {
   TOAST.repaint();
   const cfg = activeCfg();
   paintKnobs(cfg);
-  // Empty rail and EXIF warning re-render from canonical state too.
   renderRail();
-  const active = state.files[state.activeIdx];
-  updateExifWarn(active ? active.normalized : null);
+  paintDetected();
+  paintSideNote();
   // The factory tiles carry data-i18n; the saved looks name their frame.
   renderLookUserList();
   syncLookValueDisplay();
   syncMetadata();
   syncQualityHelp();
   syncCollageFromActive();
-  // Template-compat hint copy comes from the i18n dictionary, so flip
-  // languages while the hint is visible needs a repaint.
-  refreshTemplateCompatHint();
+  paintTemplates(cfg);
 }
 
 // ─── Asset bundle: pre-baked logos.json + base64-inlined fonts.css ───────
@@ -300,78 +288,6 @@ async function uploadForExif(file) {
 function hasMeaningfulExif(n) {
   if (!n) return false;
   return !!(n.make || n.model || n.focalLength || n.fNumber || n.exposureTime || n.iso || n.lensModel || n.date);
-}
-
-function updateExifWarn(normalized) {
-  const showWarn = !hasMeaningfulExif(normalized);
-  els.exifWarn.hidden = !showWarn;
-  els.exifWarn.innerHTML = showWarn ? T('exif.warn') : '';
-}
-
-// Phase 13 (1.9.1) — Notebook double-column. The EXIF inputs now hold
-// ONLY the user's override (or empty when unset); the AUTO column is a
-// separate read-only display populated from `normalized` here. This
-// makes "what's detected" vs "what you wrote" visually clear, replacing
-// the old single-column merged input where the two values commingled.
-//
-// Call sites haven't changed; populateExifInputs(normalized) still does
-// what it always did (refresh display after EXIF parse / photo switch),
-// it just LOCATES the auto-detected values in the AUTO column now.
-function populateExifInputs(normalized) {
-  if (!normalized) normalized = {};
-  // Clear inputs — they only carry override values from this point.
-  for (const el of Object.values(els.exif)) el.value = '';
-  // Populate the AUTO column with the formatted auto-detected values.
-  populateExifAutoDisplay(normalized);
-}
-
-// Fills the .notebook-auto spans with each detected EXIF field's value.
-// Field-name mapping below matches the data-auto-field attributes on
-// the notebook rows in index.html.
-function populateExifAutoDisplay(normalized) {
-  normalized = normalized || {};
-  const set = (field, raw) => {
-    const el = document.querySelector('.notebook-auto[data-auto-field="' + field + '"]');
-    if (!el) return;
-    let v = raw;
-    if (v == null || v === '' || (typeof v === 'number' && !isFinite(v))) {
-      el.textContent = '—';
-    } else {
-      el.textContent = String(v);
-    }
-  };
-  set('make', normalized.make);
-  set('model', normalized.model);
-  set('focal', normalized.focalLength ? (parseFloat(normalized.focalLength) || normalized.focalLength) : '');
-  set('aperture', normalized.fNumber ? String(normalized.fNumber).replace(/^F/, '') : '');
-  set('shutter', normalized.exposureTime ? String(normalized.exposureTime).replace(/s$/, '') : '');
-  set('iso', normalized.iso ? String(normalized.iso).replace(/^ISO/, '') : '');
-  set('lens', normalized.lensModel);
-  set('date', normalized.date);
-  set('author', normalized.author);
-  set('flash', normalized.flashFired ? 'Fired' : (normalized.flash ? 'Off' : ''));
-  set('latitude', typeof normalized.latitude === 'number' ? normalized.latitude.toFixed(4) : '');
-  set('longitude', typeof normalized.longitude === 'number' ? normalized.longitude.toFixed(4) : '');
-}
-
-// Mark .notebook-row[data-overridden="true"] when its input holds a value,
-// so CSS strikes through the AUTO column for that row. Called after every
-// cfg sync + EXIF input event.
-function refreshNotebookOverriddenState() {
-  const inputs = document.querySelectorAll('.notebook-row .notebook-handwriting');
-  inputs.forEach((inp) => {
-    const row = inp.closest('.notebook-row');
-    if (!row) return;
-    const v = inp.value ? String(inp.value).trim() : '';
-    row.dataset.overridden = v ? 'true' : 'false';
-  });
-}
-
-function applyOverrideToInputs(override) {
-  for (const [k, v] of Object.entries(override || {})) {
-    if (els.exif[k]) els.exif[k].value = v;
-  }
-  refreshNotebookOverriddenState();
 }
 
 // Compose the EXIF object the renderer sees: auto-parsed normalized base with
@@ -483,6 +399,7 @@ function endHeld() {
 }
 
 let pictureOf = null;   // the photo of the last render
+let layoutShown = null; // and where everything is on it
 async function doRender() {
   const active = state.files[state.activeIdx];
   if (!active || !state.logos || held || stage.tool === 'crop') return;
@@ -501,7 +418,7 @@ async function doRender() {
     // collage / rotation / crop) — same drift-proofing pattern as 1.10.4's
     // applyFrameToAll. Adding a new frame.cfg knob to a frame file now
     // propagates to the preview path automatically.
-    await CR.renderPreview(els.canvas, {
+    layoutShown = await CR.renderPreview(els.canvas, {
       file: active.file,
       partnerFiles: active.partnerFiles,
       cfg: snapshotCfgForRender(active.cfg),
@@ -522,6 +439,7 @@ async function doRender() {
   } finally {
     state.rendering = false;
     pictureOf = active;
+    paintSideNote();
     els.previewLoading.hidden = true;
     if (!stage.tool && !state.pendingRender && !renderRAF) delete els.canvasPane.dataset.tool;
     if (held) {
@@ -1115,7 +1033,7 @@ const TESTSTRIP = (() => {
 
 // ─── Panel controls ──────────────────────────────────────────────────────
 // The rows with a value label come from ui/knobs.js.
-const { setKnob, paintKnobs } = window.createKnobs({
+const { setKnob, writeKnobs, paintKnobs } = window.createKnobs({
   activeCfg,
   defaults: lookDefaults,
   paintOthers: paintSwitches,
@@ -1127,16 +1045,18 @@ const { setKnob, paintKnobs } = window.createKnobs({
 function paintSwitches(cfg) {
   const frame = R.FRAMES[cfg.frame];
   setSegActive(els.topTemplateSeg, cfg.topTemplate || 'none');
-  els.captionOverlayToggle.checked = !!cfg.captionForceOverlay;
+  setSegActive(els.captionSide, sideOf(cfg));
+  els.captionSide.querySelector('[data-val="top"]').disabled = !!frame.patternOnTop;
   setSegActive(els.frameStrip, activeTile(cfg));
-  // Dims the caption zone, which does nothing without a frame.
-  document.body.classList.toggle('is-frameless', !!cfg.frameless);
   for (const e of document.querySelectorAll('[data-with-margin]')) e.hidden = !!cfg.frameless;
   els.framelessNote.hidden = !cfg.frameless;
   els.frameKnobs.hidden = !!cfg.frameless && !frame.fx;
   els.customBgBlock.hidden = !!cfg.frameless || frame.bg.type !== 'frosted';
-  // Halftone has no caption, so the caption controls do nothing there.
-  els.notationNoCaptionHint.hidden = !frame.noCaption;
+  const noCaption = !!cfg.frameless || !!frame.noCaption;
+  for (const e of document.querySelectorAll('[data-with-caption]')) e.hidden = noCaption;
+  els.captionNoneNote.hidden = !noCaption;
+  els.captionNoneNote.textContent = noCaption ? T(frame.noCaption ? 'caption.noneHere' : 'caption.noneWithoutFrame') : '';
+  paintSideNote();
   TESTSTRIP.refresh();
 }
 
@@ -1154,16 +1074,13 @@ function syncControlsFromCfg(cfg) {
   }
   if (cfg.frame && !R.FRAMES[cfg.frame]) cfg.frame = DEFAULT_FRAME;
   syncRatio(cfg.aspect);
-  setSegActive(els.templateSeg, cfg.template);
-  refreshTemplateCompatHint();
+  paintTemplates(cfg);
   paintKnobs(cfg);
-  els.showFields.querySelectorAll('input[type=checkbox]').forEach((cb) => {
-    cb.checked = !!cfg.showFields[cb.dataset.key];
-  });
+  paintInfo(cfg);
+  paintDetected();
   syncSignatureFromCfg(cfg);
   syncCollageFromActive();
   syncCustomBgFromCfg(cfg);
-  refreshNotebookOverriddenState();
   showChosen();
 }
 
@@ -1378,15 +1295,10 @@ async function selectFile(idx) {
   if (!f) return;
   syncControlsFromCfg(f.cfg);
   syncLookValueDisplay();
-  populateExifInputs(f.normalized);
-  applyOverrideToInputs(f.cfg.exifOverride);
-  if (f.normalized) updateExifWarn(f.normalized);
-  else {
-    els.exifWarn.hidden = true;
+  if (!f.normalized) {
     const failed = await f.exifReady;
     if (state.files[state.activeIdx] !== f) return;   // another photo by now
-    populateExifAutoDisplay(f.normalized);
-    updateExifWarn(f.normalized);
+    paintDetected();
     if (failed) setStatus('status.exifFail', 'err', { msg: failed.message });
   }
   refreshExportButtons();
@@ -1422,7 +1334,6 @@ function removeFile(idx) {
   if (state.files.length === 0) {
     clearActivePreview();
     syncControlsFromCfg(state.draftCfg);
-    populateExifInputs(null);
     renderRail();
     return;
   }
@@ -1575,14 +1486,14 @@ els.fileInput.addEventListener('change', async () => {
   els.fileInput.value = '';
 });
 
-// ─── Tiles: the photo itself wearing each frame and each look ────────────
+// ─── Tiles: the photo in each frame and look, its caption in each style ───
 // They are drawn for the open page only, one after another, and must never
 // delay the photo on the stage: they wait until its picture is finished and
 // nothing was touched for a moment. Seal, background, crop and rotation stay
 // the photo's own, as when choosing the tile.
 const TILE_QUIET_MS = 300;
 const TILE_PAUSE_MS = 16;
-const tilePictures = new WeakMap();   // canvas → { dress(cfg): false if it can't, scale }
+const tilePictures = new WeakMap();   // canvas → draw(canvas, photo or undefined): false if it can't
 let tileRun = 0;
 
 const hands = { mouse: false, fingers: 0, last: 0 };
@@ -1600,20 +1511,38 @@ for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
 addEventListener('keydown', () => { hands.last = performance.now(); }, true);
 
 function tileMayStart() {
-  return pictureOf === state.files[state.activeIdx] && !state.rendering && !state.pendingRender && !renderRAF
+  const f = state.files[state.activeIdx];
+  return (!f || pictureOf === f) && !state.rendering && !state.pendingRender && !renderRAF
     && !benchDrag.settleTimer && !benchStrip.busy && !hands.mouse && !hands.fingers
     && performance.now() - hands.last >= TILE_QUIET_MS;
 }
 
-function tilePicture(dress, scale) {
+function tilePicture(draw) {
   const canvas = document.createElement('canvas');
   canvas.className = 'tile-shot';
   canvas.setAttribute('aria-hidden', 'true');
-  tilePictures.set(canvas, { dress, scale });
+  tilePictures.set(canvas, draw);
   return canvas;
 }
+// dress(cfg) changes a copy of the photo's settings, false if it can't.
+const photoWearing = (dress, scale) => async (canvas, f) => {
+  if (!f) return false;
+  const cfg = cloneCfg(f.cfg);
+  if (!dress(cfg)) return false;
+  await CR.renderPreview(canvas, {
+    file: f.file,
+    partnerFiles: f.partnerFiles,
+    cfg: snapshotCfgForRender(cfg),
+    normExif: buildExifForFile(f),
+    logos: state.logos,
+    fontFaceCss: state.fontFaceCss,
+    customScale: scale,
+    transient: true
+  });
+  return true;
+};
 // The sign stands in for the picture until there is one.
-function buildTile({ sign, signClass, label, dress, scale }) {
+function buildTile({ sign, signClass, label, draw }) {
   const tile = document.createElement('button');
   tile.type = 'button';
   tile.className = 'tile';
@@ -1621,7 +1550,7 @@ function buildTile({ sign, signClass, label, dress, scale }) {
   sign.setAttribute('aria-hidden', 'true');
   const pic = document.createElement('span');
   pic.className = 'tile-pic';
-  pic.append(tilePicture(dress, scale), sign);
+  pic.append(tilePicture(draw), sign);
   const name = document.createElement('span');
   name.className = 'tile-label';
   name.dataset.i18n = label;
@@ -1633,14 +1562,11 @@ function buildTile({ sign, signClass, label, dress, scale }) {
 async function paintTiles() {
   const run = ++tileRun;
   const active = state.files[state.activeIdx];
-  if (!active) {
-    for (const c of document.querySelectorAll('.tile-shot')) c.classList.remove('is-painted');
-    return;
-  }
+  if (!active) for (const c of document.querySelectorAll('.tile-shot')) c.classList.remove('is-painted');
   const body = document.getElementById('panel-body');
   const todo = [...body.querySelectorAll('.panel-page:not([hidden]) .tile-shot')];
   if (!todo.length || !state.logos) return;
-  await active.exifReady;
+  await active?.exifReady;
   const inView = (c) => {
     const { left, right, top, bottom } = c.parentElement.getBoundingClientRect(), b = body.getBoundingClientRect();
     return right > b.left && left < b.right && bottom > b.top && top < b.bottom;
@@ -1649,45 +1575,21 @@ async function paintTiles() {
     while (run === tileRun && !tileMayStart()) await new Promise((r) => setTimeout(r, 50));
     if (run !== tileRun || !todo.length) return;
     const canvas = todo.splice(Math.max(0, todo.findIndex(inView)), 1)[0];
-    const { dress, scale } = tilePictures.get(canvas);
-    const cfg = cloneCfg(active.cfg);
-    if (!dress(cfg)) continue;
     const shot = document.createElement('canvas');
-    try {
-      await CR.renderPreview(shot, {
-        file: active.file,
-        partnerFiles: active.partnerFiles,
-        cfg: snapshotCfgForRender(cfg),
-        normExif: buildExifForFile(active),
-        logos: state.logos,
-        fontFaceCss: state.fontFaceCss,
-        customScale: scale,
-        transient: true
-      });
-    } catch (err) { console.warn('[tile]', err); continue; }
+    let drawn = false;
+    try { drawn = await tilePictures.get(canvas)(shot, active); }
+    catch (err) { console.warn('[tile]', err); }
     if (run !== tileRun) return;
+    canvas.classList.toggle('is-painted', drawn);
+    if (!drawn) continue;
     canvas.width = shot.width;
     canvas.height = shot.height;
     canvas.getContext('2d').drawImage(shot, 0, 0);
-    canvas.classList.add('is-painted');
     await new Promise((r) => setTimeout(r, TILE_PAUSE_MS));
   }
 }
 document.addEventListener('phototools:photo-switched', () => { hands.last = performance.now(); paintTiles(); });
 
-// ─── Segmented controls ──────────────────────────────────────────────────
-// All event handlers write through to `activeCfg()` — that's either the active
-// file's cfg, or the draft cfg used before any photo is loaded.
-function wireSeg(seg, key, onChange) {
-  seg.querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setSegActive(seg, btn.dataset.val);
-      activeCfg()[key] = btn.dataset.val;
-      if (onChange) onChange(btn.dataset.val);
-      requestRender();
-    });
-  });
-}
 // ─── Paper ratio ────────────────────────────────────────────────────────
 // The last button opens fields for any other ratio, a "W:H" token like the
 // rest. The one last used is kept on this device.
@@ -1752,32 +1654,89 @@ for (const field of [els.ratioW, els.ratioH]) {
   field.addEventListener('change', () => { if (!field.value) syncRatio(activeCfg().aspect); });
 }
 
-wireSeg(els.templateSeg, 'template', refreshTemplateCompatHint);
-
-// Frame×template combos that render poorly. Soft hint, not a hard
-// disable — some users may want the combo anyway. Two failure modes:
-//   - 'narrow': frames with a narrow bottom caption strip (instant
-//     family) cramming a multi-row spec template
-//   - 'rotated': frames where caption rotates ±90° (editorial family)
-//     trying to use a horizontally-laid spec template
-const TEMPLATE_INCOMPAT = {
-  instax: { slate: 'narrow',  'tech-stack': 'narrow'  },
-  torn:   { slate: 'narrow',  'tech-stack': 'narrow'  }
+// ─── Caption style ───────────────────────────────────────────────────────
+// `passport` can no longer be chosen; a photo that has it keeps it.
+const TEMPLATES = ['minimal-text', 'tech-stack', 'spec-grid', 'spec-rail', 'brand-logo', 'brand-right', 'wordmark', 'headline', 'date-lens', 'slate', 'passport'];
+// Said, not forbidden: these have more lines than fit below the photo there.
+const TIGHT_TEMPLATES = { instax: ['slate', 'tech-stack'], torn: ['slate', 'tech-stack'] };
+// Fills the gaps in a tile that would be empty with the info and fields as they are.
+const SAMPLE_INFO = {
+  make: 'Fujifilm', model: 'X-T5', focalLength: '35mm', fNumber: 'F2', exposureTime: '1/250s', iso: 'ISO400',
+  lensMake: 'Fujifilm', lensModel: 'XF35mmF1.4 R', date: '2026.05.01', author: '', gps: '39.9042°N · 116.4074°E', latitude: 39.9042, longitude: 116.4074
 };
 
-function refreshTemplateCompatHint() {
+function paintTemplates(cfg) {
+  setSegActive(els.templateStrip, cfg.template);
+  els.templateStrip.querySelector('[data-val="passport"]').hidden = cfg.template !== 'passport';
+  const tight = !!TIGHT_TEMPLATES[cfg.frame]?.includes(cfg.template);
+  els.templateHint.hidden = !tight;
+  els.templateHint.textContent = tight ? T('caption.compat.narrow') : '';
+}
+const captionIn = (template) => async (canvas, f) => {
   const cfg = activeCfg();
-  const el = document.getElementById('template-compat-hint');
-  const text = document.getElementById('template-compat-hint-text');
-  if (!el || !text) return;
-  const map = TEMPLATE_INCOMPAT[cfg.frame];
-  const key = map && map[cfg.template];
-  if (key) {
-    text.textContent = T('caption.compat.' + key);
-    el.hidden = false;
-  } else {
-    el.hidden = true;
-  }
+  const textStyle = cfg.captionForceOverlay ? 'light' : R.FRAMES[cfg.frame].textStyle;
+  const opts = { template, textStyle, logos: state.logos, fontFaceCss: state.fontFaceCss };
+  const info = buildExifForFile(f);
+  const known = Object.fromEntries(Object.entries(info).filter(([, value]) => value));
+  const drawn = hasMeaningfulExif(info) && await CR.renderCaption(canvas, { ...opts, normExif: info, showFields: cfg.showFields })
+    || await CR.renderCaption(canvas, { ...opts, normExif: { ...SAMPLE_INFO, ...known }, showFields: { ...cfg.showFields, brand: true, model: true, date: true, lens: true } });
+  els.templateStrip.querySelector(`[data-val="${template}"]`).dataset.text = textStyle;
+  return drawn;
+};
+els.templateStrip.append(...TEMPLATES.map((name) => {
+  const sign = document.createElement('span');
+  sign.textContent = 'Aa';
+  const tile = buildTile({ sign, signClass: 'tile-letters', label: 'caption.templates.' + name, draw: captionIn(name) });
+  tile.dataset.val = name;
+  tile.setAttribute('role', 'radio');
+  tile.addEventListener('click', () => {
+    const cfg = activeCfg();
+    cfg.template = name;
+    paintTemplates(cfg);
+    showChosen();
+    requestRender();
+  });
+  return tile;
+}));
+
+// ─── Caption position ────────────────────────────────────────────────────
+const sideOf = (cfg) => cfg.captionForceOverlay ? 'photo' : cfg.captionSide || 'bottom';
+els.captionSide.addEventListener('click', (e) => {
+  const side = e.target.closest('button')?.dataset.val;
+  const cfg = activeCfg();
+  if (!side || side === sideOf(cfg)) return;
+  // The badge and a caption above the photo share one place.
+  const badgeOff = side === 'top' && cfg.topTemplate !== 'none';
+  writeKnobs({
+    captionForceOverlay: side === 'photo',
+    captionSide: side === 'photo' || side === 'bottom' ? null : side,
+    ...(badgeOff && { topTemplate: 'none' })
+  });
+  if (badgeOff) setStatus('status.badgeOff');
+  paintTiles();
+});
+els.topTemplateSeg.addEventListener('click', (e) => {
+  const val = e.target.closest('button')?.dataset.val;
+  const cfg = activeCfg();
+  if (!val || val === cfg.topTemplate) return;
+  const captionDown = val !== 'none' && sideOf(cfg) === 'top';
+  writeKnobs({ topTemplate: val, ...(captionDown && { captionSide: null }) });
+  if (captionDown) setStatus('status.captionDown');
+});
+const ONE_LINE = ['minimal-text', 'wordmark', 'date-lens'];
+// The caption goes elsewhere when the chosen side has too little room, and gets
+// close to the edge where it only just fits.
+function paintSideNote() {
+  const cfg = activeCfg();
+  const side = sideOf(cfg);
+  const { caption, scale } = pictureOf && pictureOf === state.files[state.activeIdx] && layoutShown || {};
+  const where = caption?.placement === 'overlay' ? 'photo' : caption?.placement;
+  const isTight = cfg.captionSide && caption?.height < (ONE_LINE.includes(cfg.template) ? 56 : 100) * scale;
+  const text = where && where !== side ? T('caption.noRoom.' + side, { where: T('caption.where.' + where) })
+    : isTight ? T('caption.tight')
+    : R.FRAMES[cfg.frame].patternOnTop ? T('caption.patternOnTop') : '';
+  els.captionSideNote.hidden = !text;
+  els.captionSideNote.textContent = text;
 }
 
 // ─── Frames ─────────────────────────────────────────────────────────────
@@ -1820,7 +1779,7 @@ function chooseFrame(name) {
   if ('frameless' in values) {
     Object.assign(cfg, values);
     paintKnobs(cfg);
-    refreshTemplateCompatHint();
+    paintTemplates(cfg);
     requestRender();
     paintTiles();
   }
@@ -1831,9 +1790,9 @@ els.frameStrip.append(...[NO_FRAME, ...FRAME_TILES].map((name) => {
   const sign = document.createElement('span');
   if (bg) sign.style.setProperty('--c', bg.color || 'linear-gradient(135deg, #3d4a52, #17191c)');
   const tile = buildTile({
-    sign, signClass: bg ? 'tile-frame' : 'tile-frame is-none', scale: 0.1,
+    sign, signClass: bg ? 'tile-frame' : 'tile-frame is-none',
     label: bg ? 'frame.styles.' + name : 'frame.noFrame',
-    dress(cfg) { Object.assign(cfg, cfgForFrame(name)); return true; }
+    draw: photoWearing((cfg) => Object.assign(cfg, cfgForFrame(name)), 0.1)
   });
   tile.dataset.val = name;
   tile.setAttribute('role', 'radio');
@@ -1841,11 +1800,127 @@ els.frameStrip.append(...[NO_FRAME, ...FRAME_TILES].map((name) => {
   return tile;
 }));
 
-els.captionOverlayToggle.addEventListener('change', () => setKnob('captionForceOverlay', els.captionOverlayToggle.checked));
-els.topTemplateSeg.addEventListener('click', (e) => {
-  const btn = e.target.closest('button');
-  if (btn) setKnob('topTemplate', btn.dataset.val);
-});
+// ─── Photo info: is it in the caption, and what does it say ──────────────
+// [key in showFields, key in exifOverride, its input]. The typed value wins over
+// what the file says; an empty field goes back to that.
+const INFO_FIELDS = [
+  ['brand', 'make'],
+  ['model', 'model'],
+  ['focal', 'focalLength', { type: 'number', step: 1 }],
+  ['aperture', 'fNumber', { type: 'number', step: 0.1 }],
+  ['shutter', 'exposureTime'],
+  ['iso', 'iso', { type: 'number', step: 1 }],
+  ['lens', 'lensModel'],
+  ['date', 'dateTimeOriginal'],
+  ['author', 'author'],
+  ['flash', 'flash'],
+  ['gps', 'gps']   // one field for latitude and longitude
+].map(([show, key, attrs]) => buildInfoRow(show, key, attrs));
+
+function buildInfoRow(show, key, attrs = { type: 'text' }) {
+  const make = (tag, props, ...children) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children);
+    return e;
+  };
+  const label = 'caption.fields.' + show;
+  const name = make('span', { textContent: T(label) });
+  name.dataset.i18n = label;
+  const on = make('input', { type: 'checkbox', className: 'knob-switch', id: 'show-' + show });
+  on.setAttribute('role', 'switch');
+  on.dataset.key = show;
+  const field = key === 'flash'
+    ? make('select', {}, ...['', 'fired', 'off'].map((value) => make('option', { value })))
+    : make('input', { ...attrs, autocomplete: 'off', spellcheck: false });
+  if (attrs.type === 'number') field.inputMode = 'decimal';
+  field.id = 'exif-' + key;
+  field.setAttribute('aria-label', T(label));
+  field.dataset.i18nAriaLabel = label;
+  const back = make('button', { type: 'button', className: 'field-reset', textContent: '↺', title: T('exif.useDetected') });
+  back.dataset.i18nTitle = back.dataset.i18nAriaLabel = 'exif.useDetected';
+  back.setAttribute('aria-label', T('exif.useDetected'));
+  const note = make('p', { className: 'field-detected', id: field.id + '-note' });
+  field.setAttribute('aria-describedby', note.id);
+  const row = make('div', { className: 'field-row' },
+    make('label', { className: 'field-on' }, on, name), make('span', { className: 'field-value' }, field, back), note);
+  const f = { show, key, on, field, back, note, row, detected: '', wrong: false };
+
+  on.addEventListener('change', () => {
+    activeCfg().showFields[show] = on.checked;
+    requestRender();
+    paintTiles();
+  });
+  field.addEventListener('input', () => write(field.value.trim()));
+  field.addEventListener('change', () => {   // when the field is left
+    f.wrong = key === 'gps' && !!field.value.trim() && !R.parseGps(field.value);
+    paintInfoRow(f);
+  });
+  back.addEventListener('click', () => {
+    field.value = '';
+    write('');
+    if (document.body.dataset.nav === 'keys') field.focus();
+  });
+  function write(text) {
+    f.wrong = false;
+    const typed = activeCfg().exifOverride;
+    const place = key === 'gps' && R.parseGps(text);
+    if (key === 'gps') {
+      if (place) Object.assign(typed, { latitude: String(place.latitude), longitude: String(place.longitude) });
+      else if (!text) { delete typed.latitude; delete typed.longitude; }
+    } else if (text) typed[key] = text;
+    else delete typed[key];
+    paintInfoRow(f);
+    if (key === 'gps' && text && !place) return;   // not a place yet
+    requestRender();
+    paintTiles();
+  }
+  return f;
+}
+els.infoFields.append(...INFO_FIELDS.map((f) => f.row));
+
+// The second line of a row and its button, which only a typed value has.
+function paintInfoRow({ key, field, back, note, row, detected, wrong }) {
+  const typed = field.value !== '';
+  row.classList.toggle('is-typed', typed);
+  row.classList.toggle('is-wrong', wrong);
+  field.setAttribute('aria-invalid', wrong);
+  back.hidden = note.hidden = !typed;
+  note.textContent = wrong ? T('exif.badPlace') : detected ? T('exif.detected', { value: detected }) : T('exif.notFound');
+}
+// What the photo's own settings say.
+function paintInfo(cfg) {
+  const { latitude = '', longitude = '', ...typed } = cfg.exifOverride;
+  if (latitude || longitude) typed.gps = `${latitude}, ${longitude}`;
+  for (const f of INFO_FIELDS) {
+    f.on.checked = !!cfg.showFields[f.show];
+    f.field.value = typed[f.key] ?? '';
+    f.wrong = false;
+    paintInfoRow(f);
+  }
+}
+// What was read from the file. It can come late, so it leaves alone what is
+// being typed.
+function paintDetected() {
+  const f = state.files[state.activeIdx];
+  const info = f?.normalized;
+  const found = info ? {
+    ...info,
+    dateTimeOriginal: info.date,
+    flash: info.flashFired ? T('exif.flashFired') : info.flash ? T('exif.flashOff') : ''
+  } : {};
+  for (const row of INFO_FIELDS) {
+    row.detected = String(found[row.key] || '');
+    const empty = info ? T('exif.notFound') : '';
+    if (row.key === 'flash') {
+      const [auto, fired, off] = row.field.options;
+      auto.textContent = row.detected || !info ? T('exif.flashAuto', { value: row.detected }) : empty;
+      fired.textContent = T('exif.flashFired');
+      off.textContent = T('exif.flashOff');
+    } else row.field.placeholder = row.detected || empty;
+    paintInfoRow(row);
+  }
+  els.exifWarn.hidden = !info || hasMeaningfulExif(info);
+}
 
 // Initialize UI to the draft cfg's frame defaults.
 syncControlsFromCfg(state.draftCfg);
@@ -1888,14 +1963,6 @@ function exportsLocation(f) {
   if (typed.latitude && typed.longitude) return true;
   return !f.heicSource && !!f.normalized && f.normalized.latitude != null;
 }
-
-els.showFields.querySelectorAll('input[type=checkbox]').forEach((cb) => {
-  cb.checked = state.draftCfg.showFields[cb.dataset.key];
-  cb.addEventListener('change', () => {
-    activeCfg().showFields[cb.dataset.key] = cb.checked;
-    requestRender();
-  });
-});
 
 // ─── Signature (custom-logo) wiring ─────────────────────────────────────
 // Upload propagates the new image to draftCfg + every loaded photo + localStorage.
@@ -2176,53 +2243,6 @@ els.customBgClearBtn.addEventListener('click', () => {
   } catch (_) { /* malformed entry — drop silently */ }
 })();
 
-for (const [key, el] of Object.entries(els.exif)) {
-  el.addEventListener('input', () => {
-    const v = el.value.trim();
-    const ovr = activeCfg().exifOverride;
-    // Empty string = "user explicitly cleared this field" — keep it as override
-    // so backend / preview see an empty value (suppressing auto-parsed).
-    // Exception: flash select's empty value means "use auto-parsed" (tri-state),
-    // so drop the override entirely instead of forcing flashFired=false.
-    if (key === 'flash' && v === '') delete ovr[key];
-    else ovr[key] = v;
-    refreshNotebookOverriddenState();
-    requestRender();
-  });
-}
-
-// ─── Pick on map ───────────────────────────────────────────────────────
-// Opens the GeoPicker modal pre-positioned at whatever lat/lon the user
-// already has (override → normalized → unset world view), and writes
-// 6-decimal-place strings back into the lat/lon inputs + override on
-// confirm. Triggers requestRender so the gps caption row updates live.
-const pickOnMapBtn = document.getElementById('pick-on-map-btn');
-if (pickOnMapBtn) pickOnMapBtn.addEventListener('click', async () => {
-  if (!window.GeoPicker) return;
-  const f = state.files[state.activeIdx];
-  const ovr = activeCfg().exifOverride;
-  const norm = f && f.normalized ? f.normalized : {};
-  const readSeed = (key) => {
-    if (ovr && ovr[key] != null && ovr[key] !== '') {
-      const n = Number(ovr[key]);
-      return isFinite(n) ? n : null;
-    }
-    return typeof norm[key] === 'number' ? norm[key] : null;
-  };
-  const result = await window.GeoPicker.open({
-    initialLat: readSeed('latitude'),
-    initialLng: readSeed('longitude')
-  });
-  if (!result) return;
-  const lat = result.lat.toFixed(6);
-  const lng = result.lng.toFixed(6);
-  els.exif.latitude.value = lat;
-  els.exif.longitude.value = lng;
-  ovr.latitude = lat;
-  ovr.longitude = lng;
-  requestRender();
-});
-
 // Diagnostic helper — copies the raw exifr output for the active photo to
 // the clipboard as pretty JSON. Use this when EXIF fields look unexpectedly
 // empty: the raw dump tells us whether the file actually contained metadata
@@ -2258,10 +2278,9 @@ els.copyRawExifBtn.addEventListener('click', async () => {
 els.clearExifBtn.addEventListener('click', () => {
   const cfg = activeCfg();
   cfg.exifOverride = {};
-  const active = state.files[state.activeIdx];
-  if (active && active.normalized) populateExifInputs(active.normalized);
-  else for (const el of Object.values(els.exif)) el.value = '';
+  paintInfo(cfg);
   requestRender();
+  paintTiles();
 });
 
 // Apply a source photo's full frame configuration (everything *except* EXIF)
@@ -2312,7 +2331,6 @@ els.lookToOthersBtn.addEventListener('click', () => {
 function applyExifToAll(src) {
   if (!src) return;
   const ov = src.cfg.exifOverride || {};
-  const keys = Object.keys(ov);
   if (state.files.length <= 1) {
     setStatus('status.onlyOne', 'err');
     return;
@@ -2322,10 +2340,11 @@ function applyExifToAll(src) {
     f.cfg.exifOverride = { ...ov };
   }
   if (state.activeIdx >= 0 && state.files[state.activeIdx] !== src) {
-    applyOverrideToInputs(state.files[state.activeIdx].cfg.exifOverride);
+    paintInfo(activeCfg());
+    paintTiles();
   }
   requestRender();
-  setStatus('status.appliedExif', null, { n: keys.length, m: state.files.length - 1 });
+  setStatus('status.appliedExif', null, { n: state.files.length - 1 });
 }
 els.exifToOthersBtn.addEventListener('click', () => {
   applyExifToAll(state.files[state.activeIdx]);
@@ -2359,10 +2378,10 @@ const HISTORY_NAMES = [
   ['aspect', ['aspect']],
   ['radius', ['radiusOverride']],
   ['shadow', ['shadowBlur', 'shadowOffsetY', 'shadowOpacity']],
-  ['caption', ['template', 'showFields', 'captionHeight', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']],
+  ['caption', ['template', 'showFields', 'captionHeight', 'captionSide', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']],
   ['knob', R.collectFrameCfgKeys()],
   ['frame', ['frameless', 'frame', ...R.collectFrameCfgKeys(), 'shadowBlur', 'shadowOffsetY', 'shadowOpacity', 'radiusOverride',
-    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']]
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'captionSide', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']]
 ];
 function historyLabel({ added, removed, photos, keys }) {
   if (added.length) return T('history.steps.import', { n: added.length });
@@ -2393,7 +2412,6 @@ function travel(direction) {   // 'undo' | 'redo'
   if (!f) {
     clearActivePreview();
     syncControlsFromCfg(state.draftCfg);
-    populateExifInputs(null);
     renderRail();
   } else if (f !== before) {
     selectFile(state.files.indexOf(f));
@@ -2401,8 +2419,6 @@ function travel(direction) {   // 'undo' | 'redo'
     state.activeIdx = state.files.indexOf(f);
     renderRail();
     syncControlsFromCfg(f.cfg);
-    populateExifInputs(f.normalized);
-    applyOverrideToInputs(f.cfg.exifOverride);
   }
   refreshExportButtons();
   requestRender();
@@ -3024,6 +3040,8 @@ const LOOK_KEYS = [
   // Top-of-frame badge + overlay text-lift (0.22+) — additive in v:1.
   // Old share-codes that don't carry these default to 'none' / 0.
   'topTemplate', 'captionOverlayTextLift',
+  // Side of the photo the caption is on (2.0) — additive in v:1, null = below.
+  'captionSide',
   // Frameless mode (1.12.0+) — additive in v:1. Old presets / share-codes
   // that don't carry it leave the current value untouched on apply.
   'frameless',
@@ -3429,13 +3447,12 @@ function resetActivePhoto() {
   else state.draftLook = null;
   frameMemory.delete(active || state);
   syncControlsFromCfg(cfg);
-  populateExifInputs(active && active.normalized);
   requestRender();
   paintTiles();
   setStatus('status.photoReset');
 }
 
-const lookPicture = (preset) => ({ dress: (cfg) => applyPresetToCfg(preset, cfg), scale: 0.2 });
+const lookPicture = (preset) => photoWearing((cfg) => applyPresetToCfg(preset, cfg), 0.2);
 
 // ── Render: factory grid (curated seeds) ──────────────────────────────
 function renderLookFactoryGrid() {
@@ -3445,7 +3462,7 @@ function renderLookFactoryGrid() {
   for (const f of FACTORY_PRESETS) {
     const sign = document.createElement('span');
     sign.textContent = f.iconEmoji;
-    const btn = buildTile({ sign, signClass: 'tile-emoji', label: f.nameKey, ...lookPicture(f.preset) });
+    const btn = buildTile({ sign, signClass: 'tile-emoji', label: f.nameKey, draw: lookPicture(f.preset) });
     btn.dataset.id = f.id;
     btn.setAttribute('role', 'listitem');
     btn.addEventListener('click', () => {
@@ -3515,8 +3532,7 @@ function renderLookUserList() {
       setStatus('status.presetDeleted', null, { name });
     });
 
-    const { dress, scale } = lookPicture(preset);
-    use.append(tilePicture(dress, scale), text);
+    use.append(tilePicture(lookPicture(preset)), text);
     row.append(use, shareAction, delAction);
     use.addEventListener('click', () => applyPresetByName(preset, { label: name }));
     root.appendChild(row);

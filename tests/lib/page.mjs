@@ -128,6 +128,29 @@ globalThis.T = {
     return { cases, inWorkers, onMain };
   },
 
+  // A caption that is not drawn, or not in its place, would be the same on both
+  // paths. Returns what is wrong.
+  async captionSide(ids) {
+    const app = apps.head, wrong = [];
+    const where = (job) => app.layout(job.file, job.cfg);
+    const off = Object.fromEntries(Object.keys(BASE.showFields).map((k) => [k, false]));
+    for (const id of ids) {
+      const j = await job(app, byId(id)), { captionSide, ...without } = j.cfg;
+      const at = (await where(j)).caption.placement, usual = JSON.stringify(await where({ ...j, cfg: without }));
+      const want = id.includes('no-room') ? JSON.parse(usual).caption.placement : captionSide;
+      if (at !== want) wrong.push(`${id}: is at ${at}, not ${want}`);
+      if (JSON.stringify(await where({ ...j, cfg: { ...without, captionSide: null } })) !== usual) wrong.push(`${id}: null moves something`);
+      if ((await where({ ...j, cfg: { ...j.cfg, captionForceOverlay: true } })).caption.placement !== 'overlay') wrong.push(`${id}: "on photo" does not win`);
+      const [shown, empty] = await Promise.all([j.cfg.showFields, off].map(async (showFields) => {
+        const canvas = document.createElement('canvas');
+        await app.renderPreview(canvas, { ...j, cfg: { ...j.cfg, showFields } }, 0.3);
+        return read(canvas);
+      }));
+      if (compare(shown, empty).max < 60) wrong.push(`${id}: no caption is drawn`);
+    }
+    return wrong;
+  },
+
   // ── compat ──
   async compatInit() {
     await load('head');

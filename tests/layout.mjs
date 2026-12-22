@@ -299,7 +299,20 @@ async function states(screen, controls, { page, check }) {
     const wrong = await page.eval(`L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
     check(`${frame}: every control can be reached`, !wrong, wrong);
   }
-  await page.eval(`__app.chooseFrame('frosted-noir'); L.rest()`);
+  // And Caption: without one, with the longest notes, and with values of your own.
+  for (const [what, run] of [
+    ['without a caption', `__app.chooseFrame('halftone')`],
+    ['without a frame', `__app.chooseFrame('none')`],
+    ['with its notes', `__app.chooseFrame('torn'); __app.chooseTemplate('slate'); __app.set('padding', 0); __app.captionAt('left')`],
+    ['with typed values', `__app.input('${FIELDS.make}', 'LEICA CAMERA AG'); __app.input('${FIELDS.place}', 'Paris'); __app.leave('${FIELDS.place}')`]
+  ]) for (const language of LANGUAGES) {
+    await page.eval(`__app.language('${language}'); __app.openPage('caption'); ${run}; L.rest()`);
+    const wrong = await page.eval(`L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
+    check(`caption ${what}: every control can be reached in ${language}`, !wrong, wrong);
+  }
+  const back = await page.eval(`document.querySelectorAll('${P.fieldReset}').length`);
+  check('every value of your own can be taken back', back === 2, `${back} buttons`);
+  await page.eval(`__app.edits.reset(); __app.chooseFrame('frosted-noir'); L.rest()`);
 
   // Crop: the handles, the fields for a ratio, and a collage, which has a note.
   await page.eval(`__app.openCrop().then(() => L.rest())`);
@@ -363,7 +376,7 @@ async function states(screen, controls, { page, check }) {
 async function typing({ page, check }) {
   await page.eval(`__app.openPage('caption'); L.rest()`);
   const before = await page.eval(`L.box('${P.stage}')`);
-  const inView = (sel) => page.eval(`(() => { const r = document.querySelector('${sel}').closest('label').getBoundingClientRect(), b = L.box('${P.body}'); return r.top >= b.y - 1 && r.bottom <= b.bottom + 1 && b.bottom <= 508; })()`);
+  const inView = (sel) => page.eval(`(() => { const r = document.querySelector('${sel}').closest('${P.field}').getBoundingClientRect(), b = L.box('${P.body}'); return r.top >= b.y - 1 && r.bottom <= b.bottom + 1 && b.bottom <= 508; })()`);
   await page.eval(`document.querySelector('${FIELDS.make}').focus(); __app.typing(508, 0); L.rest()`);
   check('the field in use is above the keyboard', await inView(FIELDS.make));
   check('and so is the next one', await inView(FIELDS.model));
@@ -458,7 +471,7 @@ async function gestures({ page, check, spot, tap }) {
   check('a tap on the open tab makes it low', !await high());
   await tap(S.tab('caption'));
   await page.eval('L.rest()');
-  await tap('#template-seg [data-val="slate"]');
+  await tap(S.template('slate'));
   check('a template can be tapped', await page.eval('__app.cfg().template') === 'slate');
 
   await page.eval(`__app.openPage('edit'); __app.panelHeight('high'); L.rest()`);

@@ -9,7 +9,7 @@
 <title>photo-tools</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Special+Elite&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="logo.svg" />
 <link rel="mask-icon" href="logo.svg" color="#e5493a" />
 <link rel="apple-touch-icon" href="logo.svg" />
@@ -231,7 +231,7 @@
           <!-- One tile per frame, built by app.js: the photo in that frame. -->
           <div class="tiles" id="frame-strip" role="radiogroup" data-i18n-aria-label="picker.frame"></div>
         </section>
-        <p class="frameless-note" id="frameless-note" data-i18n="frame.noFrameNote" hidden></p>
+        <p class="page-note" id="frameless-note" data-i18n="frame.noFrameNote" hidden></p>
         <div class="page-col">
           <section class="group" data-with-margin>
             <h3 class="group-title" data-i18n="frame.aspect">Ratio</h3>
@@ -287,149 +287,40 @@
         </div>
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-caption" data-page="caption" aria-labelledby="tab-caption" hidden>
-        <!-- Shown when the frame draws no caption (halftone). -->
-        <div class="notebook-nocaption-hint" id="notation-nocaption-hint" hidden data-i18n="workshop.notebook.noCaptionHint">This frame shows no caption, so the template has no effect.</div>
-        <section class="group group-first">
-          <h3 class="group-title" data-i18n="lookbar.template">Template</h3>
-          <div class="seg seg-wrap seg-wide" id="template-seg" role="radiogroup" data-i18n-aria-label="picker.template">
-            <button type="button" data-val="minimal-text" class="active" role="radio" aria-checked="true" data-i18n="caption.templates.minimal-text">Minimal</button>
-            <button type="button" data-val="tech-stack" role="radio" aria-checked="false" data-i18n="caption.templates.tech-stack">Tech stack</button>
-            <button type="button" data-val="spec-grid" role="radio" aria-checked="false" data-i18n="caption.templates.spec-grid">Spec grid</button>
-            <button type="button" data-val="spec-rail" role="radio" aria-checked="false" data-i18n="caption.templates.spec-rail">Spec rail</button>
-            <button type="button" data-val="brand-logo" role="radio" aria-checked="false" data-i18n="caption.templates.brand-logo">Brand logo</button>
-            <button type="button" data-val="brand-right" role="radio" aria-checked="false" data-i18n="caption.templates.brand-right">Brand right</button>
-            <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="caption.templates.wordmark">Wordmark</button>
-            <button type="button" data-val="headline" role="radio" aria-checked="false" data-i18n="caption.templates.headline">Headline</button>
-            <button type="button" data-val="date-lens" role="radio" aria-checked="false" data-i18n="caption.templates.date-lens">Date · lens</button>
-            <button type="button" data-val="slate" role="radio" aria-checked="false" data-i18n="caption.templates.slate">Slate</button>
-            <button type="button" data-val="passport" role="radio" aria-checked="false" data-i18n="caption.templates.passport">Passport</button>
-          </div>
-          <div class="hint-row" id="template-compat-hint" hidden>
-            <span class="hint-icon" aria-hidden="true">ⓘ</span>
-            <span class="hint-text" id="template-compat-hint-text"></span>
+        <p class="page-note" id="caption-none-note" hidden></p>
+        <section class="group group-first" data-with-caption>
+          <h3 class="group-title" data-i18n="caption.style">Style</h3>
+          <div class="tiles tiles--captions" id="template-strip" role="radiogroup" data-i18n-aria-label="caption.style"></div>
+          <p class="field-note" id="template-compat-hint" hidden></p>
+        </section>
+        <section class="group group-wide" data-with-caption>
+          <h3 class="group-title" data-i18n="caption.content">Content</h3>
+          <p class="field-note" id="exif-warn" data-i18n="exif.warn" hidden>This file holds no photo info.</p>
+          <div id="info-fields"></div>
+          <div class="group-actions">
+            <button id="exif-to-others" type="button" class="btn" data-i18n="exif.applyAll" data-i18n-title="exif.applyAllTitle">Copy to other photos</button>
+            <button id="clear-exif-btn" type="button" class="btn" data-i18n="exif.resetAuto">Use detected values</button>
           </div>
         </section>
-        <div class="page-col">
-          <section class="group">
-            <h3 class="group-title" data-i18n="caption.showFields">Show fields</h3>
-            <div class="chips" id="show-fields">
-              <label class="chip"><input type="checkbox" data-key="brand" checked><span data-i18n="caption.fields.brand">Brand</span></label>
-              <label class="chip"><input type="checkbox" data-key="model" checked><span data-i18n="caption.fields.model">Model</span></label>
-              <label class="chip"><input type="checkbox" data-key="focal" checked><span data-i18n="caption.fields.focal">Focal</span></label>
-              <label class="chip"><input type="checkbox" data-key="aperture" checked><span data-i18n="caption.fields.aperture">Aperture</span></label>
-              <label class="chip"><input type="checkbox" data-key="shutter" checked><span data-i18n="caption.fields.shutter">Shutter</span></label>
-              <label class="chip"><input type="checkbox" data-key="iso" checked><span data-i18n="caption.fields.iso">ISO</span></label>
-              <label class="chip"><input type="checkbox" data-key="lens"><span data-i18n="caption.fields.lens">Lens</span></label>
-              <label class="chip"><input type="checkbox" data-key="date"><span data-i18n="caption.fields.date">Date</span></label>
-              <label class="chip"><input type="checkbox" data-key="author" checked><span data-i18n="caption.fields.author">Author</span></label>
-              <label class="chip"><input type="checkbox" data-key="flash"><span data-i18n="caption.fields.flash">Flash</span></label>
-              <label class="chip"><input type="checkbox" data-key="gps"><span data-i18n="caption.fields.gps">GPS</span></label>
-            </div>
-          </section>
-          <div class="knob-card notebook-zone--caption" data-knobs="caption">
-            <label class="caliper-toggle-row" for="caption-overlay-toggle">
-              <input id="caption-overlay-toggle" type="checkbox" />
-              <span class="caliper-toggle-knob" aria-hidden="true"></span>
-              <span class="caliper-toggle-stack">
-                <span class="caliper-toggle-label" data-i18n="frame.captionOverlay">Caption inside photo</span>
-                <span class="caliper-toggle-hint" data-i18n="frame.captionOverlayHint">stamp on photo bottom (35mm authentic look)</span>
-              </span>
-            </label>
+        <section class="knob-card" data-knobs="caption" data-with-caption>
+          <div class="seg" id="caption-side" role="radiogroup" data-i18n-aria-label="caption.position">
+            <button type="button" data-val="bottom" role="radio" aria-checked="true" class="active" data-i18n="caption.side.bottom">Below</button>
+            <button type="button" data-val="photo" role="radio" aria-checked="false" data-i18n="caption.side.photo">On photo</button>
+            <button type="button" data-val="top" role="radio" aria-checked="false" data-i18n="caption.side.top">Above</button>
+            <button type="button" data-val="left" role="radio" aria-checked="false" data-i18n="caption.side.left">Left</button>
+            <button type="button" data-val="right" role="radio" aria-checked="false" data-i18n="caption.side.right">Right</button>
           </div>
-          <section class="group">
-            <h3 class="group-title" data-i18n="workshop.topBadgeRow">Top badge</h3>
-            <div class="seg seg-wrap" id="top-template-seg" role="radiogroup" data-i18n-aria-label="workshop.topBadgeRow">
-              <button type="button" class="active" data-val="none" role="radio" aria-checked="true" data-i18n="topTemplate.none">None</button>
-              <button type="button" data-val="brand-model" role="radio" aria-checked="false" data-i18n="topTemplate.brandModel">Brand · Model</button>
-              <button type="button" data-val="brand-only" role="radio" aria-checked="false" data-i18n="topTemplate.brandOnly">Brand</button>
-              <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="topTemplate.wordmark">Wordmark</button>
-            </div>
-          </section>
-        </div>
-        <div class="page-col">
-          <section class="group">
-            <h3 class="group-title" data-i18n="workshop.exifOverride">Photo info</h3>
-            <div class="notebook-zone notebook-zone--exif">
-              <div id="exif-warn" class="warn" hidden></div>
-              <div class="notebook-cols">
-                <span class="notebook-col-label" data-i18n="workshop.notebook.field">Field</span>
-                <span class="notebook-col-label" data-i18n="workshop.notebook.auto">Auto · 自动识别</span>
-                <span class="notebook-col-label" data-i18n="workshop.notebook.hand">Hand · 手写覆盖</span>
-              </div>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.make">Make</span>
-                <span class="notebook-auto" data-auto-field="make">—</span>
-                <input id="exif-make" type="text" class="notebook-handwriting" placeholder="FUJIFILM" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.model">Model</span>
-                <span class="notebook-auto" data-auto-field="model">—</span>
-                <input id="exif-model" type="text" class="notebook-handwriting" placeholder="X-T5" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.focalLength">Focal</span>
-                <span class="notebook-auto" data-auto-field="focal">—</span>
-                <input id="exif-focalLength" type="number" step="1" class="notebook-handwriting" placeholder="59" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.fNumber">ƒ-number</span>
-                <span class="notebook-auto" data-auto-field="aperture">—</span>
-                <input id="exif-fNumber" type="number" step="0.1" class="notebook-handwriting" placeholder="2.8" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.exposureTime">Shutter</span>
-                <span class="notebook-auto" data-auto-field="shutter">—</span>
-                <input id="exif-exposureTime" type="text" class="notebook-handwriting" placeholder="1/180" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.iso">ISO</span>
-                <span class="notebook-auto" data-auto-field="iso">—</span>
-                <input id="exif-iso" type="number" step="1" class="notebook-handwriting" placeholder="400" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.lensModel">Lens</span>
-                <span class="notebook-auto" data-auto-field="lens">—</span>
-                <input id="exif-lensModel" type="text" class="notebook-handwriting" placeholder="XF 56mm F1.2 R" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.date">Date</span>
-                <span class="notebook-auto" data-auto-field="date">—</span>
-                <input id="exif-dateTimeOriginal" type="text" class="notebook-handwriting" placeholder="2026-04-12" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.author">Author</span>
-                <span class="notebook-auto" data-auto-field="author">—</span>
-                <input id="exif-author" type="text" class="notebook-handwriting" placeholder="your name" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.flash">Flash</span>
-                <span class="notebook-auto" data-auto-field="flash">—</span>
-                <select id="exif-flash" class="notebook-handwriting notebook-select">
-                  <option value="" data-i18n="exif.flashAuto">auto</option>
-                  <option value="fired" data-i18n="exif.flashFired">Fired</option>
-                  <option value="off" data-i18n="exif.flashOff">Off</option>
-                </select>
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.latitude">Lat</span>
-                <span class="notebook-auto" data-auto-field="latitude">—</span>
-                <input id="exif-latitude" type="number" step="0.0001" class="notebook-handwriting" placeholder="39.9042" />
-              </label>
-              <label class="notebook-row">
-                <span class="notebook-field" data-i18n="exif.labels.longitude">Lng</span>
-                <span class="notebook-auto" data-auto-field="longitude">—</span>
-                <input id="exif-longitude" type="number" step="0.0001" class="notebook-handwriting" placeholder="116.4074" />
-              </label>
-              <div class="notebook-gps-actions">
-                <button id="pick-on-map-btn" type="button" class="notebook-action" data-i18n="exif.pickOnMap" data-i18n-title="exif.pickOnMapTitle">📍 Pick on map</button>
-              </div>
-            </div>
-            <div class="notebook-actions">
-              <button id="clear-exif-btn" type="button" class="btn" data-i18n="exif.resetAuto">Use detected</button>
-              <button id="exif-to-others" type="button" class="btn" data-i18n="exif.applyAll" data-i18n-title="exif.applyAllTitle">Copy to all</button>
-            </div>
-          </section>
-        </div>
+          <p class="field-note" id="caption-side-note" role="status" hidden></p>
+        </section>
+        <section class="group" data-with-margin>
+          <h3 class="group-title" data-i18n="topTemplate.title">Top badge</h3>
+          <div class="seg seg-wrap" id="top-template-seg" role="radiogroup" data-i18n-aria-label="topTemplate.title">
+            <button type="button" class="active" data-val="none" role="radio" aria-checked="true" data-i18n="topTemplate.none">None</button>
+            <button type="button" data-val="brand-model" role="radio" aria-checked="false" data-i18n="topTemplate.brandModel">Brand and model</button>
+            <button type="button" data-val="brand-only" role="radio" aria-checked="false" data-i18n="topTemplate.brandOnly">Brand</button>
+            <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="topTemplate.wordmark">Large name</button>
+          </div>
+        </section>
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-stickers" data-page="stickers" aria-labelledby="tab-stickers" hidden>
         <div>
@@ -756,29 +647,6 @@
   </div>
 </dialog>
 
-<!-- GPS LOCATION PICKER MODAL -->
-<dialog id="geo-modal" class="geo-modal" aria-labelledby="geo-modal-title">
-  <div class="geo-modal-inner">
-    <div class="geo-modal-head">
-      <h3 id="geo-modal-title" data-i18n="geo.title">Pick location</h3>
-      <button id="geo-close" type="button" class="modal-x" data-i18n-aria-label="geo.close" aria-label="Close">
-        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <div class="geo-stage">
-      <div id="geo-map" class="geo-map"></div>
-      <div id="geo-loading" class="geo-loading" hidden data-i18n="geo.loading">Loading map…</div>
-      <div id="geo-error" class="geo-error" hidden></div>
-    </div>
-    <div class="geo-modal-foot">
-      <button id="geo-locate" type="button" class="btn btn-secondary" data-i18n="geo.locateMe">Use my location</button>
-      <span id="geo-readout" class="geo-readout">—</span>
-      <button id="geo-cancel" type="button" class="btn btn-secondary" data-i18n="geo.cancel">Cancel</button>
-      <button id="geo-confirm" type="button" class="btn btn-primary" data-i18n="geo.confirm">Use this location</button>
-    </div>
-  </div>
-</dialog>
-
 <!-- BATCH EXPORT PROGRESS MODAL -->
 <dialog id="export-modal" class="export-modal" aria-labelledby="export-modal-title">
   <div class="export-modal-inner">
@@ -956,7 +824,6 @@
 <script src="frames/halftone.js?v=2.0.0"></script>
 <script src="exifio.js?v=2.0.0"></script>
 <script src="heic.js?v=2.0.0"></script>
-<script src="geopicker.js?v=2.0.0"></script>
 <script src="clientRender.js?v=2.0.0"></script>
 <script src="exporter.js?v=2.0.0"></script>
 <script src="cloudS3.js?v=2.0.0"></script>

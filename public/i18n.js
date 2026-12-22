@@ -51,7 +51,6 @@
       lang: { label: '语言' },
       lookbar: {
         look: '风格',
-        template: '模板'
       },
       look: {
         title: '风格',
@@ -68,7 +67,6 @@
       },
       picker: {
         frame: '相框',
-        template: '文字模板'
       },
       panel: {
         title: '编辑面板',
@@ -103,21 +101,12 @@
         }
       },
       workshop: {
-        exifOverride: '拍摄信息',
-        topBadgeRow: '顶部标记',
         proof: {
           btn: '按住看修改前，双击把现在的样子记为修改前'
         },
         strip: {
           btn: '把刚调过的滑块分成 4 档，并排比较',
           hint: '点一条采用，再按「试几档」退出'
-        },
-        notebook: {
-          field: '项目',
-          auto: '自动识别',
-          hand: '自己填写',
-          captionStripZone: '水印区域',
-          noCaptionHint: '这个相框不显示水印，模板不起作用。'
         },
         seal: {
           pressTitle: '添加图片',
@@ -132,10 +121,11 @@
         resetAllTitle: '这张照片回到当前相框的默认样子（印章和自定义背景不变）',
       },
       topTemplate: {
-        none: '关闭',
-        brandModel: '品牌·型号',
+        title: '顶部标记',
+        none: '不显示',
+        brandModel: '品牌和型号',
         brandOnly: '品牌',
-        wordmark: '字标'
+        wordmark: '大字品牌名'
       },
       source: {
         importTitle: '导入照片',
@@ -158,7 +148,7 @@
         paddingBottom: '下',
         paddingLeft: '左',
         more: '更多',
-        captionH: '文字带高度',
+        captionH: '水印区高度',
         captionAuto: '自动',
         customBg: '背景图片',
         customBgHint: 'JPEG / PNG / HEIC，模糊后垫在照片下面',
@@ -214,9 +204,7 @@
         defaultReadout: '—',
         resetDefault: '恢复默认',
         radius: '圆角',
-        captionOverlay: '水印嵌入图片',
-        captionOverlayHint: '盖在照片底部渐变条上（35mm 真实底片观感）',
-        captionOverlayLift: '水印离底部距离',
+        captionOverlayLift: '离底边',
         shadow: '阴影',
         shadowBlur: '模糊',
         shadowOffset: '下移',
@@ -245,73 +233,65 @@
         }
       },
       caption: {
-        templates: {
-          'minimal-text': '极简',
-          'brand-logo': '品牌·logo',
-          'brand-right': '品牌·右',
-          'tech-stack': '技术栈',
-          'spec-grid': '参数胶囊·横排',
-          'spec-rail': '参数胶囊·侧栏',
-          'date-lens': '日期·镜头',
-          wordmark: '字标',
-          headline: '标题',
-          slate: '场记板',
-          passport: '护照戳'
+        style: '样式',
+        content: '内容',
+        position: '位置',
+        side: { bottom: '下方', photo: '照片上', top: '上方', left: '左侧', right: '右侧' },
+        where: { bottom: '下方', photo: '照片上', top: '上方', left: '左侧', right: '右侧' },
+        noRoom: {
+          bottom: '下方放不下，现在在{where}。加大下边距即可',
+          top: '上方放不下，现在在{where}。加大上边距即可',
+          left: '左侧放不下，现在在{where}。加大左边距即可',
+          right: '右侧放不下，现在在{where}。加大右边距即可'
         },
-        showFields: '显示字段',
+        tight: '这一侧比较窄，文字会靠近边缘。加大这一侧的边距会好些',
+        patternOnTop: '这个相框的上边有图案，水印不能放在上方',
+        noneHere: '这个相框不显示水印',
+        noneWithoutFrame: '无边框时只导出照片，没有水印',
+        templates: {
+          'minimal-text': '单行参数',
+          'tech-stack': '分行参数',
+          'spec-grid': '参数方框 · 横排',
+          'spec-rail': '参数方框 · 竖排',
+          'brand-logo': '品牌在左',
+          'brand-right': '品牌在右',
+          wordmark: '大字品牌名',
+          headline: '地点和日期',
+          'date-lens': '日期和镜头',
+          slate: '参数表格',
+          passport: '邮戳'
+        },
         fields: {
           brand: '品牌',
           model: '型号',
-          focal: '焦段',
+          focal: '焦距',
           aperture: '光圈',
           shutter: '快门',
           iso: 'ISO',
           lens: '镜头',
           date: '日期',
           author: '作者',
-          flash: '闪灯',
-          gps: 'GPS'
+          flash: '闪光灯',
+          gps: '地点'
         },
         compat: {
-          narrow: '当前相框的底部文字带偏窄，这个模板的多行布局塞进去会显拥挤。建议改用 极简 / 日期·镜头 / 护照戳。',
-          rotated: '当前相框的文字带走垂直方向（旋转 ±90°），横排参数模板被旋转后字符竖排，可读性差。建议改用 标题 / 字标。'
+          narrow: '这个相框下方的位置不高，多行的样式会显得挤。可以换成「单行参数」或「日期和镜头」，或把水印区调高。'
         }
       },
       exif: {
-        warn: '<strong>⚠ 未在图片中读取到 EXIF</strong> — 下方输入框的灰色斜体文字只是示例占位。微信 / 社交平台上传会剥离元数据。请手动填写需要显示的字段，或改用原图。',
-        labels: {
-          make: '品牌',
-          model: '型号',
-          focalLength: '焦距 (mm)',
-          fNumber: 'ƒ-number',
-          exposureTime: '快门',
-          iso: 'ISO',
-          lensModel: '镜头',
-          date: '日期',
-          author: '作者',
-          flash: '闪光灯',
-          latitude: '纬度',
-          longitude: '经度'
-        },
-        flashAuto: '自动',
-        flashFired: '触发',
-        flashOff: '关闭',
-        resetAuto: '恢复自动识别',
-        applyAll: '用到其他全部照片',
+        warn: '这个文件里没有拍摄信息，微信等平台会把它去掉。可以在下面自己填，或改用原图。',
+        detected: '识别到：{value}',
+        notFound: '未识别到',
+        useDetected: '恢复识别值',
+        badPlace: '请输入纬度和经度，例如 39.9042, 116.4074',
+        flashAuto: '自动：{value}',
+        flashFired: '已闪光',
+        flashOff: '未闪光',
+        resetAuto: '恢复识别值',
+        applyAll: '复制到其他照片',
         applyAllTitle: '把自己填写的拍摄信息复制到其他全部照片',
         copyRaw: '复制原始拍摄信息',
-        copyRawTitle: '把这张照片里的全部拍摄信息复制到剪贴板',
-        pickOnMap: '📍 在地图上选',
-        pickOnMapTitle: '打开地图选择拍摄位置（首次使用需联网加载地图）'
-      },
-      geo: {
-        title: '选择位置',
-        close: '关闭',
-        loading: '正在加载地图…',
-        offline: '无法加载地图（可能是离线状态）。可在上方手动填写经纬度。',
-        locateMe: '使用当前位置',
-        cancel: '取消',
-        confirm: '使用此位置'
+        copyRawTitle: '把这张照片里的全部拍摄信息复制到剪贴板'
       },
       signature: {
         hint: 'SVG / PNG · 建议透明背景',
@@ -417,7 +397,9 @@
         copiedRawFallback: '已复制原始 EXIF（备用方式）',
         onlyOne: '仅有一张照片',
         appliedFrame: '已将相框设置应用到 {n} 张照片',
-        appliedExif: '已将 {n} 个 EXIF 字段应用到 {m} 张照片',
+        appliedExif: '填写的拍摄信息已复制到 {n} 张照片',
+        badgeOff: '顶部标记已关闭，和水印在同一个位置',
+        captionDown: '水印已移到下方，和顶部标记在同一个位置',
         signatureLoaded: '签名已加载',
         sealRemoved: '已移除印章',
         signatureFail: '签名读取失败：{msg}',
@@ -610,7 +592,6 @@
       lang: { label: 'Language' },
       lookbar: {
         look: 'Looks',
-        template: 'Template'
       },
       look: {
         title: 'Looks',
@@ -627,7 +608,6 @@
       },
       picker: {
         frame: 'Frame',
-        template: 'Caption template'
       },
       panel: {
         title: 'Edit panel',
@@ -662,21 +642,12 @@
         }
       },
       workshop: {
-        exifOverride: 'Photo info',
-        topBadgeRow: 'Top badge',
         proof: {
           btn: 'Hold to see it before your changes; double-click to make this the new “before”'
         },
         strip: {
           btn: 'Shows four values of the slider you just used, side by side',
           hint: 'Press a stripe to take it, “Try values” to leave'
-        },
-        notebook: {
-          field: 'Field',
-          auto: 'Detected',
-          hand: 'Your own',
-          captionStripZone: 'Caption area',
-          noCaptionHint: 'This frame shows no caption, so the template has no effect.'
         },
         seal: {
           pressTitle: 'Add an image',
@@ -691,10 +662,11 @@
         resetAllTitle: "Put this photo back to its frame's defaults (seal and custom background stay)",
       },
       topTemplate: {
+        title: 'Top badge',
         none: 'None',
-        brandModel: 'Brand · Model',
+        brandModel: 'Brand and model',
         brandOnly: 'Brand',
-        wordmark: 'Wordmark'
+        wordmark: 'Large name'
       },
       source: {
         importTitle: 'Import photos',
@@ -772,9 +744,7 @@
         defaultReadout: '—',
         resetDefault: 'Reset',
         radius: 'Corners',
-        captionOverlay: 'Caption inside photo',
-        captionOverlayHint: 'stamp on photo bottom (35mm authentic look)',
-        captionOverlayLift: 'Lift from bottom',
+        captionOverlayLift: 'Distance from bottom',
         shadow: 'Shadow',
         shadowBlur: 'Blur',
         shadowOffset: 'Offset',
@@ -803,24 +773,38 @@
         }
       },
       caption: {
-        templates: {
-          'minimal-text': 'Minimal',
-          'brand-logo': 'Brand · logo',
-          'brand-right': 'Brand · right',
-          'tech-stack': 'Tech stack',
-          'spec-grid': 'Spec grid',
-          'spec-rail': 'Spec rail',
-          'date-lens': 'Date · lens',
-          wordmark: 'Wordmark',
-          headline: 'Headline',
-          slate: 'Slate',
-          passport: 'Passport'
+        style: 'Style',
+        content: 'Content',
+        position: 'Position',
+        side: { bottom: 'Below', photo: 'On photo', top: 'Above', left: 'Left', right: 'Right' },
+        where: { bottom: 'below the photo', photo: 'on the photo', top: 'above the photo', left: 'on the left', right: 'on the right' },
+        noRoom: {
+          bottom: 'No room below, so it is {where}. A larger bottom margin helps',
+          top: 'No room above, so it is {where}. A larger top margin helps',
+          left: 'No room on the left, so it is {where}. A larger left margin helps',
+          right: 'No room on the right, so it is {where}. A larger right margin helps'
         },
-        showFields: 'Show fields',
+        tight: 'This side is narrow, so the text is close to the edge. A larger margin there helps',
+        patternOnTop: 'This frame has a pattern at the top, so the caption cannot go there',
+        noneHere: 'This frame shows no caption',
+        noneWithoutFrame: 'Without a frame only the photo is exported, so there is no caption',
+        templates: {
+          'minimal-text': 'One line',
+          'tech-stack': 'Stacked',
+          'spec-grid': 'Boxes, wide',
+          'spec-rail': 'Boxes, tall',
+          'brand-logo': 'Brand left',
+          'brand-right': 'Brand right',
+          wordmark: 'Large name',
+          headline: 'Place and date',
+          'date-lens': 'Date and lens',
+          slate: 'Table',
+          passport: 'Postmark'
+        },
         fields: {
           brand: 'Brand',
           model: 'Model',
-          focal: 'Focal',
+          focal: 'Focal length',
           aperture: 'Aperture',
           shutter: 'Shutter',
           iso: 'ISO',
@@ -828,48 +812,26 @@
           date: 'Date',
           author: 'Author',
           flash: 'Flash',
-          gps: 'GPS'
+          gps: 'Location'
         },
         compat: {
-          narrow: 'This frame has a narrow bottom caption strip; multi-row templates feel cramped here. Try Minimal, Date · lens, or Passport.',
-          rotated: 'This frame’s caption runs vertically (±90°); horizontally-laid templates become unreadable when rotated. Try Headline or Wordmark.'
+          narrow: 'There is little height below the photo in this frame, so styles with several lines look cramped. Try One line or Date and lens, or raise the caption height.'
         }
       },
       exif: {
-        warn: '<strong>⚠ No EXIF in image</strong> — the gray italics in the inputs below are placeholder hints only. Social platforms (WeChat, Instagram, etc.) strip metadata on upload. Fill in the fields you want shown, or use the original file.',
-        labels: {
-          make: 'Make',
-          model: 'Model',
-          focalLength: 'Focal (mm)',
-          fNumber: 'ƒ-number',
-          exposureTime: 'Shutter',
-          iso: 'ISO',
-          lensModel: 'Lens',
-          date: 'Date',
-          author: 'Author',
-          flash: 'Flash',
-          latitude: 'Latitude',
-          longitude: 'Longitude'
-        },
-        flashAuto: 'auto',
+        warn: 'This file holds no photo info; WeChat, Instagram and others remove it. Type it below, or use the original file.',
+        detected: 'Detected: {value}',
+        notFound: 'Not found',
+        useDetected: 'Use detected value',
+        badPlace: 'Enter latitude and longitude, for example 39.9042, 116.4074',
+        flashAuto: 'Auto: {value}',
         flashFired: 'Fired',
         flashOff: 'Off',
-        resetAuto: 'Reset to auto-read',
-        applyAll: 'Use on all other photos',
+        resetAuto: 'Use detected values',
+        applyAll: 'Copy to other photos',
         applyAllTitle: 'Copies the photo info you typed to all other photos',
         copyRaw: 'Copy raw EXIF',
-        copyRawTitle: 'Copy this photo’s raw EXIF JSON to clipboard (debug)',
-        pickOnMap: '📍 Pick on map',
-        pickOnMapTitle: 'Open a map to pick the location (first use needs network to load the map library)'
-      },
-      geo: {
-        title: 'Pick location',
-        close: 'Close',
-        loading: 'Loading map…',
-        offline: 'Could not load map (offline?). Type latitude / longitude above instead.',
-        locateMe: 'Use my location',
-        cancel: 'Cancel',
-        confirm: 'Use this location'
+        copyRawTitle: 'Copy this photo’s raw EXIF JSON to clipboard (debug)'
       },
       signature: {
         hint: 'SVG / PNG · transparent bg recommended',
@@ -975,7 +937,9 @@
         copiedRawFallback: 'Copied raw EXIF (fallback)',
         onlyOne: 'Only one photo loaded',
         appliedFrame: 'Applied frame settings to {n} photo(s)',
-        appliedExif: 'Applied {n} EXIF field(s) to {m} photo(s)',
+        appliedExif: 'The info you typed is copied to {n} photos',
+        badgeOff: 'Top badge turned off; it shares this place',
+        captionDown: 'Caption moved below; the badge shares its place',
         signatureLoaded: 'Signature loaded',
         sealRemoved: 'Seal removed',
         signatureFail: 'Signature read failed: {msg}',

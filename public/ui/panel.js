@@ -217,7 +217,7 @@
     }
     function reveal(field) {
       if (!isTyping || !body.contains(field)) return;
-      const row = (field.closest('label') || field).getBoundingClientRect();
+      const row = (field.closest('.field-row, label') || field).getBoundingClientRect();
       const box = body.getBoundingClientRect();
       body.scrollTop += row.top - box.top - Math.max(0, (box.height - row.height) / 2);
     }

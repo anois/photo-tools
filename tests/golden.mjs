@@ -12,7 +12,7 @@ export default async function golden(ctx) {
   await page.goto(url);
   await page.eval(`Promise.all([T.load('base'), T.load('head')])`);
   const rows = [];
-  for (const { id } of CASES.filter((c) => ctx.wants(c.id))) {
+  for (const { id } of CASES.filter((c) => !c.parityOnly && ctx.wants(c.id))) {
     let r;
     try { r = await page.eval(`T.golden(${JSON.stringify(id)}, ${JSON.stringify(LIMIT)})`); }
     catch (err) { ctx.check(id, false, err.message.split('\n')[0]); continue; }

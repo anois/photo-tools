@@ -231,6 +231,62 @@ async function gestures() {
     app.input('#ratio-h', '7'); await pause(20);
     return app.cfg().aspect === '4:7' && app.ratioFields() === 'false,4,7,true' ? null : app.cfg().aspect;
   });
+  await check('a caption above the photo takes the badge off, and back, in one step', async () => {
+    app.chooseFrame('gallery-white'); app.badge('wordmark'); await pause(60);
+    const state = () => [app.captionChosen(), app.cfg().topTemplate].join();
+    let up = '', down = '';
+    const wrong = await oneStep(() => { app.captionAt('top'); up = state(); })
+      || (app.toast().shown ? null : 'the badge went without a word')
+      || await oneStep(() => { app.badge('brand-only'); down = state(); });
+    return wrong || (up === 'top,none' && down === 'bottom,brand-only' ? null : up + ' ' + down);
+  });
+  await check('the position says when the photo leaves no room', async () => {
+    app.chooseFrame('gallery-white'); app.set('padding', 0); app.captionAt('left'); await pause(60); await app.settled();
+    const tight = app.sideNote();
+    await drag('#padding-left', [200]); await pause(60); await app.settled();
+    if (!tight || app.sideNote() === tight) return `"${tight}" then "${app.sideNote()}"`;
+    app.captionAt('photo');
+    if (app.cfg().captionSide || !app.cfg().captionForceOverlay) return 'on the photo keeps the side';
+    app.captionAt('right');
+    if (app.cfg().captionSide !== 'right' || app.cfg().captionForceOverlay) return 'a side keeps it on the photo';
+    app.chooseFrame('film-35'); await pause(60);
+    return !app.canBeAbove() && app.captionChosen() === 'bottom' ? null : 'above is offered over the film holes';
+  });
+  await check('one field takes a place in any usual form', async () => {
+    const place = () => { const { latitude, longitude } = app.cfg().exifOverride; return [latitude, longitude].join(); };
+    const wrong = [];
+    for (const [text, want] of [
+      ['39.9042, 116.4074', '39.9042,116.4074'], ['-33.8568 151.2153', '-33.8568,151.2153'],
+      ['39.9042°N · 116.4074°W', '39.9042,-116.4074'], ['  48.8584，2.2945 ', '48.8584,2.2945']
+    ]) {
+      app.input(FIELDS.place, text); app.leave(FIELDS.place);
+      if (place() !== want || / wrong/.test(app.fieldState(FIELDS.place))) wrong.push(`${text} gives ${place()}`);
+    }
+    for (const text of ['Paris', '95, 10', '39.9042']) {
+      app.input(FIELDS.place, text); app.leave(FIELDS.place);
+      if (place() !== '48.8584,2.2945' || !/ wrong$/.test(app.fieldState(FIELDS.place))) wrong.push(`${text} gives ${place()}`);
+    }
+    app.resetField(FIELDS.place);
+    if (place() !== ',' || app.fieldState(FIELDS.place)) wrong.push('its button leaves ' + place());
+    return wrong.join();
+  });
+  await check('an empty field shows and uses what the file says', async () => {
+    app.readInfo(() => ['QUICK', 0]);
+    await app.importFiles([await jpeg('info', 300, 200)]); await count(2);
+    await app.shows(1); await pause(60);
+    if (app.infoShown() !== 'QUICK' || app.fieldState(FIELDS.make)) return 'shows ' + app.infoShown();
+    app.type(FIELDS.make, 'LEICA');
+    if (app.fieldState(FIELDS.make) !== 'LEICA typed') return app.fieldState(FIELDS.make);
+    app.resetField(FIELDS.make);
+    return 'make' in app.cfg().exifOverride || app.fieldState(FIELDS.make) ? 'the typed value stays' : null;
+  });
+  await check('a caption style from before 2.0 stays until another is chosen', async () => {
+    if (app.templates().includes('passport')) return 'it is offered to every photo';
+    app.set('template', 'passport'); await app.shows(0); await pause(20);
+    if (app.chosenTemplate() !== 'passport' || !app.templates().includes('passport')) return 'the photo that has it does not show it';
+    app.chooseTemplate('slate'); await pause(20);
+    return app.templates().includes('passport') ? 'it is still offered' : null;
+  });
   await check('the crop frame shows what will be exported', async () => {
     await app.importFiles([await picture()]); await count(2);
     await app.shows(1); await pause(60);
@@ -357,13 +413,13 @@ async function gestures() {
     for (const name of ['slow', 'quick', 'bad']) { await app.importFiles([await jpeg(name, 300, 200)]); await pause(30); }
     await count(4);
     app.shows(1); await pause(50);
-    if (app.infoShown() !== '—') return 'shows the info of another photo while reading';
+    if (app.infoShown()) return 'shows the info of another photo while reading';
     app.shows(2); await pause(600);
     if (app.infoShown() !== 'QUICK') return `shows ${app.infoShown()} for the quick one`;
     await app.shows(1);
     if (app.infoShown() !== 'SLOW') return `shows ${app.infoShown()} for the slow one`;
     await app.shows(3); await pause(60); await app.settled();
-    return app.infoShown() === '—' && !app.canvasBlank() ? null : 'a photo without readable info is not shown';
+    return !app.infoShown() && !app.canvasBlank() ? null : 'a photo without readable info is not shown';
   });
   await check('a change of language reaches every text', async () => {
     app.language('zh-CN');

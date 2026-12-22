@@ -571,7 +571,7 @@
 
   // Preview entry point — draws to the visible <canvas>. Uses a downsampled
   // ImageBitmap (long edge ≤ PREVIEW_MAX_EDGE) so blur + drawImage stay fast
-  // even on multi-MB native originals.
+  // even on multi-MB native originals. Resolves to the layout it drew.
   async function renderPreview(canvas, args) {
     const { file, cfg, normExif, logos, fontFaceCss } = args;
     if (!file) {
@@ -596,6 +596,41 @@
     // styles.css sizes the picture on the stage by its ratio.
     if (args.room) canvas.style.setProperty('--ratio', built.layout.canvas.W / built.layout.canvas.H);
     await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built }, pageIo);
+    return built.layout;
+  }
+
+  const CAPTION_MAX_EDGE = 320;
+  // Only the text of a caption, small and cut to what it covers. False when it
+  // is empty.
+  // It is drawn as an image and not put into the page: every template brings a
+  // <style>, whose class names would apply to the app too.
+  async function renderCaption(canvas, { normExif, ...opts }) {
+    const zone = { x: 200, y: 100, width: 1000, height: 150, rotation: 0, placement: 'bottom' };
+    const W = zone.width + 2 * zone.x, H = zone.height + 2 * zone.y;   // room for text wider than its zone
+    const img = await svgToImage(R.buildCaptionSvg(normExif, {
+      W: zone.width, H: zone.height, scale: 1, outputPx: 0.6, textBaselineY: Math.round(zone.height / 2), caption: zone, canvas: { W, H }
+    }, opts));
+    const sheet = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, W, H);
+    let left = W, right = -1, top = H, bottom = -1;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 8) continue;
+      const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+    if (right < 0) return false;
+    const w = right - left + 1, h = bottom - top + 1, k = Math.min(1, CAPTION_MAX_EDGE / w);
+    canvas.width = Math.ceil(w * k);
+    canvas.height = Math.ceil(h * k);
+    const out = canvas.getContext('2d');
+    out.imageSmoothingQuality = 'high';
+    out.drawImage(sheet, left, top, w, h, 0, 0, w * k, h * k);
+    return true;
   }
 
   // Full-size render of decoded photos → JPEG or PNG Blob, without EXIF (see
@@ -643,6 +678,6 @@
   }
 
   self.ClientRender = {
-    renderPreview, renderFinal, renderBitmaps, loadPhotos, loadBitmap, forgetBitmaps, loadAssets, VERSION_QUERY
+    renderPreview, renderCaption, renderFinal, renderBitmaps, loadPhotos, loadBitmap, forgetBitmaps, loadAssets, VERSION_QUERY
   };
 })();

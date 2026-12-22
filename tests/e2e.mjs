@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { sleep } from './lib/chrome.mjs';
-import { SELECTORS as S, KNOBS, VENDOR } from './lib/adapter.mjs';
+import { SELECTORS as S, KNOBS, FIELDS, VENDOR } from './lib/adapter.mjs';
 import { ROOT, tempDir } from './lib/env.mjs';
 import { unzip } from './lib/unzip.mjs';
 
@@ -140,7 +140,7 @@ export default async function e2e(ctx) {
       check('two undos take back the frame and the look', await page.eval('JSON.stringify(__app.everything())') === plain);
       await press(S.frameTile('torn'));
       await page.waitFor(`__app.cfg().frame === 'torn' && __app.painted()`, 'the frame');
-      await page.eval(`__app.setExif('latitude', ${TYPED_GPS[0]}); __app.setExif('longitude', ${TYPED_GPS[1]})`);
+      await page.eval(`__app.input('${FIELDS.place}', '${TYPED_GPS.join(', ')}')`);
 
       // ── a finger on a slider ──
       if (screen.touch) {

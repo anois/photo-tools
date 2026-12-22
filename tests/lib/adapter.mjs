@@ -11,6 +11,7 @@ export const SELECTORS = {
   tab: (name) => `#tab-${name}`,
   frameTile: (name) => `#frame-strip [data-val="${name}"]`,
   frames: '#frame-strip',
+  template: (name) => `#template-strip [data-val="${name}"]`,
   lookTile: (n) => `#look-factory-grid > :nth-child(${n})`,
   undo: '[data-history="undo"]',
   crop: '#crop-btn',
@@ -26,23 +27,25 @@ export const SELECTORS = {
 
 // Controls the suites use by hand, by meaning.
 export const KNOBS = { margin: '#padding', blur: '#shadow-blur', angle: '#crop-angle' };
-export const FIELDS = { make: '#exif-make', model: '#exif-model' };
+export const FIELDS = { make: '#exif-make', model: '#exif-model', place: '#exif-gps' };
 
 // Where things are, for the layout suite.
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
-  ratio: '#ratio-custom',
+  ratio: '#ratio-custom', field: '.field-row', fieldReset: '.is-typed .field-reset',
   cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
   menus: ['#more-menu', '#roll-menu'],
-  dialogs: ['#changelog-modal', '#share-modal', '#s3-modal', '#geo-modal']
+  dialogs: ['#changelog-modal', '#share-modal', '#s3-modal']
 };
 // Controls that are not on the screen, on purpose.
 export const HIDDEN = [
   '#frame-knobs [hidden] *',                       // of the frames not in use
   '#caption-overlay-lift', '#caption-overlay-lift-val',   // only with the caption on the photo
   '#ratio-custom[hidden] *', '#crop-custom[hidden] *',   // only for a ratio of your own
+  '.field-reset',                                  // only with a value of your own
+  '#template-strip [data-val="passport"]',         // only on photos that have it from before 2.0
   '#custom-bg-clear-btn', '#signature-clear-btn'   // nothing to remove yet
 ];
 // Not on every screen: only upright phones have two heights, and phones have
@@ -106,6 +109,7 @@ export function adapt(win) {
     // ── rendering ──
     normalizeExif: (raw) => R().normalizeExif(raw),
     renderPreview: (canvas, job, scale) => win.ClientRender.renderPreview(canvas, { ...job, ...assets, customScale: scale }),
+    layout: async (file, cfg) => R().buildLayout(await win.createImageBitmap(file), cfg, { quality: 'standard' }).layout,
     renderFinal: (job) => win.ClientRender.renderFinal({ ...job, ...assets, format: job.cfg.format, quality: job.cfg.quality }),
 
     // ── batch export: resolves with the ZIP blob the app would download ──
@@ -155,22 +159,22 @@ export function adapt(win) {
     },
     // What the panel shows on all its pages: values, readouts, chosen buttons.
     controls: () => Object.fromEntries([...win.document.querySelectorAll(
-      ['input:not([type=file])', 'select', '[id$="-val"]', '[role=radiogroup] [data-val].active', '.notebook-auto', '.notebook-row'].map((s) => '#panel ' + s)
+      ['input:not([type=file])', 'select', '[id$="-val"]', '[role=radiogroup] [data-val].active', '.field-row'].map((s) => '#panel ' + s)
     )].map((e, n) => [e.id || (e.closest('[id]').id + ' ' + (e.dataset.val || e.dataset.field || n)),
-      e.matches('.notebook-row') ? e.dataset.overridden || 'false' : e.type === 'checkbox' ? e.checked : e.value || e.textContent.trim()])),
+      e.matches('.field-row') ? [e.className, e.querySelector('.field-detected').textContent].join(' ') : e.type === 'checkbox' ? e.checked : e.value || e.placeholder || e.textContent.trim()])),
     shown: () => app('state.activeIdx'),
     travel: (direction) => press(`[data-history="${direction}"]`),
     canTravel: (direction) => !$(`[data-history="${direction}"]`).disabled,
     shows: (n) => app('selectFile')(n),
     edits: {
       frame: () => self.chooseFrame('torn'),
-      template: () => press('#template-seg [data-val="slate"]'),
+      template: () => press(SELECTORS.template('slate')),
       aspect: () => press('#aspect-seg [data-val="1:1"]'),
       margins: () => drag(KNOBS.margin, [90, 100, 110]),
       radius: () => drag('#radius', [20, 10, 0]),
       shadow: () => drag('#shadow-blur', [20, 60]),
       knob: () => drag('#torn-jitter', [8, 12]),
-      field: () => press('#show-fields input[type=checkbox]'),
+      field: () => press('.field-row input[type=checkbox]'),
       badge: () => press('#top-template-seg [data-val="wordmark"]'),
       resetOne: () => press(KNOBS.margin + '-val'),
       edge: () => drag('#padding-top', [40, 20]),
@@ -195,6 +199,8 @@ export function adapt(win) {
       ratio: () => type('#ratio-w', '2.35'),
       clearSeal: () => press('#signature-clear-btn'),
       clearBackground: () => press('#custom-bg-clear-btn'),
+      captionSide: () => press('#caption-side [data-val="left"]'),
+      gps: () => type(FIELDS.place, '39.9042, 116.4074'),
       add: async () => self.importFiles([file('late.png', 'image/png', await png())])
     },
 
@@ -210,6 +216,20 @@ export function adapt(win) {
     toggleSides: () => press('#sides-together'),
     ownRatio: () => press('#aspect-seg [data-val="custom"]'),
     ratioFields: () => [$('#ratio-custom').hidden, $('#ratio-w').value, $('#ratio-h').value, $('#ratio-bad').hidden].join(),
+
+    // ── the Caption page ──
+    captionAt: (side) => press(`#caption-side [data-val="${side}"]`),
+    captionChosen: () => $('#caption-side .active').dataset.val,
+    sideNote: () => { const note = $('#caption-side-note'); return note.hidden ? '' : note.textContent; },
+    canBeAbove: () => !$('#caption-side [data-val="top"]').disabled,
+    badge: (name) => press(`#top-template-seg [data-val="${name}"]`),
+    // Leaves the field, as a press elsewhere would.
+    leave: (sel) => fire(at(sel), 'Event', 'change'),
+    fieldState: (sel) => { const row = at(sel).closest(PLACES.field); return [at(sel).value, row.classList.contains('is-typed') && 'typed', row.classList.contains('is-wrong') && 'wrong'].filter(Boolean).join(' '); },
+    resetField: (sel) => at(sel).closest(PLACES.field).querySelector('.field-reset').click(),
+    templates: () => [...win.document.querySelectorAll('#template-strip [data-val]')].filter((b) => !b.hidden).map((b) => b.dataset.val),
+    chooseTemplate: (name) => press(SELECTORS.template(name)),
+    chosenTemplate: () => $('#template-strip .active').dataset.val,
 
     // ── the crop page ──
     cropReady: () => self.pageOpen() === 'crop' && $('#stage-crop').matches('.is-ready'),
@@ -295,7 +315,7 @@ export function adapt(win) {
         return { normalized: self.normalizeExif({ Make: brand }), slim: {} };
       };
     },
-    infoShown: () => $('.notebook-auto[data-auto-field="make"]').textContent,
+    infoShown: () => { const text = $(FIELDS.make).placeholder; return text === win.I18N.t('exif.notFound') ? '' : text; },
     // Texts that are put together while the app runs.
     builtTexts: () => ['#look-btn', '#collage-slots', SELECTORS.toast].map((sel) => $(sel).innerText).join(' '),
 
@@ -324,12 +344,7 @@ export function adapt(win) {
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     showDialog: (on) => $('#changelog-modal')[on ? 'showModal' : 'close'](),
     shareSheetOpen: () => $('#share-modal').open,
-    exportBusy: () => $(SELECTORS.exportOne).disabled || $(SELECTORS.exportAll).disabled,
-    setExif(field, value) {
-      const el = $('#exif-' + field);
-      el.value = value;
-      el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    }
+    exportBusy: () => $(SELECTORS.exportOne).disabled || $(SELECTORS.exportAll).disabled
   };
   return self;
 }

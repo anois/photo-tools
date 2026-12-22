@@ -81,7 +81,8 @@
     margins:  { title: 'frame.margins', main: ['padding'], more: EDGES, moreLabel: 'frame.eachSide' },
     corners:  { main: ['radiusOverride'] },
     shadow:   { title: 'frame.shadow', main: ['shadowBlur', 'shadowOffsetY', 'shadowOpacity'] },
-    caption:  { title: 'workshop.notebook.captionStripZone', main: ['captionHeight', 'captionOverlayTextLift'] }
+    // `also`: controls that are in the markup, but belong to the group's reset.
+    caption:  { title: 'caption.position', main: ['captionHeight', 'captionOverlayTextLift'], also: ['captionSide', 'captionForceOverlay'] }
   };
 
   function el(tag, attrs, ...children) {
@@ -260,11 +261,11 @@
       knobs.push(k);
       return k.row;
     }
-    function fillGroup(host, schema, { title, main, more = [], moreLabel = 'frame.more' }) {
+    function fillGroup(host, schema, { title, main, more = [], also = [], moreLabel = 'frame.more' }) {
       const rows = (keys) => keys.map((key) => addKnob(key, schema[key]));
       if (title) {
         const reset = el('button', { type: 'button', class: 'knob-reset', 'data-i18n': 'frame.resetDefault' });
-        reset.addEventListener('click', () => resetKnobs([...main, ...more]));
+        reset.addEventListener('click', () => resetKnobs([...main, ...more, ...also]));
         host.prepend(el('div', { class: 'knob-head' }, el('span', { class: 'knob-title', 'data-i18n': title }), reset));
       }
       host.append(...rows(main));
@@ -297,7 +298,7 @@
     document.getElementById('frame-knobs').append(...cards.map((c) => c.card));
     guardSliders(document.getElementById('panel'), hold);
 
-    return { setKnob, paintKnobs };
+    return { setKnob, writeKnobs: write, paintKnobs };
   }
 
   window.createKnobs = createKnobs;

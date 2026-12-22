@@ -29,5 +29,10 @@ export default async function parity(ctx) {
   // lib/prelude.mjs show where each photo was really made.
   ctx.check('every photo was encoded in a worker', workers === ids.length && main === 0,
     `${workers} of ${ids.length} in workers, ${main} on the main thread`);
+  const sides = ids.filter((id) => id.startsWith('caption-side-'));
+  if (sides.length) {
+    const wrong = await page.eval(`T.captionSide(${JSON.stringify(sides)})`);
+    ctx.check('the caption is on the chosen side', !wrong.length, wrong.join(' | '));
+  }
   for (const e of new Set(page.errors)) ctx.check('no errors in the page', false, e.slice(0, 300));
 }

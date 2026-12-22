@@ -238,6 +238,7 @@
     // but is not blocked (per the rule-3 product direction: more knobs,
     // user-controllable). Values in base-1440 px.
     minPadding: { top: 70, bottom: 90 },
+    patternOnTop: true,   // no place for a caption there
     shadowDefault: { blur: 0, offsetY: 0, opacity: 0 },
     // Frame default values for the 1.5.0+ user-controllable cine knobs.
     // resolveRenderParams reads these when cfg.f35* fields are null.

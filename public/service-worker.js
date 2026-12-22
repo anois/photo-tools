@@ -9,8 +9,8 @@
  *   - On localhost everything is network first: edits show up on reload.
  *   - Every fetch made here uses {cache: 'reload'}, so the browser's own HTTP
  *     cache can't hand over stale files that would then be stored as fresh.
- *   - vendor/libheif-bundle.js (~1.2MB) and Leaflet (~165KB) are not in the
- *     precache: most users never need them. They are cached on first use.
+ *   - vendor/libheif-bundle.js (~1.2MB) is not in the precache: most users
+ *     never need it. It is cached on first use.
  *
  * VERSION is set by `npm run set-version`, together with the ?v= in index.html.
  */
@@ -44,7 +44,6 @@ const VERSIONED = [
   'frames/halftone.js',
   'exifio.js',
   'heic.js',
-  'geopicker.js',
   'clientRender.js',
   'exporter.js',
   'cloudS3.js',

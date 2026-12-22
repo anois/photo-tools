@@ -4,7 +4,7 @@ This document is for a curious developer who wants to understand how the engine 
 
 ## High-level shape
 
-photo-tools is a pure-frontend single-page app — no backend at runtime. Every pixel operation happens in the browser via Canvas2D / `OffscreenCanvas`, EXIF parsing via [exifr](https://github.com/MikeKovarik/exifr), EXIF writeback via [piexifjs](https://github.com/hMatoba/piexifjs), batch packaging via [JSZip](https://stuk.github.io/jszip/). HEIC, GPS map picker, and S3 cloud are all lazy-loaded — non-users pay zero bytes.
+photo-tools is a pure-frontend single-page app — no backend at runtime. Every pixel operation happens in the browser via Canvas2D / `OffscreenCanvas`, EXIF parsing via [exifr](https://github.com/MikeKovarik/exifr), EXIF writeback via [piexifjs](https://github.com/hMatoba/piexifjs), batch packaging via [JSZip](https://stuk.github.io/jszip/). HEIC and S3 cloud are lazy-loaded — non-users pay zero bytes.
 
 ```
 ┌──────────────────────────────── browser tab ────────────────────────────────┐
@@ -14,7 +14,6 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> frames/<name>.js   (8× one per style; self-register)  │
 │             → <script> exifio.js          (parse + write JPEG EXIF)          │
 │             → <script> heic.js            (lazy libheif-js shim — HEIC→JPEG) │
-│             → <script> geopicker.js       (lazy Leaflet shim — GPS picker)   │
 │             → <script> clientRender.js    (Canvas pipeline; preview + final) │
 │             → <script> exporter.js        (single + batch + ZIP + download)  │
 │             → <script> cloudS3.js         (lazy aws4fetch shim — S3 gallery) │
@@ -31,7 +30,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-`npm run dev` is just `serve public/`. There is no build step at runtime — vendored libraries (`exifr`, `piexifjs`, `JSZip`, `aws4fetch`, `leaflet`, `libheif-js`) sit under `public/vendor/` and load as plain `<script>` tags. The two Node helpers in `scripts/` (`build-logos`, `build-fonts`) are one-shot authoring tools, not a runtime pipeline.
+`npm run dev` is just `serve public/`. There is no build step at runtime — vendored libraries (`exifr`, `piexifjs`, `JSZip`, `aws4fetch`, `libheif-js`) sit under `public/vendor/` and load as plain `<script>` tags. The two Node helpers in `scripts/` (`build-logos`, `build-fonts`) are one-shot authoring tools, not a runtime pipeline.
 
 ## Render pipeline
 
@@ -67,7 +66,7 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 
 ## cfg / LOOK / share-link data model
 
-Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionForceOverlay · captionOverlayTextLift · topTemplate · torn* · filmMfAge · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
+Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionSide · captionForceOverlay · captionOverlayTextLift · topTemplate · torn* · filmMfAge · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
 Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
 
@@ -86,7 +85,7 @@ Switching the active photo in the roll or with J/K re-syncs **all** controls to 
   paddingTop, paddingRight, paddingBottom, paddingLeft,  // 1.1+, null = follow `padding`
   bgBlur, bgBrightness, bgSaturation,
   shadowBlur, shadowOffsetY, shadowOpacity,
-  radiusOverride, captionForceOverlay, captionOverlayTextLift,
+  radiusOverride, captionSide, captionForceOverlay, captionOverlayTextLift,
   topTemplate, tornJitter, tornStep, tornEdgeOpacity, filmMfAge,
   showFields,
   customLogo?  // local presets only; share codes strip this
@@ -133,7 +132,7 @@ A frame definition is `{ bg, textStyle, layout, shadowDefault, decorate? }`. Fie
 
 - `bg.type` is `'frosted'` (blur the photo itself as background) or `'solid'` (solid color). For frosted, blur / brightness / saturation / darken / grain are all cfg-overrideable.
 - `textStyle` is `'light'` or `'dark'` — picks default caption text color.
-- `layout` carries asymmetric layout options: `topPaddingBoost` / `bottomPaddingBoost` (vertical extension), `extraRightInset` (carves a strip out of the right for editorial layouts), `captionPrefer: 'right' | 'left' | 'top'` (overrides default bottom-priority caption routing).
+- `layout` carries asymmetric layout options: `topPaddingBoost` / `bottomPaddingBoost` (vertical extension), `extraRightInset` (carves a strip out of the right for editorial layouts), `captionPrefer: 'right' | 'left' | 'top'` (tried before the default bottom-first order; normally set by `cfg.captionSide`).
 - `shadowDefault` is the drop-shadow tuple under the rounded foreground photo. cfg can override per photo.
 - `decorate(ctx, layout, args)` is an optional post-caption hook for frame-specific decoration: gallery passe-partout, film sprocket holes, film-mf aging, slide-mount leather + bevel. Runs in worker context too (no DOM), so it uses ctx primitives only + `R.pathRoundRect` for rounded-rect paths.
 
@@ -146,6 +145,7 @@ User-overrideable cfg fields and their valid ranges:
 - `bgBlur` (0–120) / `bgBrightness` (0.5–1.2) / `bgSaturation` (0.5–1.6) — only meaningful for `frame.bg.type === 'frosted'`. Frame switch resets to `null` (use frame default).
 - `shadowBlur` (0–160) / `shadowOffsetY` (0–80) / `shadowOpacity` (0–0.8) — for any frame. Frame switch resets to `frame.shadowDefault`.
 - `radiusOverride` (0–72, or `null`) — overrides the frame's default corner radius.
+- `captionSide` (`'top' | 'left' | 'right'`, or `null`) — the side the caption is put on if it fits there; `null` = below, or wherever there is room.
 - `captionForceOverlay` (boolean) — short-circuits `computeCaptionZone` to overlay regardless of available padding.
 - `captionOverlayTextLift` (0–120) — when overlay is on, floats the text up within the gradient.
 - `tornJitter` / `tornStep` / `tornEdgeOpacity` — `torn` frame's procedural-tear knobs.
@@ -171,13 +171,13 @@ Templates are functions in `public/shared/render.js`, registered in the `TEMPLAT
 
 | Placement | When | Rotation | Visual |
 |---|---|---|---|
-| `top` | only when `captionPrefer:'top'` is set on the frame AND top gap is large enough | 0° | caption above the photo |
+| `top` | only when chosen (`captionSide: 'top'`) AND the top gap is large enough | 0° | caption above the photo |
 | `bottom` | bottom gap ≥ ~70·scale | 0° | traditional below-photo caption |
-| `right` | right gap ≥ ~80·scale | −90° | vertical caption reading bottom→top on the right edge |
-| `left` | left gap ≥ ~80·scale | +90° | vertical caption on the left edge |
+| `right` | right gap ≥ ~40·scale | −90° | vertical caption reading bottom→top on the right edge |
+| `left` | left gap ≥ ~40·scale | +90° | vertical caption on the left edge |
 | `overlay` | otherwise (tight padding) | 0° | semi-transparent gradient strip overlaid on bottom of photo; text forced to white |
 
-`top` is opt-in only — never auto-routes. Frames like `film-35` / `instax` / `slide-mount` reserve their top padding for sprockets / edge prints / brand stamps via their `decorate` hook, and the auto-router would happily squat captions on top of those decorations.
+`top` is opt-in only — never auto-routes. Frames like `film-35` / `instax` / `slide-mount` reserve their top padding for sprockets / edge prints / brand stamps via their `decorate` hook, and the auto-router would happily squat captions on top of those decorations. `cfg.captionSide` is tried first; a side without room falls back to the order above. A frame with `patternOnTop: true` does not offer "above".
 
 ## EXIF round-trip
 
@@ -219,7 +219,7 @@ The app is installable to home screen and runs offline after the first visit. Tw
 - [`public/manifest.json`](../public/manifest.json) declares app metadata (name, icons, theme color, standalone display). Uses `.json` extension deliberately — Aliyun OSS's default MIME map doesn't include `.webmanifest`
 - [`public/service-worker.js`](../public/service-worker.js) serves pages network-first and the app's scripts and stylesheets cache-first. Their URLs carry the release number (`app.js?v=1.18.0`), so an update always loads as a whole. On localhost everything is network-first.
 
-Precached: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog. Not precached: `vendor/libheif-bundle.js` (~1.2 MB) and the leaflet / aws4fetch lazy shims, which are cached on first use.
+Precached: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog. Not precached: `vendor/libheif-bundle.js` (~1.2 MB) and `vendor/aws4fetch.js`, which are cached on first use.
 
 `npm run set-version <x.y.z>` writes the release number to every place that needs it; a change that ships without a new number does not reach returning users.
 
@@ -255,7 +255,7 @@ The most common failure mode is CORS misconfiguration on the bucket (browser fet
 ### Add a caption template
 
 1. Write a function inside `public/shared/render.js` and register it in the `TEMPLATES` map.
-2. Add an `<option>` to `<select id="template">` in `public/index.html`.
+2. Add its name to `TEMPLATES` in `public/app.js`, which builds the tiles.
 3. Add a `caption.templates.<key>` entry to both locales in `public/i18n.js`.
 
 ### Add an aspect ratio
@@ -276,11 +276,10 @@ To promote a ratio into the seg as a first-class preset with tuned layout consta
 
 ### Add a toggleable caption field
 
-1. Extend `FIELD_KEYS` in `public/app.js` (top of file).
+1. Seed the default in `defaultCfg().showFields` in `public/app.js`.
 2. Respect it in any template that references it (use the `on(show, key)` helper in `public/shared/render.js`).
-3. Add a `<label class="chip">` checkbox to `#show-fields` in `public/index.html` with `data-i18n="caption.fields.<key>"` on the label span.
-4. Seed default in `defaultCfg().showFields` in `public/app.js`.
-5. Add `caption.fields.<key>` to both locales in `public/i18n.js`.
+3. Add `[key in showFields, key in exifOverride]` to `INFO_FIELDS` in `public/app.js`, which builds the row with its switch and field.
+4. Add `caption.fields.<key>` to both locales in `public/i18n.js`.
 
 ### Add a translatable string
 

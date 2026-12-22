@@ -35,7 +35,6 @@ html { overflow: hidden; }
   --f-display: 'Fraunces', 'New York', Georgia, serif;
   --f-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --f-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
-  --f-stamp: 'Special Elite', var(--f-mono);
 
   /* Geometry */
   --r-sm: 4px;
@@ -818,28 +817,6 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
 }
 .toast-undo:hover { color: var(--wk-amber-hi); }
 
-/* Frame and template do not go well together: said, not forbidden. */
-.hint-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font: 400 12px/1.45 var(--f-ui);
-  color: var(--wk-text);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-}
-.hint-row[hidden] { display: none; }
-.hint-row .hint-icon {
-  flex: 0 0 auto;
-  color: var(--accent);
-  font-weight: 600;
-  line-height: 1.45;
-}
-.hint-row .hint-text { flex: 1 1 auto; }
-
 /* =========================================================
    FORM INPUTS
    ========================================================= */
@@ -967,53 +944,6 @@ input[type="range"]::-moz-range-thumb {
 .seg .seg-sep { color: var(--text-dim); margin: 0 1px; font-weight: 400; }
 
 /* =========================================================
-   CHIPS (show-fields)
-   ========================================================= */
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 6px 8px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font: 500 11px/1 var(--f-ui);
-  color: var(--text-muted);
-  cursor: pointer;
-  user-select: none;
-  transition: border-color 120ms, color 120ms, background 120ms;
-}
-.chip input {
-  appearance: none;
-  width: 8px; height: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  margin: 0;
-  transition: background 120ms, border-color 120ms;
-}
-.chip input:checked {
-  background: var(--wk-amber);
-  border-color: var(--wk-amber);
-  box-shadow: 0 0 0 2px var(--wk-amber-faint);
-}
-.chip:hover { color: var(--text); border-color: var(--line-strong); }
-.chip:has(input:focus-visible) {
-  border-color: var(--wk-amber);
-  box-shadow: 0 0 0 2px var(--wk-amber-faint);
-}
-.chip:has(input:checked) {
-  color: var(--text);
-  border-color: var(--line-strong);
-  background: rgba(255,255,255,0.02);
-}
-
-/* =========================================================
    FILE DROP
    ========================================================= */
 
@@ -1051,23 +981,6 @@ input[type="range"]::-moz-range-thumb {
 .file-drop-copy { display: flex; flex-direction: column; gap: 4px; }
 .file-drop-copy strong { font: 500 13px/1.2 var(--f-ui); color: var(--text); }
 .file-drop-copy span { font: 400 11px/1.3 var(--f-ui); color: var(--text-muted); }
-
-/* =========================================================
-   EXIF
-   ========================================================= */
-
-.warn {
-  font: 400 12px/1.55 var(--f-ui);
-  color: #ffc27a;
-  background: rgba(255, 180, 80, 0.06);
-  border: 1px solid rgba(255, 180, 80, 0.3);
-  border-left: 2px solid rgba(255, 180, 80, 0.8);
-  padding: 10px 12px;
-  border-radius: var(--r-sm);
-  margin-bottom: 12px;
-}
-.warn[hidden] { display: none; }
-.warn strong { color: #ffdca3; }
 
 /* =========================================================
    SHARED CONTROLS
@@ -1259,7 +1172,8 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 2px var(--wk-amber);
 }
 
-.knob-switch {
+.knob-switch {   /* a button or a checkbox */
+  appearance: none;
   position: relative;
   width: 44px;
   height: 34px;
@@ -1288,8 +1202,8 @@ input[type="range"]::-moz-range-thumb {
   background: var(--wk-mute);
   transition: transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms;
 }
-.knob-switch[aria-checked="true"]::before { background: var(--wk-amber-faint); border-color: var(--wk-amber); }
-.knob-switch[aria-checked="true"]::after { transform: translateX(20px); background: var(--wk-amber); }
+:is(.knob-switch[aria-checked="true"], .knob-switch:checked)::before { background: var(--wk-amber-faint); border-color: var(--wk-amber); }
+:is(.knob-switch[aria-checked="true"], .knob-switch:checked)::after { transform: translateX(20px); background: var(--wk-amber); }
 
 .knob-head {
   display: flex;
@@ -1354,78 +1268,6 @@ input[type="range"]::-moz-range-thumb {
 .knob-card[data-frame="film-mf"]       { --fa: #c79a55; }
 .knob-card[data-frame="slide-mount"]   { --fa: #a4576a; }
 .knob-card[data-frame="halftone"]      { --fa: #4f79c9; }
-
-/* Overlay toggle · graphite pill, amber when on */
-.panel .caliper-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  cursor: pointer;
-}
-.panel .caliper-toggle-row input[type="checkbox"] {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.panel .caliper-toggle-knob {
-  position: relative;
-  width: 36px;
-  height: 18px;
-  border-radius: 10px;
-  background: var(--wk-g2);
-  border: 1px solid var(--wk-line-strong);
-  flex-shrink: 0;
-  transition: background 200ms, border-color 200ms;
-}
-.panel .caliper-toggle-knob::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--wk-mute);
-  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms;
-}
-.panel .caliper-toggle-row input:checked + .caliper-toggle-knob {
-  background: var(--wk-amber-faint);
-  border-color: var(--wk-amber);
-}
-.panel .caliper-toggle-row input:checked + .caliper-toggle-knob::after {
-  transform: translateX(18px);
-  background: var(--wk-amber);
-}
-.panel .caliper-toggle-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.panel .caliper-toggle-label {
-  font: 500 11px/1.2 var(--f-ui);
-  color: var(--wk-text);
-}
-.panel .caliper-toggle-hint {
-  font: 400 11px/1.4 var(--f-ui);
-  color: var(--wk-mute);
-}
-
-/* Without a frame there is no caption. */
-.is-frameless .notebook-zone--caption {
-  opacity: 0.45;
-  pointer-events: none;
-}
-/* Why the caption controls do nothing with this frame */
-.notebook-nocaption-hint {
-  padding: 8px 12px;
-  font: 400 12px/1.5 var(--f-ui);
-  color: var(--wk-amber-hi);
-  background: var(--wk-amber-faint);
-  border-left: 2px solid var(--wk-amber-dim);
-  border-radius: 0 3px 3px 0;
-}
-.notebook-nocaption-hint[hidden] { display: none; }
 
 /* Measurement HUD — follows cursor during drags */
 .compose-hud {
@@ -1711,155 +1553,6 @@ input[type="range"]::-moz-range-thumb {
     to   { transform: translateY(0); }
   }
 }
-
-/* ── GPS picker modal ─────────────────────────────────────────────────── */
-.geo-modal {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--bg-elev);
-  color: var(--text);
-  padding: 0;
-  width: min(720px, 94vw);
-  height: min(640px, 92vh);
-  max-height: 92vh;
-  overflow: hidden;
-  box-shadow:
-    0 24px 80px rgba(0, 0, 0, 0.7),
-    0 0 0 1px var(--accent-wash);
-}
-.geo-modal::backdrop {
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px) saturate(0.9);
-}
-.geo-modal-inner {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-.geo-modal-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
-}
-.geo-modal-head h3 {
-  margin: 0;
-  font: 400 18px/1 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  color: var(--text);
-}
-.geo-stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  background: #0e1014;
-}
-.geo-map {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-/* Gaode tiles are light-themed. We let them ship as-is — the bright map
-   reads as a clear "interactive island" inside the dark dialog (the same
-   pattern Apple Maps and Google Maps use when embedded in dark UIs).
-   Earlier we tried `filter: invert(1) hue-rotate(180deg)` to dark-theme
-   the map, but Gaode's pastel land-cover plus that filter washed everything
-   into a near-uniform dark grey — labels became unreadable. Trust the
-   tile's native palette. */
-.geo-map.leaflet-container { background: #f1ece2; font-family: var(--f-ui); }
-/* Leaflet ships `mix-blend-mode: plus-lighter` on tile imgs as a workaround
-   for a Chromium-2016 subpixel-seam bug (crbug 600120). The bug is long-
-   gone but the workaround still ships — and on any non-white backdrop it
-   makes dark ink (road labels, place names) blend INTO the surrounding
-   land color, rendering the map as a uniform wash. We use `normal` so
-   tiles paint as opaque PNGs the way they look in any standalone viewer. */
-/* Match Leaflet's selector specificity (`.leaflet-container img.leaflet-tile`)
-   so this override wins the cascade. */
-.geo-map.leaflet-container img.leaflet-tile { mix-blend-mode: normal; }
-.geo-map .leaflet-control-attribution {
-  background: rgba(255, 255, 255, 0.9) !important;
-  color: #555 !important;
-  font-size: 10px;
-}
-.geo-map .leaflet-control-attribution a { color: #1565c0 !important; }
-
-.geo-pin {
-  background: transparent;
-  border: 0;
-}
-.geo-pin .geo-pin-dot {
-  display: block;
-  width: 18px;
-  height: 18px;
-  margin: 6px 3px;
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  background: var(--accent);
-  border: 2px solid #fff;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0,0,0,0.3);
-}
-
-.geo-loading,
-.geo-error {
-  position: absolute;
-  inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px;
-  text-align: center;
-  font: 500 13px/1.5 var(--f-mono);
-  color: var(--text-dim);
-  background: rgba(14, 16, 20, 0.92);
-  backdrop-filter: blur(6px);
-  z-index: 500;     /* above leaflet panes (≤ 400) */
-}
-/* Honor the `hidden` HTML attribute. CSS `display: flex` above wins the
-   cascade against UA `[hidden] { display: none }` without this — which
-   meant the empty error overlay quietly painted on top of the entire map,
-   blocking tiles even when the picker was working perfectly. */
-.geo-loading[hidden],
-.geo-error[hidden] { display: none; }
-.geo-error { color: #ff8a7a; }
-
-.geo-modal-foot {
-  display: flex; align-items: center; gap: 10px;
-  padding: 14px 18px;
-  border-top: 1px solid var(--line);
-  background: linear-gradient(0deg, rgba(255,255,255,0.02), transparent);
-}
-.geo-readout {
-  flex: 1 1 auto;
-  font: 500 12px/1 var(--f-mono);
-  color: var(--text-dim);
-  letter-spacing: 0.02em;
-  text-align: center;
-}
-.geo-modal-foot .btn { padding: 9px 16px; font-size: 12px; min-width: 76px; }
-.geo-modal-foot .btn-primary {
-  padding: 9px 22px;
-  font-weight: 600;
-  box-shadow: 0 6px 16px var(--accent-glow);
-}
-
-@media (max-width: 600px) {
-  /* The <dialog> UA stylesheet applies `max-width: calc(100% - 6px - 2em)` and
-     a similar max-height clamp; without overriding both, `width:100vw` still
-     leaves a ~30px gap on each side. Force the dialog to fill the viewport
-     edge-to-edge for mobile. */
-  .geo-modal {
-    width: 100vw; max-width: 100vw;
-    height: 100vh; max-height: 100vh;
-    border-radius: 0;
-    inset: 0;
-    margin: 0;
-  }
-  .geo-modal-head { padding-top: max(14px, var(--safe-top)); }
-  .geo-modal-foot { flex-wrap: wrap; gap: 8px; padding-bottom: max(14px, var(--safe-bottom)); }
-  .geo-readout { order: 5; flex-basis: 100%; text-align: left; }
-}
-
-/* ── Custom aspect modal ──────────────────────────────────────────────── */
 
 /* ── Service-worker update banner ─────────────────────────────────────── */
 .update-banner {
@@ -2465,133 +2158,66 @@ input[type="range"]::-moz-range-thumb {
   .lightbox-nav { width: 32px; height: 32px; }
 }
 
-/* ── Photo info: detected value, own value ─────────────── */
-/* ── EXIF · double-column ── */
-.panel .notebook-cols {
+/* ── Photo info: a switch and a value in one line ──────── */
+.field-row {
   display: grid;
-  grid-template-columns: 64px 1fr 1fr;
-  gap: 10px;
-  padding: 4px 0 6px;
-  border-bottom: 1px solid var(--wk-line-strong);
-  margin-bottom: 4px;
+  grid-template-columns: 124px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
 }
-.panel .notebook-col-label {
-  font: 500 11px/1.2 var(--f-ui);
+.field-on { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; cursor: pointer; }
+.field-on > span { font: 400 12px/1.3 var(--f-ui); color: var(--wk-text); }
+.field-on input { flex: 0 0 auto; margin: 0; }
+.field-value { position: relative; min-width: 0; }
+.field-value :is(input, select) { width: 100%; height: 34px; min-height: 0; text-overflow: ellipsis; }
+.field-value input[type="number"] { appearance: textfield; }
+.field-value input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+/* What the file says reads like a value, what was typed stands out. */
+.field-value :is(input, select) { color: var(--wk-mute); }
+.field-value input::placeholder { color: var(--wk-mute); font-style: normal; }
+.is-typed .field-value :is(input, select) { color: var(--wk-amber-hi); padding-right: 40px; }
+.is-typed .field-value select { background-image: none; }
+.field-value option { color: var(--wk-text); background: var(--wk-g1); }
+.field-value :is(input, select):focus { border-color: var(--wk-amber); }
+.is-wrong .field-value input { border-color: var(--c-warn); }
+/* In the field, so that its width stays the same while typing. */
+.field-reset {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+  height: 100%;
+  padding: 0;
   color: var(--wk-mute);
+  background: none;
+  border: 0;
+  font-size: 18px;
+  cursor: pointer;
 }
-.panel .notebook-row {
-  display: grid;
-  grid-template-columns: 64px 1fr 1fr;
-  gap: 10px;
-  align-items: baseline;
-  padding: 4px 0 5px;
+.field-reset[hidden] { display: none; }
+.field-detected {
+  grid-column: 2;
+  height: 18px;
   margin: 0;
-  cursor: text;
-  border-bottom: 1px solid var(--wk-line);
-}
-.panel .notebook-row:last-of-type { border-bottom: 0; }
-.panel .notebook-field {
-  font: 500 10px/1.3 var(--f-mono);
-  color: var(--wk-mute);
-}
-.panel .notebook-auto {
-  font: 500 11.5px/1.3 var(--f-mono);
-  letter-spacing: 0.02em;
-  color: var(--wk-mute);
-  font-variant-numeric: tabular-nums;
-  transition: color 200ms, opacity 200ms, text-decoration 200ms;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.panel .notebook-row[data-overridden="true"] .notebook-auto {
-  text-decoration: line-through;
-  text-decoration-color: rgba(240, 238, 230, 0.3);
-  opacity: 0.45;
-}
-/* HANDWRITING column — Special Elite in amber: the override IS the hand. */
-.panel .notebook-handwriting {
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--wk-line-strong);
-  padding: 2px 0 3px;
-  font: 400 14.5px/1.2 var(--f-stamp);
-  letter-spacing: 0.005em;
-  color: var(--wk-amber-hi);
-  outline: none;
-  transition: border-color 200ms;
-  min-width: 0;
-  width: 100%;
-}
-.panel .notebook-handwriting:focus {
-  border-bottom-color: var(--wk-amber);
-}
-.panel .notebook-handwriting::placeholder {
-  font: 400 13px/1.2 var(--f-stamp);
-  color: var(--wk-dim);
-  font-style: italic;
-}
-.panel .notebook-select {
-  font: 400 13px/1.2 var(--f-stamp);
-  color: var(--wk-amber-hi);
-  background: transparent;
-  cursor: pointer;
-}
-.panel .notebook-select option {
-  font-family: var(--f-mono);
-  color: var(--wk-text);
-  background: var(--wk-g1);
-}
-
-/* GPS map button — small pinned action */
-.panel .notebook-gps-actions {
-  grid-column: 1 / -1;
-  padding: 6px 0 0;
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* ── Bottom action strip ── */
-.panel .notebook-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.panel .notebook-actions .btn { justify-content: center; min-width: 0; padding: 10px 6px; text-align: center; line-height: 1.3; }
-.panel .notebook-action {
-  appearance: none;
-  -webkit-appearance: none;
-  font: 500 12px/1.2 var(--f-ui);
-  color: var(--wk-mute);
-  background: transparent;
-  border: 1px solid var(--wk-line-strong);
-  padding: 6px 11px;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: color 200ms, border-color 200ms;
-}
-.panel .notebook-action:hover {
-  color: var(--wk-text);
-  border-color: var(--wk-mute);
-}
-
-/* warn banner inside notebook (e.g. EXIF stripped) — danger red, one of
-   the only places red is still allowed to speak */
-.panel .notebook-zone--exif .warn {
-  background: rgba(201, 79, 61, 0.1);
-  border: 1px solid rgba(201, 79, 61, 0.4);
-  color: #d98277;
-  padding: 8px 10px;
-  border-radius: 3px;
-  margin-bottom: 8px;
   font: 400 11px/1.4 var(--f-ui);
+  color: var(--wk-mute);
 }
-
-/* Mobile · keep the same notebook structure but tighten columns */
-@media (max-width: 700px) {
-  .panel .notebook-cols,
-  .panel .notebook-row {
-    grid-template-columns: 54px 1fr 1fr;
-    gap: 8px;
-  }
+.field-detected[hidden] { display: none; }
+.is-wrong .field-detected { height: auto; padding-bottom: 4px; white-space: normal; color: var(--wk-amber); }
+.group-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.group-actions .btn { justify-content: center; min-width: 0; padding: 10px 6px; text-align: center; line-height: 1.3; }
+@media (hover: hover) and (pointer: fine) { .field-reset:hover { color: var(--wk-text); } }
+@media (orientation: portrait) and (min-width: 701px) {
+  #info-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+}
+/* Too narrow for both in one line */
+@media (max-height: 500px) and (orientation: landscape) {
+  .field-row { grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; }
+  .field-detected { grid-column: 1; }
 }
 
 /* ── Seal and collage ──────────────────────────────────── */
@@ -3037,7 +2663,7 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
   .panel-foot { grid-area: 3 / 2; grid-template-columns: repeat(3, 116px); height: auto; padding-right: 12px; }
   .panel-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 24px; }
   .page-col { gap: 12px; }
-  .panel-page > :is(.group-frames, .group-first, .tiles, .frameless-note, .notebook-nocaption-hint) { grid-column: 1 / -1; }
+  .panel-page > :is(.group-frames, .group-first, .group-wide, .tiles, .page-note) { grid-column: 1 / -1; }
 }
 /* Upright phones: two heights */
 @media (max-width: 700px) and (orientation: portrait), (max-width: 559px) {
@@ -3063,37 +2689,25 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
 .select-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 12px; }
 .select-row .group-title { margin: 0; }
 
-.frameless-note { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--wk-mute); }
+.page-note { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--wk-mute); }
 .field-note { margin: 4px 0 6px; font: 400 11px/1.5 var(--f-ui); color: var(--wk-amber); }
 
-/* Names in a grid. On phones the first group of a page is one row that
-   scrolls sideways, so that it fits the low height. */
 .seg-wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
-.seg-wide { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 .seg-wrap button { min-height: 36px; }
 #aspect-seg { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 #top-template-seg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#caption-side { margin-bottom: 4px; }
+#caption-side button { padding-inline: 2px; }
+#caption-side button:disabled { opacity: 0.4; cursor: default; }
 #collage-layout { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (orientation: landscape) and (min-width: 560px) {
   #collage-layout { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   #aspect-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #top-template-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #caption-side { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
-  .group-first .seg-wrap {
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    grid-auto-columns: 72px;
-    height: 74px;
-    overflow: auto hidden;
-    overscroll-behavior: contain;
-    scrollbar-width: none;
-  }
-  .group-first .seg-wrap::-webkit-scrollbar { display: none; }
-  .group-first .seg-wide { grid-auto-columns: 96px; }
-}
-
 .ratio-custom { display: grid; gap: 8px; margin-top: 8px; }
 .ratio-custom[hidden] { display: none; }
 .ratio-custom .field-note { margin: 0; }
@@ -3230,6 +2844,29 @@ body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: min
   .group-frames .tile-pic, body[data-panel="low"] .tile-pic { flex: 1; aspect-ratio: auto; }
   .group-frames .tile-label, body[data-panel="low"] .tile-label { font-size: 10px; }
   .group-frames .tile-label { max-width: none; margin-inline: -3px; letter-spacing: -0.02em; white-space: nowrap; }
+}
+
+/* The caption styles: wide pictures, on paper as dark or light as the frame's */
+.tiles--captions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tiles--captions .tile[hidden] { display: none; }
+.tiles--captions .tile-pic { aspect-ratio: auto; height: 44px; border-radius: 2px; background: #1c1d20; }
+.tiles--captions .tile[data-text="dark"] .tile-pic { background: #f0eee7; }
+.tiles--captions .tile-pic .tile-shot { inset: 5px 6px; width: calc(100% - 12px); height: calc(100% - 10px); }
+.tile-letters { font: 500 15px/1 var(--f-ui); color: var(--wk-mute); }
+@media (orientation: portrait) and (min-width: 701px) {
+  .tiles--captions { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  #page-caption .tiles--captions {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: 132px;
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .tiles--captions::-webkit-scrollbar { display: none; }
+  #page-caption .tiles--captions .tile { height: 74px; padding: 5px; gap: 5px; }
 }
 
 /* ── Looks ─────────────────────────────────────────────── */
@@ -3833,12 +3470,11 @@ input.compose-rot-slider, .compose-rot-slider {
   input[type="text"],
   input[type="number"],
   .s3-field input:is([type="text"], [type="password"]),
-  .panel .notebook-handwriting,
+  .field-value :is(input, select),
   select {
     font-size: 16px;
     min-height: 44px;
   }
-  .panel .notebook-handwriting::placeholder { font-size: 14px; }
 
   input[type="range"] { height: 32px; }
   #shortcuts-btn { display: none; }
@@ -3851,10 +3487,6 @@ input.compose-rot-slider, .compose-rot-slider {
   .knob-switch::before { inset: 12px 2px; }
 
   .seg button { min-width: 44px; min-height: 44px; padding-inline: 4px; font-size: 12px; }
-  .chips { gap: 8px; }
-  .chip { min-height: 44px; padding: 12px 14px 12px 12px; gap: 10px; font-size: 13px; }
-  .chip input { width: 18px; height: 18px; }
-  .chip input:checked { box-shadow: 0 0 0 3px var(--wk-amber-faint); }
   .btn { min-height: 44px; }
   .btn-ghost { min-height: 44px; font-size: 11px; }
   /* The margin takes back what the button grows, so the heads keep their height. */
@@ -3874,9 +3506,12 @@ input.compose-rot-slider, .compose-rot-slider {
   .look-btn { height: 44px; }
   .rail-btn { width: 44px; height: 44px; }
   .look-user-row-action { width: 44px; height: 48px; }
-  .panel .caliper-toggle-row { min-height: 44px; }
-  .panel :is(.sealcard-blend-chip, .sealcard-flip-toggle, .sealcard-imprint-clear, .sealcard-place, .notebook-action) { min-width: 44px; min-height: 44px; }
-  .panel .notebook-row { min-height: 48px; }
+  .panel :is(.sealcard-blend-chip, .sealcard-flip-toggle, .sealcard-imprint-clear, .sealcard-place) { min-width: 44px; min-height: 44px; }
+  .field-on { min-height: 44px; }
+  .field-row { margin-bottom: 4px; }
+  .field-value :is(input, select) { height: 44px; }
+  .field-reset { width: 44px; }
+  .is-typed .field-value :is(input, select) { padding-right: 44px; }
   .crop-turn { height: 44px; }
   .crop-custom { min-height: 50px; }
   .crop-custom .btn { min-height: 44px; }

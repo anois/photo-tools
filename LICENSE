@@ -32,5 +32,5 @@ additionally bundles third-party assets which retain their own licenses:
   trademarks of their respective owners and are used here for the personal
   purpose of compositing photo metadata onto user-supplied images.
 - Vendored libraries (public/vendor/) retain their upstream licenses:
-  exifr (MIT), piexifjs (MIT), JSZip (MIT/GPL), libheif-js (LGPL), Leaflet
-  (BSD-2-Clause), aws4fetch (MIT).
+  exifr (MIT), piexifjs (MIT), JSZip (MIT/GPL), libheif-js (LGPL),
+  aws4fetch (MIT).
