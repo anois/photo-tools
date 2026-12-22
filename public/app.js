@@ -1709,7 +1709,8 @@ function removeFile(idx) {
 // auto-parsed metadata + can be overridden individually.
 async function mergeFiles(newFiles) {
   const keyOf = (file) => file.name + ':' + file.size + ':' + file.lastModified;
-  const seen = new Set(state.files.map((s) => keyOf(s.file)));
+  const inRoll = () => new Set(state.files.map((s) => keyOf(s.heicSource || s.file)));
+  const seen = inRoll();
   const seedCfg = activeCfg();
   const added = [];
   for (const file of newFiles) {
@@ -1777,8 +1778,8 @@ async function mergeFiles(newFiles) {
   }));
 
   // Added to the roll as it is now: photos can come and go while these decode.
-  const there = new Set(state.files.map((s) => keyOf(s.file)));
-  const arrived = added.filter((e) => !e._broken && !there.has(keyOf(e.file)));
+  const there = inRoll();
+  const arrived = added.filter((e) => !e._broken && !there.has(keyOf(e.heicSource || e.file)));
   state.files = [...state.files, ...arrived];
 
   // Background EXIF parse (best-effort).
@@ -7713,4 +7714,7 @@ function stageRoom(stage) {
   window.SealPlace = { open: open };
 })();
 
+// i18n.js fills in the static texts at this point, over the values shown for a
+// look that came with the link.
+document.addEventListener('DOMContentLoaded', refreshLocaleSensitive);
 HISTORY.clear();   // what boot restored is the starting point

@@ -22,7 +22,8 @@ const SCREENS = [
 const PHOTOS = [
   { file: 'card-1/IMG_0001.jpg', size: [1200, 800, 20], orientation: 6, tags: { Make: 'FUJIFILM', Model: 'X-T5', LensModel: 'XF23mmF1.4 R LM WR', FNumber: 1.4, ISO: 400, FocalLength: 23 } },
   { file: 'card-1/IMG_0002.jpg', size: [800, 1200, 140], orientation: 1, tags: { Make: 'SONY', Model: 'ILCE-7M4', LensModel: 'FE 35mm F1.8', FNumber: 8, ISO: 100, FocalLength: 35 }, gps: [-33.8568, 151.2153] },
-  { file: 'card-2/IMG_0001.jpg', size: [900, 900, 260], orientation: 1, tags: { Make: 'Canon', Model: 'EOS R5', LensModel: 'RF50mm F1.2 L USM', FNumber: 2, ISO: 800, FocalLength: 50 } }
+  { file: 'card-2/IMG_0001.jpg', size: [900, 900, 260], orientation: 1, tags: { Make: 'Canon', Model: 'EOS R5', LensModel: 'RF50mm F1.2 L USM', FNumber: 2, ISO: 800, FocalLength: 50 } },
+  { file: 'phone/IMG_0002.heic', from: 'files/iphone.heic', tags: { Make: 'Apple', Model: 'iPhone 15 Pro', LensModel: 'iPhone 15 Pro back camera', FNumber: 1.78, ISO: 64, FocalLength: 6.86 }, gps: [31.2305333, 121.4736667] }
 ];
 const TYPED_GPS = [39.9042, -116.4074];
 
@@ -42,7 +43,8 @@ export default async function e2e(ctx) {
   for (const p of PHOTOS) {
     const file = path.join(dir, p.file);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, withExif(vendor(VENDOR.piexif), await lab.eval(`T.photo(${p.size})`), p));
+    if (p.from) fs.copyFileSync(path.join(ROOT, 'tests', p.from), file);
+    else fs.writeFileSync(file, withExif(vendor(VENDOR.piexif), await lab.eval(`T.photo(${p.size})`), p));
     files.push(file);
   }
   const source = await readExif(fs.readFileSync(files[0]));

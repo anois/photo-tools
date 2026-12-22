@@ -7848,3 +7848,32 @@ input.compose-vnum, .compose-vnum {
   .look-footer > * { flex: 1 1 0; min-width: 0; width: auto; }
   .look-footer .look-footer-secondary { flex: 2 1 0; }
 }
+
+/* ─── Thumbnail menu (right-click, long press) ─────────────────────────── */
+.rail-context-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.rail-context-menu[hidden] { display: none; }
+.rail-context-item {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text);
+  font: 400 13px/1.3 var(--f-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rail-context-item:hover, .rail-context-item:focus-visible { background-color: rgba(255, 255, 255, 0.07); }
+.rail-context-item-danger { color: var(--accent); }
+.rail-context-sep { margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
+@media (pointer: coarse) { .rail-context-item { min-height: 44px; font-size: 15px; } }

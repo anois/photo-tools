@@ -792,11 +792,13 @@ First-visit detection: if no localStorage key, look at `navigator.language` — 
 HEIC arrives only via the import path. `mergeFiles()` calls `HeicTools.isHeic(file)` and, on a hit, `await HeicTools.transcode(file)` before probing the bitmap.
 
 `HeicTools.transcode()`:
-1. Lazy-loads `public/vendor/libheif-bundle.js` (~1.2MB) by injecting a `<script>` tag on first call. Subsequent calls reuse the cached `window.libheif` global.
-2. `decoder.decode(arrayBuffer)` returns an array of HeifImage; we use the primary at index 0.
-3. `image.display({ data, width, height }, cb)` populates an RGBA `Uint8ClampedArray`.
+1. Lazy-loads `public/vendor/libheif-bundle.js` (~1.2 MB) by injecting a `<script>` tag on first call. Its global `libheif` is a factory: `libheif()` returns the module
+2. `decoder.decode(arrayBuffer)` returns an array of HeifImage; the first is the primary. One decoder serves all photos, because `decode()` frees the previous one's memory
+3. `image.display({ data, width, height }, cb)` fills an RGBA `Uint8ClampedArray`, already upright. iPhones store Display P3, so the `ImageData` gets the colour space named in the ICC profile
 4. Paint into a Canvas2D / OffscreenCanvas, encode as JPEG at 0.95 quality.
 5. Wrap the Blob in a fresh `File({ type: 'image/jpeg', lastModified })` with `.heic` swapped to `.jpg` in the filename.
+
+Photos are converted one at a time: each takes ~100 MB meanwhile.
 
 The original HEIC `File` is kept on `entry.heicSource` so `uploadForExif` can feed it to exifr (exifr handles HEIC natively). Everything downstream — `loadBitmap`, worker render jobs, `Exporter.exportSingle`, `ExifIO.reattachExif` — sees only the transcoded JPEG, so no other module needs HEIC awareness.
 
@@ -941,6 +943,7 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 ## Pitfalls discovered during build
 
 - **Fallbacks and per-job failures must be visible, and batch output must be compared with single output.** The batch pool once never started (1.12.0 note below), and once it did, its captions silently went missing for months because the SVG failure was swallowed by a try/catch. When touching export, render the same photos through both paths and diff the pixels; "the ZIP downloaded" proves nothing.
+- **A feature nobody ran is not a feature.** HEIC import failed for every file from the commit that added it until 1.18.1: `window.libheif` is a factory (`libheif()`), the shim used it as the module. It was only ever read, and every later doc repeated that it works. A new format or vendored library needs one real file in `tests/files/` that goes through e2e (`iphone.heic` does now).
 - **Two copies of "is this a phone?" drift.** Compose had a private `isMobileViewport` narrower than the CSS query, so landscape phones got the phone CSS with the desktop crop logic. JS uses `PHONE_QUERY` (app.js), identical to the media query in styles.css.
 - **Content-anchored CSS-block removal can silently take a SHARED rule that physically sits inside the range.** When deleting a feature's CSS by splicing from one comment-anchor to another (e.g. the 1.10.7 crop-modal removal spliced "Crop modal — darkroom enlarger" → "EXIF GPS row"), a base/shared rule authored inside that block disappears as collateral. The crop-modal section happened to contain the shared `.modal-x` base rule (the circular ✕ used by *every* modal head), so removing the crop CSS unstyled all 6 modal close buttons across the app — only surfaced weeks later when a user opened the changelog modal and saw a default browser box. The splice's region-safety check confirmed the range *contained* crop selectors but didn't check it *also* contained selectors used elsewhere. **Before splicing out a feature's CSS block, grep the to-be-removed range for any selector referenced outside that feature** (shared primitives like `.modal-x`, `.btn`, `.chip`, base form rules). If found, hoist it out first. Contextual overrides that assume a base (`.export-modal-head .modal-x { width: 36px }`) are a tell that a base rule exists somewhere and must survive.
 - **WeChat / social-platform images have zero EXIF** — those platforms strip all metadata on upload/download. The frontend detects all-empty normalized EXIF and shows a `#exif-warn` banner. If a user reports "EXIF lost," this is the top suspect.
@@ -973,8 +976,8 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 
 ## Known limitations / future work
 
-- HEIC inputs round-trip the curated EXIF tag set (Make / Model / focal / aperture / shutter / ISO / lens / date / artist) — see `ExifIO.injectExifFromHeic`. Tags outside that table (manufacturer-specific MakerNote subfields, GPS, color profile, etc.) are dropped by the transcode.
+- HEIC inputs round-trip the curated EXIF tag set (Make / Model / focal / aperture / shutter / ISO / lens / date / artist / location) — see `ExifIO.injectExifFromHeic`. Tags outside that table (manufacturer-specific MakerNote subfields, color profile, etc.) are dropped by the transcode.
 - RAW inputs are not supported.
 - `brand-logo` template renders the brand as text when no SVG slug matches — bundle more SVGs to expand coverage.
 - Job batching is in-memory only; for very large batches (50+ photos at original quality) the browser may run out of memory.
-- `npm test` covers Chrome only: no Safari, Firefox or real phones, no HEIC, pinch, cloud, Compose or Seal dialogs.
+- `npm test` covers Chrome only: no Safari, Firefox or real phones, no pinch, cloud, Compose or Seal dialogs.

@@ -190,11 +190,13 @@ HEIC arrives only via the import path. `mergeFiles()` checks `HeicTools.isHeic(f
 
 `HeicTools.transcode()`:
 
-1. Lazy-loads `public/vendor/libheif-bundle.js` (~1.2 MB) by injecting a `<script>` tag on first call. Subsequent calls reuse the cached `window.libheif` global
-2. `decoder.decode(arrayBuffer)` → array of HeifImage; use index 0 (primary)
-3. `image.display(...)` populates an RGBA `Uint8ClampedArray`
+1. Lazy-loads `public/vendor/libheif-bundle.js` (~1.2 MB) by injecting a `<script>` tag on first call. Its global `libheif` is a factory: `libheif()` returns the module
+2. `decoder.decode(arrayBuffer)` returns an array of HeifImage; the first is the primary. One decoder serves all photos, because `decode()` frees the previous one's memory
+3. `image.display({ data, width, height }, cb)` fills an RGBA `Uint8ClampedArray`, already upright. iPhones store Display P3, so the `ImageData` gets the colour space named in the ICC profile
 4. Paint into a Canvas2D / OffscreenCanvas, encode as JPEG at 0.95 quality
 5. Wrap the Blob in a fresh `File({ type: 'image/jpeg', lastModified })` with `.heic` swapped to `.jpg`
+
+Photos are converted one at a time: each takes ~100 MB meanwhile.
 
 The original HEIC `File` stays on `entry.heicSource` so `uploadForExif` can feed it to exifr (exifr handles HEIC natively). Everything downstream (loadBitmap, worker render jobs, Exporter, EXIF reattach) only ever sees standard JPEG — no other module needs HEIC awareness.
 

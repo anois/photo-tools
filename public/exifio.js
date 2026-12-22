@@ -83,11 +83,11 @@
     return new Blob([buf], { type: mime });
   }
 
-  // The GPS IFD for a typed location, null unless both numbers are there. Lat
+  // The GPS IFD for a location in decimal degrees, null unless both numbers are there. Lat
   // ref is N for non-negative, S otherwise; same for E/W on longitude. piexif's
   // helper converts the absolute decimal value to the [[d,1],[m,1],[s,100]] DMS
   // rational tuple required by the EXIF spec.
-  function gpsOverride(exif) {
+  function gpsIfd(exif) {
     if (!exif || exif.latitude == null || exif.longitude == null) return null;
     const lat = Number(exif.latitude), lng = Number(exif.longitude);
     if (!isFinite(lat) || !isFinite(lng)) return null;
@@ -111,7 +111,7 @@
   async function reattachExif(sourceFile, outputBlob, cfg) {
     const { metadata } = cfg;
     if (outputBlob.type !== 'image/jpeg' || metadata === 'none') return outputBlob;
-    const gps = metadata === 'noGps' ? null : gpsOverride(cfg.exif);
+    const gps = metadata === 'noGps' ? null : gpsIfd(cfg.exif);
     let exifObj = null;
     try {
       const srcBin = await blobToBinaryString(sourceFile);
@@ -161,7 +161,7 @@
   //
   // We don't carry every tag — only the curated list that exifr surfaces
   // and that users actually inspect (Make / Model / focal / aperture / shutter
-  // / ISO / lens / date / artist). Anything beyond the table is dropped, but
+  // / ISO / lens / date / artist / location). Anything beyond the table is dropped, but
   // the result is good enough for every common viewer (Finder Preview,
   // Photos.app, exiftool's "summary" output).
 
@@ -217,6 +217,7 @@
     if (dtd) exifObj.Exif[E.DateTimeDigitized] = dtd;
     setS('Exif', E.LensMake, raw.LensMake ?? raw.lensMake);
     setS('Exif', E.LensModel, raw.LensModel ?? raw.lensModel);
+    exifObj.GPS = gpsIfd(raw) || {};
 
     return exifObj;
   }
@@ -230,7 +231,7 @@
       const exifObj = buildExifObjFromParsed(raw);
       // Don't bother writing a segment if we found nothing worth writing.
       const has = Object.keys(exifObj['0th']).length > 1   // >1 because Orientation is always set
-               || Object.keys(exifObj.Exif).length > 0;
+               || Object.keys(exifObj.Exif).length > 0 || Object.keys(exifObj.GPS).length > 0;
       if (!has) return jpegBlob;
       const exifBin = self.piexif.dump(exifObj);
       const outBin = await blobToBinaryString(jpegBlob);
