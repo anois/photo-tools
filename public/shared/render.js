@@ -302,7 +302,7 @@
     if (!isFinite(basePadding)) basePadding = base.padding;
     basePadding = Math.max(0, Math.min(300, basePadding));
 
-    // Per-edge padding overrides (Compose mode). Each is in base-1440 units.
+    // Per-edge padding overrides. Each is in base-1440 units.
     // null = "fall through" — that edge gets basePadding + frame's boost +
     // aspect's bias (legacy behavior). A concrete number WINS outright: the
     // user explicitly dialed it, so frame.topPaddingBoost / aspect's
@@ -345,7 +345,7 @@
     // top, while bottom adds `bottomPaddingBias` (per-aspect) plus optional
     // frame-level `bottomPaddingBoost`, and top adds `topPaddingBoost` (e.g.
     // film-35's sprocket-row space). Each edge can also be HARD-OVERRIDDEN
-    // via opts.padding{Top,Right,Bottom,Left} — Compose-mode user dialing.
+    // via opts.padding{Top,Right,Bottom,Left}, set by the user.
     // When an override is present, frame boost + aspect bias are bypassed
     // on that edge (the override is the user's explicit final word).
     const topBoostBase = (opts.topPaddingBoost || 0);
@@ -783,7 +783,7 @@
   }
 
   // cfg + photo → layout. Everything that lays out a photo comes through here:
-  // preview, both exports and the Compose dialog. cfg beats frame.layout.
+  // preview and both exports. cfg beats frame.layout.
   // opts: { customScale } or { quality }, see computeLayout.
   function buildLayout(bitmap, cfg, opts) {
     const frame = resolveFrame(cfg.frame);

@@ -233,7 +233,7 @@
     bg: { type: 'solid', color: '#100c08' },
     textStyle: 'light',
     layout: { topPaddingBoost: 70, bottomPaddingBoost: 90 },
-    // Compose-mode soft minimum — sprocket rows + edge print + frame
+    // Soft minimum — sprocket rows + edge print + frame
     // number need vertical breathing room. Going below triggers a warning
     // but is not blocked (per the rule-3 product direction: more knobs,
     // user-controllable). Values in base-1440 px.

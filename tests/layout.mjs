@@ -62,6 +62,8 @@ export default async function layout(ctx) {
   await session('keys', wide, keys);
   await session('gestures', phone, gestures);
   await session('zoom', phone, zoom);
+  await session('crop', phone, crop);
+  await session('crop with a mouse', wide, cropMouse);
   await session('before', wide, before);
   await session('tiles', phone, tiles, 30);
   await session('back', phone, back);
@@ -143,8 +145,8 @@ async function lab({ P, HIDDEN, insets }) {
     ids: () => current().filter(reach).map(name),
     unfold() { for (const d of $(P.panel).querySelectorAll('details')) d.open = true; },
     // What hides the photo, or null.
-    photo() {
-      const stage = $(P.stage), photo = $(P.photo), b = box(photo), s = box(stage);
+    photo(sel = P.photo) {
+      const stage = $(P.stage), photo = $(sel), b = box(photo), s = box(stage);
       if (b.width < 60 || b.height < 60) return `the photo is only ${b.width}x${b.height}`;
       if (b.left < s.left - 0.5 || b.top < s.top - 0.5 || b.right > s.right + 0.5 || b.bottom > s.bottom + 0.5) return 'the photo sticks out of the stage';
       for (const sel of [P.panel, P.roll, P.topBar]) {
@@ -220,6 +222,13 @@ async function lab({ P, HIDDEN, insets }) {
       }
       return wrong.slice(0, 5).join(' | ');
     },
+    // Corners that something else is in front of, that far from their middle.
+    grips(from) {
+      const b = box($(P.cropFrame));
+      return [[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].flatMap(([x, y]) =>
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => document.elementFromPoint(x + i * from, y + j * from))
+          .filter((e) => e?.dataset.side?.length !== 2).map((e) => `${Math.round(x)},${Math.round(y)}: ${e ? name(e) : 'nothing'}`)).join(' | ');
+    },
     box: (sel) => { const { x, y, width, height, right, bottom } = box($(sel)); return { x, y, width, height, right, bottom }; },
     stops: () => [...document.querySelectorAll('button, a[href], input, select, summary, [tabindex]')].filter((e) => e.tabIndex >= 0 && !e.disabled && e.checkVisibility({ visibilityProperty: true })).length
   };
@@ -234,7 +243,7 @@ async function states(screen, controls, { page, check }) {
   const pages = [
     ...TABS.flatMap((p) => upright ? [[p, 'low'], [p, 'high']] : [[p]]),
     ...(upright ? [['looks', 'low'], ['looks', 'high']] : [['looks']]),
-    ['export']
+    ['export'], ['crop']
   ];
   check('an import opens the looks', await page.eval('__app.pageOpen()') === 'looks');
 
@@ -242,13 +251,14 @@ async function states(screen, controls, { page, check }) {
     const state = height ? `${name}, ${height}` : name;
     if (height) await page.eval(`__app.panelHeight('${height}')`);
     await page.eval(`__app.openPage('${name}'); L.rest()`);
-    const hidden = await page.eval('L.photo()');
+    if (name === 'crop') await page.waitFor('__app.cropReady()');
+    const hidden = await page.eval(`L.photo('${name === 'crop' ? P.cropFrame : P.photo}')`);
     check(`${state}: the photo is in full view`, !hidden, hidden || '');
     if (upright) {
       const { height: h } = await page.eval(`L.box('${P.stage}')`);
       check(`${state}: the photo has 40% of the screen`, h >= 0.4 * screen.height - 1, `${Math.round(h)} of ${screen.height}`);
     }
-    const main = name === 'export' ? P.actions : TABS.includes(name) && height !== 'low' ? P.foot : null;
+    const main = name === 'export' ? P.actions : name === 'crop' ? P.cropMain : TABS.includes(name) && height !== 'low' ? P.foot : null;
     if (main) {
       const off = await page.eval(`L.offScreen('${main}')`);
       check(`${state}: the main commands need no scrolling`, !off, off);
@@ -291,6 +301,18 @@ async function states(screen, controls, { page, check }) {
   }
   await page.eval(`__app.chooseFrame('frosted-noir'); L.rest()`);
 
+  // Crop: the handles, the fields for a ratio, and a collage, which has a note.
+  await page.eval(`__app.openCrop().then(() => L.rest())`);
+  const grips = await page.eval(`L.grips(${touch ? 21 : 11})`);
+  check('every corner of the crop frame can be taken', !grips, grips);
+  await page.eval(`__app.edits.collage(); __app.set('padding', 60); L.rest()`);
+  const full = await page.eval(`L.offScreen('${P.cropMain}') || L.tooWide(${strict})`);
+  check('the crop page has room for its note', !full, full);
+  await page.eval(`__app.cropRatio('custom'); L.rest()`);
+  const own = await page.eval(`L.unusable(${touch}, '${P.panel}') || L.tooWide(${strict})`);
+  check('the fields for another crop can be used', !own && await page.eval(`L.box('${P.cropFields}').height > 0`), own);
+  await page.eval(`__app.travel('undo'); __app.openPage('edit'); L.rest()`);
+
   // A long message, and pictures of any shape.
   await page.eval(`__app.openPage('collage'); __app.say('caption.compat.narrow', 'long'); L.rest()`);
   const out = await page.eval(`L.onStage('${S.toast}')`);
@@ -310,6 +332,15 @@ async function states(screen, controls, { page, check }) {
     if (upright && height === 'low') check('export needs the high panel', await at() !== before);
     await page.eval(`document.querySelector('${P.close}').click(); L.rest()`);
     check(`closing a page gives the old one back${upright ? ', ' + height : ''}`, await at() === before, `${before} → ${await at()}`);
+  }
+
+  for (const height of upright ? ['low', 'high'] : ['low']) {
+    await page.eval(`__app.openPage('edit'); __app.panelHeight('${height}'); L.rest()`);
+    const before = await at();
+    await page.eval(`__app.openCrop().then(() => L.rest())`);
+    if (height === 'high') check('crop needs the low panel', await at() !== before);
+    await page.eval(`document.querySelector('${S.cropDone}').click(); L.rest()`);
+    check(`and so does Done${upright ? ', ' + height : ''}`, await at() === before, `${before} → ${await at()}`);
   }
 
   // While a slider is held, only the picture and its value are left.
@@ -514,6 +545,120 @@ async function zoom({ page, check }) {
   await sleep(400);
   const wrong = await page.eval('L.fills()');
   check('two taps show the whole photo again', !wrong, wrong);
+}
+
+// What both crop sessions need: each gesture is one step, and one undo gives
+// back exactly what was there.
+function cropping(page, check) {
+  const cfg = () => page.eval('JSON.stringify([__app.cfg().crop, __app.cfg().rotation])');
+  return {
+    cfg,
+    async step(name, gesture) {
+      const before = await cfg();
+      await gesture();
+      await sleep(320);   // the wheel is written after a pause
+      const after = await cfg();
+      await page.eval(`__app.travel('undo'); L.rest()`);
+      const back = await cfg();
+      await page.eval(`__app.travel('redo'); L.rest()`);
+      const valid = JSON.parse(after)[0] === null || (({ x, y, w, h }) => x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1 && y + h <= 1)(JSON.parse(after)[0]);
+      check(`${name} is one step`, after !== before && back === before && await cfg() === after, [before, after, back].join(' → '));
+      check(`${name} stays on the photo`, valid, after);
+    }
+  };
+}
+
+async function crop({ page, check, tap }) {
+  const { cfg, step } = cropping(page, check);
+  const line = (x, y, dx, dy) => Array.from({ length: 9 }, (_, i) => ({ x: x + dx * i / 8, y: y + dy * i / 8 }));
+  const frame = () => page.eval(`L.box('${P.cropFrame}')`);
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('low'); L.rest()`);
+  const low = (await page.eval(`L.box('${P.stage}')`)).height;
+  await tap(S.crop);
+  await page.waitFor('__app.cropReady()');
+  await page.eval('L.rest()');
+  const s = await page.eval(`L.box('${P.stage}')`), x = s.x + s.width / 2, y = s.y + s.height / 2;
+
+  await step('a pinch', () => page.pinch(line(x - 30, y, -60, 0), line(x + 30, y, 60, 0)));
+  const { crop: { w, h } } = await page.eval('__app.cfg()');
+  check('and zooms by as much as the fingers do', Math.abs(w - 1 / 3) < 0.02 && Math.abs(w - h) < 1e-6, `${w}x${h}`);
+  await step('moving the photo', () => page.drag(line(x, y, 60, 30)));
+  await step('moving it far too far', () => page.drag(line(x, y, 380, 700)));
+  await step('a pinch that ends with one finger', () => page.pinch(line(x - 100, y, 60, 0).slice(0, 5), line(x + 100, y, -60, -90)));
+  await step('pulling a corner', async () => { const f = await frame(); await page.drag(line(f.right + 12, f.bottom + 12, -90, -140)); });
+  await step('a finger that is lost', () => page.drag(line(x, y, -40, -60), { end: 'cancel' }));
+  await step('the gesture after it', () => page.drag(line(x, y, 30, 40)));
+  const f = await frame();
+  check('the crop frame is as large as the stage allows', Math.min(Math.abs(f.width - s.width + 48), Math.abs(f.height - s.height + 48)) < 1, JSON.stringify(f));
+  const bent = await page.eval(`__app.cropAgainstExport()`);
+  check('it has the shape of the export', Math.abs(bent.width / bent.height / (f.width / f.height) - 1) < 0.02, `${bent.width}x${bent.height}, ${f.width}x${f.height}`);
+
+  await tap(S.ratioChip('custom'));
+  await page.eval(`__app.typing(508, 0); L.rest()`);
+  const fields = await page.eval(`L.box('${P.cropFields}')`);
+  check('the fields for a ratio are above the keyboard', fields.bottom <= 508 && fields.height > 0, `${fields.y} to ${fields.bottom}`);
+  await page.eval(`__app.input('${P.cropWide}', '5'); __app.input('${P.cropHigh}', '4')`);
+  await tap(P.cropOk);
+  await page.eval(`document.activeElement.blur(); __app.typing(null); L.rest()`);
+  const own = await frame();
+  check('any other ratio can be typed', Math.abs(own.width / own.height - 1.25) < 0.005, `${own.width}x${own.height}`);
+  check('and the panel is as low as before', (await page.eval(`L.box('${P.stage}')`)).height === low);
+  const shown = await page.eval(`L.chosen('${P.cropChips}')`);
+  check('the chosen ratio is in view', !shown, shown);
+
+  const last = await cfg();
+  await page.eval('history.back()');
+  await sleep(200);
+  await page.eval('L.rest()');
+  check('Back leaves the page and keeps photos and crop', await page.eval(`__app.pageOpen() === 'edit' && __app.photoCount() === 2`) && await cfg() === last);
+}
+
+async function cropMouse({ page, check, key }) {
+  const { cfg, step } = cropping(page, check);
+  const line = (x, y, dx, dy) => Array.from({ length: 6 }, (_, i) => ({ x: x + dx * i / 5, y: y + dy * i / 5 }));
+  const frame = () => page.eval(`L.box('${P.cropFrame}')`);
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  const s = await page.eval(`L.box('${P.stage}')`), x = s.x + s.width / 2, y = s.y + s.height / 2;
+  const width = () => page.eval(`L.box('${P.photo}').width`);
+  const small = await width();
+  await page.wheel({ x, y }, -100, { ctrl: true });
+  await page.eval('L.rest()');
+  check('Ctrl and the wheel enlarge the photo, not the page', await width() > small + 20 && await page.eval('visualViewport.scale') === 1);
+  await page.wheel({ x, y }, 2000);
+  await page.eval('L.rest()');
+  check('and back', Math.abs(await width() - small) < 1);
+
+  await page.eval(`__app.openCrop().then(() => L.rest())`);
+  const wheel = async () => { for (let i = 0; i < 3; i++) { await page.wheel({ x: x + 50, y: y - 50 }, -120); await sleep(16); } };
+  await step('the wheel', wheel);
+  await step('dragging the photo', () => page.drag(line(x, y, 70, 40)));
+  await step('pulling an edge', async () => { const f = await frame(); await page.drag(line(f.right, y, -120, 0)); });
+  await step('pulling a corner', async () => { const f = await frame(); await page.drag(line(f.x, f.y, 60, 90)); });
+  await step('straightening', async () => {
+    const b = await page.eval(`L.box('${KNOBS.angle}')`), v = b.y + b.height / 2;
+    await page.drag(line(b.x + b.width / 2, v, 40, 0));
+  });
+  await step('a key on the slider', async () => { await page.eval(`document.querySelector('${KNOBS.angle}').focus()`); await key('ArrowRight'); });
+
+  const before = await cfg();
+  await wheel();
+  await page.eval(`__app.travel('undo'); L.rest()`);
+  await sleep(320);
+  check('undo right after the wheel takes it back', await cfg() === before);
+  await page.eval(`__app.travel('redo'); L.rest()`);
+  check('and redo brings it again', await cfg() !== before);
+  await page.eval('document.activeElement.blur()');
+  const kept = await cfg();
+  await wheel();
+  await key('j');
+  await sleep(320);
+  await page.waitFor('__app.cropReady()');
+  check('the wheel belongs to the photo it was turned over', await page.eval('__app.shown()') === 1 && await cfg() === '[null,0]');
+  await key('k');
+  await page.waitFor('__app.cropReady()');
+  check('also when the next one comes at once', await page.eval('__app.shown()') === 0 && await cfg() !== kept);
+  await key('Escape');
+  check('Esc leaves the page', await page.eval('__app.pageOpen()') === 'edit');
 }
 
 async function before({ page, check, spot }) {

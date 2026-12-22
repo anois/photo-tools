@@ -522,6 +522,7 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
   /* Lift shadow + cursor hint when zoomed so pan affordance is obvious. */
   cursor: grab;
 }
+.pane-canvas[data-zoomed="true"]:active #preview-canvas { cursor: grabbing; }
 .canvas-stage:has(.empty:not([hidden])) #preview-canvas { display: none; }
 
 @keyframes prev-in {
@@ -556,6 +557,66 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
 #stage-label-key { flex: none; color: var(--wk-amber); }
 #stage-label-key:empty { display: none; }
 #stage-label-val { min-width: 0; font-variant-numeric: tabular-nums; }
+
+/* The crop page (ui/stage-crop.js): the photo without its frame, and what is
+   cut off is darker. */
+.stage-crop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.stage-crop.is-busy { cursor: grabbing; }
+.pane-canvas:not([data-tool="crop"]) .stage-crop,
+.pane-canvas[data-tool="crop"] #preview-canvas { display: none; }
+.pane-canvas[data-tool] { touch-action: none; }
+.stage-crop:not(.is-ready) > * { visibility: hidden; }   /* until the photo is decoded */
+#crop-photo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.crop-frame { position: absolute; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75), 0 0 0 9999px rgba(12, 11, 9, 0.74); }
+.is-settling :is(#crop-photo, .crop-frame) {
+  transition: 180ms ease-out;
+  transition-property: transform, left, top, width, height;
+}
+@media (prefers-reduced-motion: reduce) { .is-settling :is(#crop-photo, .crop-frame) { transition: none; } }
+/* Thirds, while something moves */
+.crop-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.45) 0 calc(50% + 0.5px), transparent 0) 50% 0 / 33.34% 100%,
+    linear-gradient(transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.45) 0 calc(50% + 0.5px), transparent 0) 0 50% / 100% 33.34%;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.is-busy .crop-frame::before { opacity: 1; }
+/* What can be grabbed is larger than what is seen: --grip across the edge. */
+.crop-frame { --grip: 24px; }
+.crop-frame span { position: absolute; }
+.crop-frame span::before { content: ''; position: absolute; }
+.crop-frame [data-side="t"], .crop-frame [data-side="b"] { left: 0; right: 0; height: var(--grip); cursor: ns-resize; }
+.crop-frame [data-side="l"], .crop-frame [data-side="r"] { top: 0; bottom: 0; width: var(--grip); cursor: ew-resize; }
+.crop-frame [data-side^="t"] { top: calc(var(--grip) / -2); }
+.crop-frame [data-side^="b"] { bottom: calc(var(--grip) / -2); }
+.crop-frame [data-side$="l"] { left: calc(var(--grip) / -2); }
+.crop-frame [data-side$="r"] { right: calc(var(--grip) / -2); }
+/* A short bar in the middle of each edge */
+.crop-frame [data-side="t"]::before, .crop-frame [data-side="b"]::before { left: calc(50% - 11px); top: calc(50% - 1.5px); width: 22px; height: 3px; }
+.crop-frame [data-side="l"]::before, .crop-frame [data-side="r"]::before { left: calc(50% - 1.5px); top: calc(50% - 11px); width: 3px; height: 22px; }
+.crop-frame [data-side="t"]::before, .crop-frame [data-side="b"]::before,
+.crop-frame [data-side="l"]::before, .crop-frame [data-side="r"]::before { background: #fff; border-radius: 2px; }
+.crop-frame.is-locked :is([data-side="t"], [data-side="b"], [data-side="l"], [data-side="r"]) { display: none; }
+/* An angle at each corner, its outer side on the edge */
+.crop-frame :is([data-side="tl"], [data-side="tr"], [data-side="bl"], [data-side="br"]) { width: var(--grip); height: var(--grip); cursor: nwse-resize; }
+.crop-frame :is([data-side="tr"], [data-side="bl"]) { cursor: nesw-resize; }
+.crop-frame :is([data-side="tl"], [data-side="tr"], [data-side="bl"], [data-side="br"])::before { width: 18px; height: 18px; border: 0 solid #fff; }
+.crop-frame [data-side^="t"]:not([data-side="t"])::before { top: calc(50% - 3px); border-top-width: 3px; }
+.crop-frame [data-side^="b"]:not([data-side="b"])::before { bottom: calc(50% - 3px); border-bottom-width: 3px; }
+.crop-frame [data-side$="l"]:not([data-side="l"])::before { left: calc(50% - 3px); border-left-width: 3px; }
+.crop-frame [data-side$="r"]:not([data-side="r"])::before { right: calc(50% - 3px); border-right-width: 3px; }
 
 /* Loading pulse — a single red dot, shutter-style */
 .preview-loading {
@@ -1405,12 +1466,6 @@ input[type="range"]::-moz-range-thumb {
   display: flex; align-items: baseline; gap: 2px;
 }
 .compose-hud-unit { font-size: 11px; color: var(--c-cream-mute); letter-spacing: 0.18em; }
-.compose-hud-aux {
-  font-size: 8.5px; letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-mute);
-  margin-top: 3px;
-}
-.compose-hud-aux.is-warn { color: var(--c-warn); }
 
 /* ── Signature preview ─────────────────────────────────────────────────── */
 .signature-preview {
@@ -1805,140 +1860,6 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ── Custom aspect modal ──────────────────────────────────────────────── */
-.aspect-modal {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--bg-elev);
-  color: var(--text);
-  padding: 0;
-  width: min(420px, 94vw);
-  max-height: 88vh;
-  overflow: hidden;
-  box-shadow:
-    0 24px 80px rgba(0, 0, 0, 0.7),
-    0 0 0 1px var(--accent-wash);
-}
-.aspect-modal::backdrop {
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px) saturate(0.9);
-}
-.aspect-modal-inner {
-  display: flex;
-  flex-direction: column;
-}
-.aspect-modal-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
-}
-.aspect-modal-head h3 {
-  margin: 0;
-  font: 400 18px/1 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  color: var(--text);
-}
-.aspect-modal-body {
-  padding: 20px 18px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.aspect-input-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 14px;
-}
-.aspect-input-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1 1 0;
-  min-width: 0;
-}
-.aspect-input-label {
-  font: 500 11px/1 var(--f-mono);
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
-  text-transform: uppercase;
-}
-.aspect-input-cell input[type="number"] {
-  width: 100%;
-  padding: 10px 12px;
-  font: 500 18px/1 var(--f-mono);
-  background: var(--bg-base);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--text);
-  box-sizing: border-box;
-  -moz-appearance: textfield;
-}
-.aspect-input-cell input[type="number"]:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
-}
-.aspect-input-cell input[type="number"]::-webkit-outer-spin-button,
-.aspect-input-cell input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none; margin: 0;
-}
-.aspect-input-sep {
-  font: 500 22px/1 var(--f-mono);
-  color: var(--text-dim);
-  padding-bottom: 11px;
-}
-.aspect-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
-}
-.aspect-preset {
-  padding: 6px 12px;
-  min-height: 32px;
-  font: 500 12px/1 var(--f-mono);
-  background: var(--bg-base);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--text-dim);
-  cursor: pointer;
-  transition: border-color 120ms, color 120ms, background 120ms;
-}
-.aspect-preset:hover {
-  border-color: var(--accent-line);
-  color: var(--text);
-}
-.aspect-preset .seg-sep { opacity: 0.55; padding: 0 1px; }
-.aspect-error {
-  font: 500 12px/1.4 var(--f-mono);
-  color: #ff8a7a;
-  text-align: center;
-  min-height: 16px;
-}
-.aspect-error[hidden] { display: none; }
-.aspect-modal-foot {
-  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
-  padding: 14px 18px;
-  border-top: 1px solid var(--line);
-  background: linear-gradient(0deg, rgba(255,255,255,0.02), transparent);
-}
-.aspect-modal-foot .btn { padding: 9px 18px; font-size: 12px; min-width: 76px; }
-.aspect-modal-foot .btn-primary {
-  padding: 9px 22px;
-  font-weight: 600;
-  box-shadow: 0 6px 16px var(--accent-glow);
-}
-
-@media (max-width: 600px) {
-  .aspect-modal {
-    width: 100vw; max-width: 100vw;
-    border-radius: var(--r-lg) var(--r-lg) 0 0;
-    inset: auto 0 0 0;
-    margin: 0;
-  }
-  .aspect-modal-foot { padding-bottom: max(14px, var(--safe-bottom)); }
-}
 
 /* ── Service-worker update banner ─────────────────────────────────────── */
 .update-banner {
@@ -3082,7 +3003,7 @@ body[data-panel="high"] .panel-size svg { transform: rotate(180deg); }
 .panel-actions { display: none; gap: 8px; flex: 0 0 auto; padding: 8px var(--pad); border-top: 1px solid var(--wk-line); }
 .panel-actions .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 8px; justify-content: center; text-align: center; font-size: 13px; }
 body[data-page="export"] .panel-actions { display: flex; }
-body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot) { display: none; }
+body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.panel-tabs, .panel-foot) { display: none; }
 
 @media (hover: hover) and (pointer: fine) {
   .panel-tabs button:hover, .panel-head button:hover, .panel-foot button:hover:not(:disabled) { color: var(--wk-text); }
@@ -3179,6 +3100,71 @@ body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot)
 .ratio-fields { display: flex; align-items: center; gap: 8px; }
 .ratio-fields label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font: 400 12px/1.3 var(--f-ui); color: var(--wk-mute); }
 .ratio-fields input { flex: 1; width: 0; min-width: 0; }
+
+/* ── Crop: two rows, as high as the low panel ──────────── */
+.crop-page:not([hidden]) {
+  display: grid;
+  grid-template: "note note note" auto "reset ratio done" auto "angle angle angle" auto / auto minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  align-items: stretch;
+  align-content: center;
+  min-height: 100%;
+}
+#crop-note { grid-area: note; margin: 0; line-height: 16px; }
+#crop-reset { grid-area: reset; }
+#crop-done { grid-area: done; }
+.crop-page .btn { justify-content: center; padding: 0 12px; white-space: nowrap; }
+.crop-chips, .crop-custom { grid-area: ratio; }
+.crop-chips[hidden], .crop-custom[hidden] { display: none; }
+.crop-custom { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; }
+.crop-custom input { flex: 1; width: 0; min-width: 0; max-width: 120px; text-align: center; }
+.crop-custom .btn { align-self: center; min-height: 36px; }
+.crop-angle-row { grid-area: angle; grid-template-columns: 44px minmax(0, 1fr) 52px 44px; }
+.crop-turn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  color: var(--wk-text);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .crop-turn:hover { background: rgba(255, 255, 255, 0.05); } }
+@media (max-width: 700px) and (orientation: portrait), (max-width: 559px) {
+  .crop-chips {   /* three and a half: the half one says that there are more */
+    grid-auto-columns: max(52px, calc((100% - 6px) / 3.6));
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .crop-chips::-webkit-scrollbar { display: none; }
+  .crop-page .crop-chips button { padding-inline: 0; white-space: nowrap; }
+}
+@media (orientation: portrait) and (min-width: 701px) {
+  body[data-page="crop"] .workspace { grid-template-rows: minmax(0, 1fr) calc(130px + var(--safe-bottom)); }
+  body[data-page="crop"] .panel-body { padding-block: 4px; }
+}
+@media (orientation: landscape) and (min-width: 560px) {
+  .crop-page:not([hidden]) {
+    grid-template: "note note note note" auto "ratio ratio ratio ratio" auto "angle angle angle value" auto "left right reset done" auto / 44px 44px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    min-height: 0;
+  }
+  /* The slider gets the width of the page, the turns stand beside the buttons. */
+  .crop-angle-row { display: contents; }
+  #crop-angle { grid-area: angle; align-self: center; }
+  #crop-angle-val { grid-area: value; justify-self: end; }
+  #crop-left { grid-area: left; }
+  #crop-right { grid-area: right; }
+  .crop-chips { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .crop-page .crop-custom { min-height: 66px; }   /* as high as the two rows of chips: Done stays where it is */
+  .crop-page > .btn, .crop-page .crop-turn { min-height: 44px; }
+}
+/* The keyboard is open: the two rows need no more than before. */
+body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: minmax(0, 1fr) 130px; }
 
 /* ── Tiles: the photo in every frame, and wearing every look ── */
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -3312,12 +3298,8 @@ body[data-nav="keys"] :is(.topbar, .pane-rail, .panel, .menu) :focus-visible {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
- * COMPOSE MODE (1.1+) — direct-manipulation surface that unifies crop /
- * rotation / per-edge padding into one optical-bench instrument. Full-bleed
- * dialog with its own scoped darkroom palette (warm dark + single amber
- * safelight). Reuses the live preview pipeline on the inner canvas; layers
- * a ghost <img> behind so the user sees the full source with the framed-
- * out portion at 30% opacity — the "what's getting clipped" affordance.
+ * SEAL DIALOG — a full-bleed dialog with a warm dark palette. Its shell keeps
+ * the class names of the crop dialog it once shared it with.
  * ──────────────────────────────────────────────────────────────────────── */
 
 /* ── Dialog full-bleed + scoped palette ──────────────────────────────── */
@@ -3445,265 +3427,25 @@ body[data-nav="keys"] :is(.topbar, .pane-rail, .panel, .menu) :focus-visible {
   background: linear-gradient(to bottom, transparent 0, var(--c-cream-faint) 10%, var(--c-cream-faint) 90%, transparent 100%);
 }
 
-.compose-leader {
-  position: absolute; top: 16px; right: 22px; z-index: 3;
-  font: 400 9.5px/1.55 var(--f-mono);
-  letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-faint);
-  text-align: right; pointer-events: none;
-}
-.compose-leader span { color: var(--c-amber-dim); }
-.compose-leader-corner {
-  position: absolute; top: -5px; left: 0;
-  width: 36px; height: 1px; background: var(--c-cream-faint); opacity: 0.4;
-}
-.compose-leader-corner::after {
-  content: ""; position: absolute; left: 0; top: -4px;
-  width: 1px; height: 9px; background: var(--c-cream-faint);
-}
-
-/* Stage inner = where ghost + canvas + handles live, scaled-to-fit */
+/* Stage inner = where canvas + handles live, scaled-to-fit */
 .compose-stage-inner {
   position: relative;
   filter: drop-shadow(0 18px 40px rgba(0,0,0,0.6)) drop-shadow(0 4px 12px rgba(0,0,0,0.4));
   transition: opacity .25s cubic-bezier(.4,0,.2,1);
-}
-
-.compose-ghost {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-  transform-origin: center center;
-  will-change: transform;
-  display: block;
-  z-index: 1;
-  transition: opacity .2s cubic-bezier(.4,0,.2,1);
-  /* Ghosted source — sits BEHIND the canvas (z-index 1; canvas is 2).
-     At rest the ghost is fully transparent — the framed composition is
-     the dominant visual. The ghost fades in to 30% only when the user is
-     focused on crop or rotation (or actively dragging a crop handle),
-     so they can see what's getting clipped without the ghost killing
-     the visual contrast at rest. For frames whose bg IS the photo
-     (frosted-noir), a full-image ghost overlay at rest would merge with
-     the bg and the photo aperture would visually disappear. */
-}
-.compose-stage[data-focus="crop"] .compose-ghost,
-.compose-stage[data-focus="rot"] .compose-ghost,
-.compose-ghost.is-active {
-  opacity: 0.3;
 }
 .compose-canvas {
   position: relative; z-index: 2;
   display: block;
   /* Live preview render lands here via CR.renderPreview. Transparent
      outside the frame paper, opaque on the frame chrome and photo. */
-  /* Visible boundary — without this, a frosted-noir frame whose bg is the
-     blurred photo merges visually with any ghosted source behind it and
-     the user can't tell where "frame" ends and "stage" begins. The amber
-     hairline + heavy drop shadow give the canvas presence as a discrete
-     object floating in the stage. */
   box-shadow: 0 0 0 1px rgba(212,165,116,0.35),
               0 20px 60px rgba(0,0,0,0.65),
               0 4px 14px rgba(0,0,0,0.4);
 }
-
-.compose-handles {
-  position: absolute; inset: 0; z-index: 3;
-  pointer-events: none;
-}
-.compose-handles > * { pointer-events: auto; }
-
-/* Crop rect while a handle is dragged. The view holds still, so this shades
-   what is about to be cut. The stage's drop-shadow filter is off meanwhile:
-   it would have to trace the 9999px shade. */
-.compose-crop-live {
-  position: absolute; display: none;
-  outline: 1px solid rgba(212,165,116,0.9);
-  box-shadow: 0 0 0 9999px rgba(8,6,4,0.62);
-}
-.compose-handles > .compose-crop-live { pointer-events: none; }
-.compose-stage-inner.is-cropping { filter: none; }
-.compose-stage-inner.is-cropping .compose-crop-live { display: block; }
 /* Fingers drag things in here; never let the browser claim the gesture. */
-.compose-stage-inner, .compose-aperture-shell { touch-action: none; }
+.compose-stage-inner { touch-action: none; }
 
-/* Crop corner brackets — sit on the photo's edge, inside the frame paper */
-.compose-crop-corner {
-  position: absolute; left: 0; top: 0; width: 22px; height: 22px;
-  opacity: 0; transition: opacity .25s cubic-bezier(.4,0,.2,1);
-  will-change: transform;
-}
-/* Strict mode-exclusive visibility — crop corners only when crop mode is
-   active. No hover-fallback, no "all" mode — the user picks ONE tool at
-   a time and operates with it cleanly. pointer-events also gates so
-   inactive handles can't accidentally catch a stray click. */
-.compose-stage[data-focus="crop"] .compose-crop-corner { opacity: 1; pointer-events: auto; }
-.compose-crop-corner { pointer-events: none; }
-.compose-crop-corner::before, .compose-crop-corner::after {
-  content: ""; position: absolute; background: var(--c-amber);
-  box-shadow: 0 0 8px var(--c-amber-glow);
-  transition: background .15s cubic-bezier(.4,0,.2,1);
-}
-.compose-crop-corner::before { width: 14px; height: 1.5px; }
-.compose-crop-corner::after  { width: 1.5px; height: 14px; }
-.compose-crop-corner[data-h="crop:tl"] { cursor: nwse-resize; }
-.compose-crop-corner[data-h="crop:tl"]::before { top: 0; left: 0; }
-.compose-crop-corner[data-h="crop:tl"]::after  { top: 0; left: 0; }
-.compose-crop-corner[data-h="crop:tr"] { cursor: nesw-resize; }
-.compose-crop-corner[data-h="crop:tr"]::before { top: 0; right: 0; }
-.compose-crop-corner[data-h="crop:tr"]::after  { top: 0; right: 0; }
-.compose-crop-corner[data-h="crop:br"] { cursor: nwse-resize; }
-.compose-crop-corner[data-h="crop:br"]::before { bottom: 0; right: 0; }
-.compose-crop-corner[data-h="crop:br"]::after  { bottom: 0; right: 0; }
-.compose-crop-corner[data-h="crop:bl"] { cursor: nesw-resize; }
-.compose-crop-corner[data-h="crop:bl"]::before { bottom: 0; left: 0; }
-.compose-crop-corner[data-h="crop:bl"]::after  { bottom: 0; left: 0; }
-.compose-crop-corner:hover::before,
-.compose-crop-corner:hover::after,
-.compose-crop-corner.is-dragging::before,
-.compose-crop-corner.is-dragging::after {
-  background: var(--c-amber-hot);
-  box-shadow: 0 0 14px var(--c-amber-glow), 0 0 22px var(--c-amber-glow);
-}
-
-/* Crop edge mid-pins — subtle, lower priority than corners */
-.compose-crop-edge {
-  position: absolute; left: 0; top: 0; opacity: 0;
-  transition: opacity .25s cubic-bezier(.4,0,.2,1);
-}
-.compose-crop-edge { pointer-events: none; }
-.compose-stage[data-focus="crop"] .compose-crop-edge { opacity: 0.7; pointer-events: auto; }
-/* Centering offsets baked into JS translate3d in updateHandles() — CSS
-   transforms here would compose with the inline transform and double-offset. */
-.compose-crop-edge[data-h="crop:t"], .compose-crop-edge[data-h="crop:b"] {
-  width: 22px; height: 8px; cursor: ns-resize; will-change: transform;
-}
-.compose-crop-edge[data-h="crop:l"], .compose-crop-edge[data-h="crop:r"] {
-  width: 8px; height: 22px; cursor: ew-resize; will-change: transform;
-}
-.compose-crop-edge::before {
-  content: ""; position: absolute; background: var(--c-amber);
-  box-shadow: 0 0 6px var(--c-amber-glow);
-}
-.compose-crop-edge[data-h="crop:t"]::before, .compose-crop-edge[data-h="crop:b"]::before {
-  width: 22px; height: 1px; top: 50%; left: 0; transform: translateY(-50%);
-}
-.compose-crop-edge[data-h="crop:l"]::before, .compose-crop-edge[data-h="crop:r"]::before {
-  height: 22px; width: 1px; left: 50%; top: 0; transform: translateX(-50%);
-}
-.compose-crop-edge::after {
-  content: ""; position: absolute; width: 3px; height: 3px; border-radius: 50%;
-  background: var(--c-amber);
-  top: 50%; left: 50%; transform: translate(-50%, -50%);
-}
-.compose-crop-edge:hover::before, .compose-crop-edge:hover::after,
-.compose-crop-edge.is-dragging::before, .compose-crop-edge.is-dragging::after {
-  background: var(--c-amber-hot);
-}
-
-/* Padding push handles — sit in margin between photo and frame edge */
-.compose-pad-handle {
-  position: absolute;
-  left: 0; top: 0;
-  display: flex; align-items: center; justify-content: center;
-  opacity: 0;
-  transition: opacity .25s cubic-bezier(.4,0,.2,1);
-  z-index: 4;
-}
-.compose-pad-handle { pointer-events: none; }
-.compose-stage[data-focus="pad"] .compose-pad-handle { opacity: 1; pointer-events: auto; }
-.compose-pad-handle[data-h="pad:top"], .compose-pad-handle[data-h="pad:bottom"] {
-  width: 40px; height: 14px; cursor: ns-resize; will-change: transform;
-}
-.compose-pad-handle[data-h="pad:left"], .compose-pad-handle[data-h="pad:right"] {
-  width: 14px; height: 40px; cursor: ew-resize; will-change: transform;
-}
-.compose-pad-handle::before {
-  content: ""; display: block; background: var(--c-amber); border-radius: 99px;
-  box-shadow: 0 0 0 1px rgba(20,18,15,0.4), 0 1px 4px rgba(0,0,0,0.3);
-  transition: all .15s cubic-bezier(.4,0,.2,1);
-}
-.compose-pad-handle[data-h="pad:top"]::before,
-.compose-pad-handle[data-h="pad:bottom"]::before { width: 30px; height: 3px; }
-.compose-pad-handle[data-h="pad:left"]::before,
-.compose-pad-handle[data-h="pad:right"]::before { width: 3px; height: 30px; }
-.compose-pad-handle:hover::before, .compose-pad-handle.is-dragging::before {
-  background: var(--c-amber-hot);
-  box-shadow: 0 0 0 1px rgba(20,18,15,0.5), 0 0 14px var(--c-amber-glow);
-}
-.compose-pad-handle[data-h="pad:top"]:hover::before,
-.compose-pad-handle[data-h="pad:top"].is-dragging::before,
-.compose-pad-handle[data-h="pad:bottom"]:hover::before,
-.compose-pad-handle[data-h="pad:bottom"].is-dragging::before { height: 4px; }
-.compose-pad-handle[data-h="pad:left"]:hover::before,
-.compose-pad-handle[data-h="pad:left"].is-dragging::before,
-.compose-pad-handle[data-h="pad:right"]:hover::before,
-.compose-pad-handle[data-h="pad:right"].is-dragging::before { width: 4px; }
-.compose-pad-handle.is-warn::before { background: var(--c-warn); }
-
-/* Rotation knob — single handle protruding above top of photo */
-/* Crop aspect chip bar — visible only when crop mod is active. Same
-   row position as rot-bar (between stage and bench) so the two modes'
-   tool strips swap cleanly. Chip-style buttons in the darkroom palette. */
-.compose-aspect-bar {
-  position: relative; z-index: 5;
-  display: none;
-  align-items: center; justify-content: center;
-  gap: 14px;
-  padding: 11px 24px 12px;
-  border-top: 1px solid var(--c-ink-3);
-  background: linear-gradient(to top, rgba(20,18,15,0.93), rgba(20,18,15,0.55));
-  backdrop-filter: blur(8px);
-}
-.compose-stage[data-focus="crop"] ~ .compose-aspect-bar,
-.compose-aspect-bar:not([hidden]).compose-aspect-bar { /* fallback no-op for specificity */ }
-/* Show only when crop mode is active — driven by data-focus on the parent
-   stage. Bar lives INSIDE the stage so the selector descends from there. */
-.compose-stage[data-focus="crop"] .compose-aspect-bar { display: flex; }
-.compose-aspect-label {
-  font: 500 9.5px/1 var(--f-mono);
-  letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-mute);
-}
-.compose-aspect-seg {
-  display: flex; flex-wrap: wrap;
-  gap: 6px;
-}
-.compose-aspect-seg button {
-  font: 500 11px/1 var(--f-mono);
-  letter-spacing: 0.06em;
-  color: var(--c-cream-mid);
-  padding: 7px 11px;
-  border: 1px solid var(--c-ink-4);
-  border-radius: 99px;
-  background: transparent;
-  cursor: pointer;
-  transition: all .15s cubic-bezier(.4,0,.2,1);
-}
-.compose-aspect-seg button:hover {
-  color: var(--c-amber);
-  border-color: var(--c-amber-dim);
-}
-.compose-aspect-seg button.is-active {
-  color: var(--c-ink-1);
-  background: var(--c-amber);
-  border-color: var(--c-amber);
-  box-shadow: 0 0 12px var(--c-amber-glow);
-}
-
-/* When aspect is locked (non-free), crop edge mid-pins lose their resize
-   affordance — only corners drive the aspect-constrained resize. Keeping
-   the pins interactive would let the user drag one axis independently,
-   which silently breaks the lock and confuses the chip state. */
-.compose-stage[data-focus="crop"][data-aspect-lock] .compose-crop-edge {
-  opacity: 0; pointer-events: none;
-}
-
-/* Rotation slider bar — replaces the old photo-overlay rotation knob.
-   Sits between the stage and the bench, full-width, visible only when
-   the rot mod is active. Mirrors the existing crop modal's rotate-bar
-   range pattern but tuned to the darkroom palette (amber thumb + cream
-   ticks). Range -180..180 step 0.5; ±90 quick buttons + reset. */
+/* Rotation slider bar, between the stage and the bench. */
 .compose-rot-bar {
   position: relative; z-index: 5;
   display: grid;
@@ -3801,25 +3543,8 @@ input.compose-rot-slider, .compose-rot-slider {
 }
 .compose-rot-text-btn:hover { color: var(--c-amber); border-color: var(--c-amber-dim); }
 
-/* Center crosshair — optical-center mark, faint. Only shows when crop
-   mode is active so it doesn't clutter the padding view. */
-.compose-center-cross {
-  position: absolute; left: 0; top: 0; width: 24px; height: 24px;
-  opacity: 0; pointer-events: none;
-  transition: opacity .3s cubic-bezier(.4,0,.2,1);
-  will-change: transform;
-}
-.compose-stage[data-focus="crop"] .compose-center-cross { opacity: 0.4; }
-.compose-center-cross::before, .compose-center-cross::after {
-  content: ""; position: absolute; background: var(--c-amber);
-}
-.compose-center-cross::before { left: 50%; top: 0; width: 1px; height: 24px; transform: translateX(-50%); }
-.compose-center-cross::after  { top: 50%; left: 0; height: 1px; width: 24px; transform: translateY(-50%); }
-
 /* ── Seal placement overlay (#seal-modal, 1.11.0) ──────────────────────────
-   The modal reuses the compose darkroom shell (.compose-shell/-topbar/-stage/
-   -stage-inner/-canvas/-rot-bar/-hud/-mobile-actions; .seal-bench inherits the
-   .compose-bench mobile hide). These are the seal-specific bits: a selection
+   A selection
    box rotated over the seal + 4 corner scale handles + a rotation knob on a
    stem. The box outline is pointer-transparent so dragging anywhere on the
    stage moves the seal; only the handles intercept. */
@@ -3857,26 +3582,8 @@ input.compose-rot-slider, .compose-rot-slider {
 .seal-bench-item { display: flex; flex-direction: column; gap: 2px; }
 .seal-bench-num { font: 600 14px/1 var(--f-mono); color: #efe8db; font-variant-numeric: tabular-nums; }
 .seal-bench-k { font: 500 8.5px/1 var(--f-mono); letter-spacing: 0.16em; text-transform: uppercase; color: #8a8078; }
-/* min-padding warning bands — soft red wash on edges that violate frame's
-   recommended minimum. Not a clamp, just a "you've crossed the line" cue. */
-.compose-minwarn {
-  position: absolute; pointer-events: none;
-  background: rgba(196, 106, 82, 0.18);
-  border: 1px dashed rgba(196, 106, 82, 0.5);
-  opacity: 0; transition: opacity .2s cubic-bezier(.4,0,.2,1);
-  z-index: 1;
-}
-.compose-minwarn.is-on { opacity: 1; }
 
-/* (Tool dial removed v1.1.1 — the three bench modules at the bottom are
-   the sole mode switcher now. Strict-exclusive: one tool active at a
-   time. Removing the dial eliminates a duplicate UI and reduces the
-   "everything is interactive simultaneously" cognitive load.) */
-
-/* Hint pill — pinned above any visible tool strip (crop chip bar / rot
-   slider bar). Sits inside the stage, but lifted to clear those strips
-   when they're shown. For pad mode there's no separate strip, so the
-   hint stays at its default low position to avoid wasting vertical space. */
+/* Hint pill at the bottom of the stage */
 .compose-hint {
   position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
   font: 400 9.5px/1.4 var(--f-mono);
@@ -3890,12 +3597,6 @@ input.compose-rot-slider, .compose-rot-slider {
   max-width: calc(100vw - 40px); text-align: center;
   transition: bottom .2s cubic-bezier(.4,0,.2,1);
 }
-/* Crop mode shows the aspect-chip strip at the bottom of the stage; rot
-   mode shows the rotation slider bar there. Push the hint up so it sits
-   above the strip instead of behind it. */
-.compose-stage[data-focus="crop"] .compose-hint,
-.compose-stage[data-focus="rot"]  .compose-hint { bottom: 78px; }
-
 /* ── Bench (bottom strip — state readouts, always live + editable) ──── */
 .compose-bench {
   position: relative; z-index: 5;
@@ -3905,139 +3606,13 @@ input.compose-rot-slider, .compose-rot-slider {
   background: linear-gradient(to top, rgba(20,18,15,0.93), rgba(20,18,15,0.45));
   backdrop-filter: blur(8px);
 }
-.compose-mod {
-  padding: 14px 22px 12px;
-  border-right: 1px solid var(--c-ink-3);
-  display: grid;
-  grid-template-rows: auto auto;
-  gap: 6px;
-  cursor: pointer;
-  position: relative;
-  transition: background .2s cubic-bezier(.4,0,.2,1);
-}
-.compose-mod:last-of-type { border-right: 1px solid var(--c-ink-3); }
-.compose-mod:hover { background: rgba(212,165,116,0.04); }
-.compose-mod.is-active { background: rgba(212,165,116,0.07); }
-.compose-mod.is-active::before {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px;
-  background: var(--c-amber); box-shadow: 0 0 12px var(--c-amber-glow);
-}
-.compose-mod-head {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
-}
-.compose-mod-label {
-  font: italic 400 13px/1 var(--f-display);
-  font-variation-settings: "opsz" 144;
-  color: var(--c-cream-mid);
-}
-.compose-mod-tag {
-  font: 500 9px/1 var(--f-mono);
-  letter-spacing: 0.22em; text-transform: uppercase;
-  color: var(--c-cream-faint);
-}
-.compose-mod.is-active .compose-mod-tag { color: var(--c-amber); }
-.compose-mod-values {
-  display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;
-}
-.compose-vp {
-  display: flex; flex-direction: column; gap: 1px;
-  cursor: text;
-}
-/* `input.compose-vnum` not `.compose-vnum` — the project's global
-   `input[type="number"]` rule (specificity 0,1,1) was beating my plain
-   `.compose-vnum` (0,1,0), inheriting Hanken Grotesk + 8px 10px padding
-   that ate the input's content area and clipped "4160" to "416". Found
-   via MCP getComputedStyle. Element+class selector matches specificity
-   and my rule lands later in the stylesheet, so it wins. */
-input.compose-vnum, .compose-vnum {
-  font: 400 16px/1.1 var(--f-mono);
-  color: var(--c-cream);
-  letter-spacing: -0.005em;
-  font-variant-numeric: tabular-nums;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  /* Fixed widths sized for the widest expected value: 4-digit crop dims
-     like "6240" need ~56px; 3-digit padding like "300" needs ~40px;
-     4-char rotation like "-180" needs ~52px. CSS `ch` is calibrated to
-     the '0' glyph which renders narrower than '4'/'6' in JetBrains Mono,
-     so the earlier `width: 4ch` clipped "4160" to "4" — found via MCP
-     inspection. Using fixed px (not min-width) so the bench's flex/grid
-     layout doesn't let the inputs stretch to fill cell space on mobile,
-     where they ended up spanning most of the viewport. */
-  width: 56px;
-  outline: none;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.compose-vnum#bench-pad-t,
-.compose-vnum#bench-pad-r,
-.compose-vnum#bench-pad-b,
-.compose-vnum#bench-pad-l { width: 40px; }
-.compose-vnum#bench-rot-deg { width: 52px; }
-.compose-vnum::-webkit-outer-spin-button,
-.compose-vnum::-webkit-inner-spin-button {
-  -webkit-appearance: none; margin: 0;
-}
-.compose-vnum:focus { color: var(--c-amber); }
-.compose-vnum.is-warn { color: var(--c-warn); }
-.compose-vnum-ratio, .compose-vnum-snap { font-size: 14px; }
-.compose-vk {
-  font: 500 8.5px/1 var(--f-mono);
-  letter-spacing: 0.22em; text-transform: uppercase;
-  color: var(--c-cream-faint);
-}
-.compose-mod-reset {
-  position: absolute; right: 22px; top: 14px;
-  font: 500 8.5px/1 var(--f-mono);
-  letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-faint);
-  padding: 4px 7px; border: 1px solid var(--c-ink-3); border-radius: 2px;
-  background: transparent; cursor: pointer;
-  transition: all .15s cubic-bezier(.4,0,.2,1);
-}
-.compose-mod-reset:hover { color: var(--c-amber); border-color: var(--c-amber-dim); }
 
 .compose-bench-actions {
   display: flex; align-items: center; gap: 10px;
   padding: 14px 22px;
 }
-.compose-cancel, .compose-apply {
-  font: 500 11px/1 var(--f-mono);
-  letter-spacing: 0.18em; text-transform: uppercase;
-  padding: 9px 14px; border-radius: 4px;
-  justify-content: center;
-  cursor: pointer;
-  transition: all .2s cubic-bezier(.4,0,.2,1);
-}
-.compose-cancel {
-  background: transparent; color: var(--c-cream-mid);
-  border: 1px solid var(--c-ink-4);
-}
-.compose-cancel:hover { border-color: var(--c-cream-faint); color: var(--c-cream); }
-.compose-apply {
-  background: var(--c-amber); color: var(--c-ink-0);
-  border: 1px solid var(--c-amber);
-  box-shadow: 0 0 14px rgba(212,165,116,0.3);
-}
-.compose-apply:hover { background: var(--c-amber-hot); box-shadow: 0 0 18px rgba(212,165,116,0.45); }
 
-/* ── Mobile parity ───────────────────────────────────────────────────── */
-/* ──────────────────────────────────────────────────────────────────────
- * Compose mode mobile redesign (1.1.2)
- *
- * 1.1.0 shipped the Compose dialog with the desktop bench layout reused
- * on mobile via responsive reflow — 3 stacked module cards + Apply/Cancel
- * actions ate 60%+ of the viewport, leaving the photo squeezed into <40%.
- * 1.1.2 keeps the desktop bench untouched and adds parallel mobile-only
- * UI: floating right-side mode pills + contextual tool strip (already-
- * existing aspect bar / rot bar / new pad stepper strip) + single-row
- * bottom actions + a collapsed numeric sheet behind a ≡ icon.
- *
- * Photo gets ≥ 70% of viewport. Mode switching is one tap. Numeric
- * editing is opt-in. Tactile drag is the primary interaction.
- * ──────────────────────────────────────────────────────────────────── */
-
+/* ── Phones ──────────────────────────────────────────────────────────── */
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
   .compose-topbar {
     /* Switch from desktop's 3-col grid to flex on mobile. The 3-col grid
@@ -4055,46 +3630,20 @@ input.compose-vnum, .compose-vnum {
   .compose-topbar-mid { display: none; }
   .compose-kbd-hint { display: none; }
   .compose-breadcrumb-sub { display: none; }
-  .compose-leader { display: none; }
   .compose-hint { display: none; }
 
-  /* Desktop bench: hide entirely on mobile. Cancel/Apply move into the
-     new .compose-mobile-actions row; mode-switching moves into the new
-     .compose-mode-pills column. */
+  /* Cancel and Apply are in .compose-mobile-actions here. */
   .compose-bench { display: none; }
-
-  /* Mobile-only elements unhide. The [hidden] attribute is on the HTML;
-     we override it with display: flex via the [data-focus] gating below
-     where appropriate. */
-  .compose-mode-pills[hidden]      { display: flex; }
   .compose-mobile-actions[hidden]  { display: flex; }
 
-  /* Reshape the dialog grid so the photo stage fills 1fr and the new
-     mobile UI rows sit below it. Topbar 48 + stage 1fr + context strip
-     (aspect bar OR rot bar OR pad stepper, all 54px) + actions 60 +
-     safe-area-inset = chrome ~166px on a 390×844 phone → photo gets
-     ~680px = ~80% viewport.
-
-     `minmax(0, 1fr)` on the column is critical: shell uses an implicit
-     single grid column which defaults to auto-sized = max(min-content
-     of all children). When the bench is `display: none` and the mobile
-     pad-stepper / mobile-actions kicks in, the stepper's `grid-template-
-     columns: 28px 1fr 28px` × 4 has a min-content that exceeds the
-     viewport, dragging the shell's column past 100vw. minmax(0, 1fr)
-     forces the column to never exceed its parent. */
+  /* minmax(0, …): the column must not grow with what is in it. */
   .compose-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
   }
   .compose-stage {
-    position: relative;  /* parent for the floating mode pill column */
-    overflow: visible;   /* let the pill column draw on top of the stage */
-    /* Desktop's `place-items: center` centers all stage children which
-       leaves the new mobile context strips + actions row at their natural
-       content width (visually floating in middle of viewport). On mobile
-       we want them to stretch full-width and stack vertically. Switch
-       from grid to flex column. The photo (.compose-stage-inner) grows
-       to fill via flex: 1, the strips below it are auto-sized. */
+    overflow: visible;
+    /* The picture above, the bars below it as wide as the screen. */
     display: flex;
     flex-direction: column;
     place-items: stretch;
@@ -4104,127 +3653,16 @@ input.compose-vnum, .compose-vnum {
     align-self: center;  /* photo stays centered horizontally */
     min-height: 0;
   }
-  /* Stack order inside the stage's flex column: photo on top, then mode-
-     specific tool strip (aspect chip bar OR rot slider OR pad stepper),
-     then bottom actions. Without these orders, DOM order would put
-     mobile-actions ABOVE aspect-bar visually. */
   .compose-stage-inner       { order: 1; }
-  .compose-aspect-bar,
-  .compose-rot-bar,
-  .compose-mobile-pad-strip  { order: 2; flex-shrink: 0; }
+  .compose-rot-bar           { order: 2; flex-shrink: 0; }
   .compose-mobile-actions    { order: 3; flex-shrink: 0; }
 
-  /* ── Mode pill column — floats over the photo's right side ───────── */
-  .compose-mode-pills {
-    position: absolute;
-    right: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 6;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px 6px;
-    background: rgba(20, 18, 15, 0.72);
-    border: 1px solid var(--c-ink-3);
-    border-radius: 14px;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-  }
-  .compose-mode-pill {
-    width: 48px; min-height: 56px;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    gap: 2px;
-    padding: 4px 0;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--c-cream-mid);
-    cursor: pointer;
-    transition: color .15s, background .15s, border-color .15s;
-  }
-  .compose-mode-pill:active { transform: scale(0.95); }
-  .compose-mode-pill.is-active {
-    color: var(--c-ink-0);
-    background: var(--c-amber);
-    border-color: var(--c-amber);
-    box-shadow: 0 0 12px var(--c-amber-glow);
-  }
-  .compose-mode-pill-label {
-    font: 500 9.5px/1 var(--f-mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-  /* Numeric ≡ pill sits separated from the 3 mode pills by a subtle
-     divider — visually telegraphs "this is a different kind of control". */
-  .compose-mode-pill-numeric {
-    margin-top: 6px;
-    padding-top: 10px;
-    border-top: 1px solid var(--c-ink-3);
-    border-radius: 0 0 10px 10px;
-    min-height: 44px;
-  }
-  .compose-mode-pill-numeric.is-active {
-    /* numeric pill can't be persistently active — it just opens a sheet.
-       Override the .is-active glow if anyone toggles it by mistake. */
-    background: transparent; color: var(--c-amber); border-color: var(--c-amber-dim);
-    box-shadow: none;
-  }
-
-  /* ── Context strip — host for aspect bar / rot bar / pad stepper ── */
-  /* These three are mutually exclusive via [data-focus] on the stage. */
-  .compose-aspect-bar,
-  .compose-rot-bar,
-  .compose-mobile-pad-strip {
+  .compose-rot-bar {
     padding: 10px 14px;
     border-top: 1px solid var(--c-ink-3);
     background: linear-gradient(to top, rgba(20,18,15,0.93), rgba(20,18,15,0.55));
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-  }
-
-  /* Aspect chip bar: horizontal scroll instead of flex-wrap. All 8 chips
-     stay on one line; user swipes to see the rest. Right-edge fade mask
-     telegraphs that there's more content out of view.
-
-     NB: do NOT unconditionally `display: flex` here — the desktop base
-     rule sets `display: none` and the conditional `[data-focus="crop"]`
-     selector flips to flex only in crop mode. An unconditional flex
-     declaration here would leave the bar visible in pad / rot modes too. */
-  .compose-aspect-bar {
-    align-items: center;
-    gap: 10px;
-    /* hide "比例" label on mobile — the chips themselves are the affordance */
-  }
-  .compose-stage[data-focus="crop"] .compose-aspect-bar { display: flex; }
-  .compose-aspect-label { display: none; }
-  .compose-aspect-seg {
-    flex: 1 1 0;
-    /* min-width: 0 is critical — a flex item defaults to `min-width: auto`
-       which uses the content size (= sum of all 8 chip widths) and would
-       push the aspect-bar past viewport width. Setting it to 0 lets the
-       seg shrink to whatever the flex layout assigns, and overflow-x: auto
-       kicks in to scroll the chips. */
-    min-width: 0;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding: 2px 24px 2px 2px;  /* right padding leaves room for the fade */
-    /* Right-edge fade mask hints at scroll-overflow. */
-    mask-image: linear-gradient(to right, black 0, black calc(100% - 24px), transparent 100%);
-    -webkit-mask-image: linear-gradient(to right, black 0, black calc(100% - 24px), transparent 100%);
-  }
-  .compose-aspect-seg::-webkit-scrollbar { display: none; }
-  .compose-aspect-seg button {
-    flex: 0 0 auto;
-    scroll-snap-align: start;
-    padding: 9px 14px;
-    min-height: 36px;
   }
 
   /* Rot bar: tighten on mobile. The slider gets a bigger thumb via the
@@ -4235,419 +3673,6 @@ input.compose-vnum, .compose-vnum {
   }
   .compose-rot-bar-val { min-width: 44px; font-size: 12px; }
   .compose-rot-text-btn { padding: 7px 9px; font-size: 9px; }
-
-  /* ──────────────────────────────────────────────────────────────────
-     Aperture overlay — the mobile crop interaction (v1.2.0+).
-     Replaces the corner-bracket handles with a "look through the
-     viewfinder" model: aperture is fixed in stage center, photo is
-     pan + pinch behind it.
-
-     Layering inside `.compose-aperture-shell`:
-       1. .compose-aperture-photo — <canvas> drawn once with the rotated
-          bitmap, transformed via CSS vars on every pointer event.
-       2. .compose-aperture-frame — the visible aperture rectangle. Its
-          box-shadow with a 9999px spread paints a dark mask over
-          everything outside the frame, with no extra DOM.
-       3. .compose-aperture-bracket × 4 — corner L brackets, amber,
-          purely visual.
-       4. .compose-aperture-grid — rule-of-thirds, fades in during
-          interaction, fades out 400ms after pointerup.
-       5. .compose-aperture-scale — HUD scale readout during pinch.
-
-     Gating: the shell has `hidden` attr in markup (UA's display:none).
-     Outside this media query → shell stays hidden. Inside → only the
-     `[data-focus="crop"]` selector below flips it to display:block,
-     overriding the UA `[hidden]` rule (rule wins on specificity).
-     ──────────────────────────────────────────────────────────────── */
-  .compose-aperture-shell {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    /* When in crop mode on mobile, the stage's canvas + handles vanish
-       (rules further below) and this shell is the entire interaction
-       surface. */
-  }
-  /* The [hidden] attribute would normally hide the element via UA css;
-     we need to keep it hidden on desktop AND in non-crop mobile modes.
-     The class rule below has higher specificity than UA [hidden], so
-     we re-declare display:none explicitly when [hidden] is set. */
-  .compose-aperture-shell[hidden] { display: none; }
-  .compose-stage[data-focus="crop"] .compose-aperture-shell:not([hidden]) {
-    display: block;
-  }
-  /* Hide the regular canvas + handles when aperture is active (mobile
-     crop mode). They keep computing in the background but are visually
-     suppressed. Once user applies, the regular render path takes over
-     for the next preview cycle. */
-  .compose-stage[data-focus="crop"] .compose-aperture-shell:not([hidden]) ~ .compose-handles,
-  .compose-stage[data-focus="crop"] .compose-canvas:has(~ .compose-aperture-shell:not([hidden])) {
-    /* `:has` not universally supported on older WebKit, but the handles
-       always have the `.compose-handles` class so this rule pair degrades
-       gracefully: handles hidden via the first selector even when canvas
-       stays visible. The canvas under the photo layer is fine — the dark
-       mask + photo overlay completely cover it. */
-    display: none;
-  }
-  /* Stronger fallback: when aperture is shown, just hide canvas via
-     a class JS toggles. */
-  .compose-stage.aperture-active .compose-canvas,
-  .compose-stage.aperture-active .compose-handles,
-  .compose-stage.aperture-active .compose-ghost { visibility: hidden; }
-
-  .compose-aperture-photo {
-    position: absolute;
-    left: 0; top: 0;
-    transform-origin: 0 0;
-    /* All transform updates come from JS via these CSS vars, written on
-       every pointer event. GPU compositor handles them. */
-    transform: translate3d(var(--ap-tx, 0px), var(--ap-ty, 0px), 0)
-               scale(var(--ap-scale, 1));
-    will-change: transform;
-    image-rendering: -webkit-optimize-contrast;
-    pointer-events: none;  /* the shell catches all pointer events */
-  }
-
-  /* Aperture frame — a transparent rectangle whose huge outer box-shadow
-     paints the dark mask. The amber border is the visible aperture edge. */
-  .compose-aperture-frame {
-    position: absolute;
-    left: var(--ap-frame-x, 50%);
-    top: var(--ap-frame-y, 50%);
-    width: var(--ap-frame-w, 280px);
-    height: var(--ap-frame-h, 280px);
-    transform: translate(-50%, -50%);
-    border: 1px solid rgba(212, 165, 116, 0.85);
-    box-shadow:
-      0 0 0 9999px rgba(8, 6, 4, 0.78),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.03);
-    pointer-events: none;  /* clicks pass through to the shell beneath */
-    transition: width .22s cubic-bezier(.4,0,.2,1),
-                height .22s cubic-bezier(.4,0,.2,1);
-  }
-  /* Pulse the aperture border briefly when aspect snaps to a chip — JS
-     adds .is-snap, autoremoves after 600ms. */
-  .compose-aperture-frame.is-snap {
-    animation: aperturePulse 600ms cubic-bezier(.4,0,.2,1);
-  }
-  @keyframes aperturePulse {
-    0%, 100% { border-color: rgba(212, 165, 116, 0.85); }
-    35%      { border-color: rgba(245, 200, 145, 1);
-               box-shadow: 0 0 0 9999px rgba(8,6,4,0.78),
-                           inset 0 0 24px rgba(212,165,116,0.25); }
-  }
-
-  /* Corner brackets — small L shapes in amber. Purely visual, not handles.
-     Two pseudo-elements per corner make the L without extra markup. */
-  .compose-aperture-bracket {
-    position: absolute;
-    width: 18px; height: 18px;
-    pointer-events: none;
-  }
-  .compose-aperture-bracket::before,
-  .compose-aperture-bracket::after {
-    content: "";
-    position: absolute;
-    background: var(--c-amber);
-    box-shadow: 0 0 6px rgba(212,165,116,0.55);
-  }
-  .compose-aperture-bracket::before { /* horizontal arm */
-    width: 18px; height: 2px; left: 0;
-  }
-  .compose-aperture-bracket::after  { /* vertical arm */
-    width: 2px; height: 18px; top: 0;
-  }
-  .compose-aperture-bracket.tl { left: -1px; top: -1px; }
-  .compose-aperture-bracket.tl::before { top: 0; }
-  .compose-aperture-bracket.tl::after  { left: 0; }
-  .compose-aperture-bracket.tr { right: -1px; top: -1px; }
-  .compose-aperture-bracket.tr::before { top: 0; right: 0; left: auto; }
-  .compose-aperture-bracket.tr::after  { right: 0; }
-  .compose-aperture-bracket.bl { left: -1px; bottom: -1px; }
-  .compose-aperture-bracket.bl::before { bottom: 0; }
-  .compose-aperture-bracket.bl::after  { left: 0; bottom: 0; top: auto; }
-  .compose-aperture-bracket.br { right: -1px; bottom: -1px; }
-  .compose-aperture-bracket.br::before { bottom: 0; right: 0; left: auto; }
-  .compose-aperture-bracket.br::after  { right: 0; bottom: 0; top: auto; }
-
-  /* Rule-of-thirds grid — 4 absolute lines forming a 3×3 inside the
-     aperture. Hidden by default; .is-interacting on the shell fades in. */
-  .compose-aperture-grid {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity .25s ease-out;
-  }
-  .compose-aperture-grid span {
-    position: absolute;
-    background: rgba(212, 165, 116, 0.32);
-  }
-  .compose-aperture-grid span:nth-child(1) { /* vertical 1/3 */
-    left: 33.333%; top: 0; bottom: 0; width: 1px;
-  }
-  .compose-aperture-grid span:nth-child(2) { /* vertical 2/3 */
-    left: 66.666%; top: 0; bottom: 0; width: 1px;
-  }
-  .compose-aperture-grid span:nth-child(3) { /* horizontal 1/3 */
-    top: 33.333%; left: 0; right: 0; height: 1px;
-  }
-  .compose-aperture-grid span:nth-child(4) { /* horizontal 2/3 */
-    top: 66.666%; left: 0; right: 0; height: 1px;
-  }
-  .compose-aperture-shell.is-interacting .compose-aperture-grid {
-    opacity: 1;
-  }
-
-  /* Scale HUD — small floating readout on the right edge of the stage.
-     Only visible during pinch (.is-pinching class on shell). */
-  .compose-aperture-scale {
-    position: absolute;
-    top: 50%;
-    right: 78px;  /* offset to clear the mode-pill column */
-    transform: translateY(-50%);
-    background: rgba(20, 18, 15, 0.92);
-    border: 1px solid var(--c-amber-dim);
-    border-radius: 4px;
-    padding: 6px 9px;
-    color: var(--c-amber);
-    font: 600 13px/1 var(--f-mono);
-    letter-spacing: 0.04em;
-    box-shadow: 0 0 14px rgba(212,165,116,0.35);
-    opacity: 0;
-    transition: opacity .15s ease-out;
-    pointer-events: none;
-  }
-  .compose-aperture-shell.is-pinching .compose-aperture-scale {
-    opacity: 1;
-  }
-
-  /* ──────────────────────────────────────────────────────────────────
-     Brass-style aspect chips (v1.2.0+). Each chip is a small brass-tone
-     plate with a shape glyph (filled mini-rect showing the aspect ratio)
-     above a label. Active chip lights amber.
-     ──────────────────────────────────────────────────────────────── */
-  .compose-aspect-seg button {
-    /* Reshape the chip into a vertical card: glyph on top, label below. */
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    min-width: 52px;
-    min-height: 52px;
-    padding: 6px 8px;
-    border: 1px solid var(--c-ink-3);
-    border-radius: 7px;
-    background:
-      linear-gradient(160deg, rgba(60,46,30,0.42) 0%, rgba(35,27,18,0.42) 100%);
-    color: var(--c-cream-mid);
-    box-shadow:
-      inset 0 1px 0 rgba(212,165,116,0.08),
-      0 1px 2px rgba(0,0,0,0.4);
-  }
-  .compose-aspect-seg button.is-active {
-    color: var(--c-ink-0);
-    background:
-      linear-gradient(160deg, #e0b985 0%, #c79764 100%);
-    border-color: #b9874e;
-    box-shadow:
-      inset 0 1px 0 rgba(255,222,180,0.7),
-      0 0 12px rgba(212,165,116,0.5);
-  }
-  .compose-aspect-text {
-    font: 600 9.5px/1 var(--f-mono);
-    letter-spacing: 0.06em;
-  }
-  /* Glyph: a small filled rectangle drawn with width/height to encode
-     the aspect ratio. We use background-color + computed width/height
-     to draw the shape; "free" is a dashed outline, "custom" is a tiny
-     ellipsis. */
-  .compose-aspect-glyph {
-    display: block;
-    width: 22px; height: 18px;
-    position: relative;
-  }
-  .compose-aspect-glyph::before {
-    content: "";
-    position: absolute;
-    left: 50%; top: 50%;
-    transform: translate(-50%, -50%);
-    background: currentColor;
-    border-radius: 1.5px;
-    opacity: 0.85;
-  }
-  /* Per-aspect glyph dims — pre-computed so the shapes read at a glance.
-     1:1 = 14×14 square; 3:4 = 12×16; 4:3 = 16×12; 9:16 = 9×16;
-     16:9 = 18×10. */
-  .compose-aspect-glyph[data-glyph="1-1"]::before  { width: 14px; height: 14px; }
-  .compose-aspect-glyph[data-glyph="3-4"]::before  { width: 12px; height: 16px; }
-  .compose-aspect-glyph[data-glyph="4-3"]::before  { width: 16px; height: 12px; }
-  .compose-aspect-glyph[data-glyph="9-16"]::before { width: 9px;  height: 16px; }
-  .compose-aspect-glyph[data-glyph="16-9"]::before { width: 18px; height: 10px; }
-  /* Free = dashed outline rectangle, no fill */
-  .compose-aspect-glyph[data-glyph="free"]::before {
-    width: 18px; height: 14px;
-    background: transparent;
-    border: 1.5px dashed currentColor;
-    opacity: 1;
-  }
-  /* Frame = a mini "picture frame" — outer outline with inset hole */
-  .compose-aspect-glyph[data-glyph="frame"]::before {
-    width: 18px; height: 14px;
-    background: transparent;
-    border: 2px solid currentColor;
-    opacity: 1;
-  }
-  /* Custom = tiny ellipsis dots */
-  .compose-aspect-glyph[data-glyph="custom"]::before {
-    width: 14px; height: 4px;
-    background: transparent;
-    border: 0;
-    box-shadow:
-      -5px 0 0 0 currentColor,
-       0px 0 0 0 currentColor,
-       5px 0 0 0 currentColor;
-    border-radius: 50%;
-    opacity: 1;
-  }
-
-  /* Padding slider strip: 4 horizontal sliders (T/R/B/L) stacked, each
-     row is [label] [slider] [value]. Same `<input type="range">` pattern
-     as the rotation slider. A floating sync toggle above the stack
-     keeps left/right symmetric by default — toggle off for asymmetric. */
-  .compose-mobile-pad-strip {
-    display: none;  /* shown only when data-focus="pad" */
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px 14px 12px;
-  }
-  .compose-stage[data-focus="pad"] .compose-mobile-pad-strip {
-    display: flex;
-  }
-  /* On mobile pad mode, hide the on-photo capsule handles entirely. */
-  .compose-stage[data-focus="pad"] .compose-pad-handle {
-    opacity: 0 !important;
-    pointer-events: none !important;
-  }
-
-  /* Sync toggle row — floats above the 4 sliders. Real <input
-     type="checkbox"> for native screen-reader / a11y semantics; the
-     visible chip is the styled <span> sibling that the input is hidden
-     behind via opacity:0. Default is checked (LR synced). */
-  .compose-pad-sync {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 2px;
-  }
-  .compose-pad-sync-toggle {
-    position: relative;
-    display: inline-flex;
-    cursor: pointer;
-    user-select: none;
-  }
-  .compose-pad-sync-toggle input[type="checkbox"] {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    margin: 0;
-    cursor: pointer;
-  }
-  .compose-pad-sync-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border: 1px solid var(--c-ink-4);
-    border-radius: 99px;
-    background: rgba(20,18,15,0.65);
-    color: var(--c-cream-mid);
-    font: 500 10px/1 var(--f-mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    transition: color .12s, border-color .12s, background .12s;
-  }
-  .compose-pad-sync-toggle input:checked + .compose-pad-sync-chip {
-    color: var(--c-amber);
-    border-color: var(--c-amber-dim);
-    background: rgba(212,165,116,0.12);
-  }
-  .compose-pad-sync-toggle input:focus-visible + .compose-pad-sync-chip {
-    box-shadow: 0 0 0 2px rgba(212,165,116,0.45);
-  }
-
-  .compose-pad-sliders {
-    display: grid;
-    gap: 4px;
-  }
-  .pad-slider-row {
-    display: grid;
-    grid-template-columns: 18px 1fr 32px;
-    align-items: center;
-    gap: 10px;
-    height: 32px;
-  }
-  .pad-slider-row .pad-slider-label {
-    font: 500 11px/1 var(--f-mono);
-    letter-spacing: 0.18em;
-    color: var(--c-cream-faint);
-    text-transform: uppercase;
-    text-align: center;
-  }
-  .pad-slider-row .pad-slider-val {
-    font: 500 13px/1 var(--f-mono);
-    color: var(--c-cream);
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .pad-slider-row.is-warn .pad-slider-val { color: var(--c-warn); }
-  /* When sync is on, the L/R rows show a small link glyph on their label
-     side as a visual reminder that dragging one moves the other too. */
-  .compose-mobile-pad-strip[data-sync="on"] .pad-slider-row[data-edge="left"] .pad-slider-label::after,
-  .compose-mobile-pad-strip[data-sync="on"] .pad-slider-row[data-edge="right"] .pad-slider-label::after {
-    content: "·";
-    color: var(--c-amber);
-    margin-left: 1px;
-  }
-
-  /* Range input styling — mirror the rot-slider track + thumb so the
-     two mobile sliders feel like part of the same instrument family. */
-  input.pad-slider {
-    appearance: none; -webkit-appearance: none;
-    background: transparent;
-    width: 100%;
-    height: 32px;
-    margin: 0;
-    padding: 0;
-    cursor: ew-resize;
-    border: 0;
-  }
-  .pad-slider::-webkit-slider-runnable-track {
-    height: 2px; border-radius: 1px;
-    background: linear-gradient(90deg,
-      rgba(212,165,116,0.18) 0%, rgba(212,165,116,0.55) 50%, rgba(212,165,116,0.18) 100%);
-  }
-  .pad-slider::-moz-range-track {
-    height: 2px; border-radius: 1px;
-    background: linear-gradient(90deg,
-      rgba(212,165,116,0.18) 0%, rgba(212,165,116,0.55) 50%, rgba(212,165,116,0.18) 100%);
-  }
-  .pad-slider::-webkit-slider-thumb {
-    appearance: none; -webkit-appearance: none;
-    width: 18px; height: 18px;
-    background: var(--c-amber);
-    border: 2px solid var(--c-ink-1);
-    border-radius: 50%;
-    margin-top: -8px;
-    box-shadow: 0 0 0 1px rgba(212,165,116,0.4), 0 0 10px var(--c-amber-glow);
-    cursor: ew-resize;
-  }
-  .pad-slider::-moz-range-thumb {
-    width: 18px; height: 18px;
-    background: var(--c-amber);
-    border: 2px solid var(--c-ink-1);
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px rgba(212,165,116,0.4), 0 0 10px var(--c-amber-glow);
-    cursor: ew-resize;
-  }
 
   /* ── Mobile bottom actions row ──────────────────────────────────── */
   .compose-mobile-actions {
@@ -4680,146 +3705,25 @@ input.compose-vnum, .compose-vnum {
     text-transform: uppercase;
     box-shadow: 0 0 12px var(--c-amber-glow);
   }
-
-  /* ── Numeric sheet: bottom-sliding dialog for precise typed input ─ */
-  .compose-numeric-sheet {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: none;
-  }
-  .compose-numeric-sheet:not([hidden]) { display: block; }
-  .compose-numeric-sheet-backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-  }
-  .compose-numeric-sheet-card {
-    position: absolute;
-    left: 0; right: 0; bottom: 0;
-    max-height: 45vh;
-    background: var(--c-ink-1);
-    border-top-left-radius: 18px;
-    border-top-right-radius: 18px;
-    border-top: 1px solid var(--c-ink-3);
-    box-shadow: 0 -10px 40px rgba(0,0,0,0.7);
-    padding: 18px 18px max(18px, var(--safe-bottom)) 18px;
-    animation: composeSheetSlideUp .22s cubic-bezier(.22,.61,.36,1);
-  }
-  @keyframes composeSheetSlideUp {
-    from { transform: translateY(100%); }
-    to   { transform: translateY(0); }
-  }
-  .compose-numeric-sheet-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 14px;
-  }
-  .compose-numeric-sheet-title {
-    margin: 0;
-    font: 500 13px/1 var(--f-mono);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--c-cream);
-  }
-  .compose-numeric-sheet-close {
-    width: 32px; height: 32px;
-    border-radius: 50%;
-    border: 1px solid var(--c-ink-4);
-    background: transparent;
-    color: var(--c-cream-mid);
-    display: grid; place-items: center;
-    cursor: pointer;
-  }
-  .compose-numeric-sheet-body {
-    display: grid;
-    gap: 12px;
-  }
-  .compose-numeric-sheet-body .row {
-    display: grid;
-    grid-template-columns: 60px 1fr;
-    gap: 12px;
-    align-items: center;
-  }
-  .compose-numeric-sheet-body .row label {
-    font: 500 11px/1 var(--f-mono);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--c-cream-mid);
-  }
-  .compose-numeric-sheet-body input[type="number"] {
-    width: 100%;
-    background: var(--c-ink-2);
-    border: 1px solid var(--c-ink-4);
-    border-radius: 8px;
-    padding: 10px 12px;
-    font: 500 16px/1.2 var(--f-mono);
-    color: var(--c-cream);
-    outline: none;
-    font-variant-numeric: tabular-nums;
-  }
-  .compose-numeric-sheet-body input[type="number"]:focus {
-    border-color: var(--c-amber);
-    box-shadow: 0 0 0 3px rgba(212,165,116,0.18);
-  }
-  .compose-numeric-sheet-body .quick-row {
-    display: flex; gap: 8px;
-  }
-  .compose-numeric-sheet-body .quick-row button {
-    flex: 1;
-    padding: 10px;
-    border: 1px solid var(--c-ink-4);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--c-cream-mid);
-    font: 500 11px/1 var(--f-mono);
-    letter-spacing: 0.16em;
-    cursor: pointer;
-  }
-  .compose-numeric-sheet-body .quick-row button:active {
-    background: var(--c-amber); color: var(--c-ink-0); border-color: var(--c-amber);
-  }
-}
-
-/* Compose + Seal on phones: while cropping, the photo takes the stage except
-   for the mode pills. (JS sizes the stage-inner to the framed canvas inline,
-   which is much smaller, hence !important.) */
-@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
-  .compose-stage.aperture-active .compose-stage-inner {
-    width: calc(100% - 78px) !important;
-    align-self: flex-start;
-  }
 }
 
 /* Landscape phone: controls stand in a column on the right, as wide as the
-   padding stageRoom() subtracts; the pills move to the left edge. */
+   padding stageRoom() subtracts. */
 @media (max-height: 500px) and (orientation: landscape) {
   .compose-stage {
     --side: 288px;
-    padding-left: calc(80px + var(--safe-left));
+    padding-left: var(--safe-left);
     padding-right: calc(var(--side) + var(--safe-right));
     justify-content: center;
   }
-  .seal-stage { padding-left: var(--safe-left); }
-  .compose-stage.aperture-active .compose-stage-inner { width: 100% !important; }
-  .compose-mode-pills { right: auto; left: calc(8px + var(--safe-left)); gap: 2px; }
-  .compose-aspect-bar,
   .compose-rot-bar,
-  .compose-mobile-pad-strip,
   .compose-mobile-actions {
     position: absolute;
     right: var(--safe-right);
     width: var(--side);
     border-left: 1px solid var(--c-ink-3);
   }
-  .compose-aspect-bar,
-  .compose-rot-bar,
-  .compose-mobile-pad-strip { top: 0; bottom: calc(56px + max(10px, var(--safe-bottom))); border-top: 0; align-content: start; overflow-y: auto; }
-  .compose-aspect-bar { align-items: flex-start; }
-  .compose-aspect-seg { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .compose-rot-bar { top: 0; bottom: calc(56px + max(10px, var(--safe-bottom))); border-top: 0; align-content: start; overflow-y: auto; }
   .compose-mobile-actions { bottom: 0; }
 }
 
@@ -4972,16 +3876,11 @@ input.compose-vnum, .compose-vnum {
   .look-user-row-action { width: 44px; height: 48px; }
   .panel .caliper-toggle-row { min-height: 44px; }
   .panel :is(.sealcard-blend-chip, .sealcard-flip-toggle, .sealcard-imprint-clear, .sealcard-place, .notebook-action) { min-width: 44px; min-height: 44px; }
-  .aspect-preset { min-height: 44px; }
   .panel .notebook-row { min-height: 48px; }
-
-  .compose-crop-corner { width: 44px; height: 44px; }
-  .compose-crop-corner::before { width: 22px; height: 2px; }
-  .compose-crop-corner::after  { width: 2px; height: 22px; }
-  .compose-crop-edge[data-h="crop:t"], .compose-crop-edge[data-h="crop:b"] { width: 44px; height: 16px; }
-  .compose-crop-edge[data-h="crop:l"], .compose-crop-edge[data-h="crop:r"] { width: 16px; height: 44px; }
-  .compose-pad-handle[data-h="pad:top"], .compose-pad-handle[data-h="pad:bottom"] { width: 56px; height: 24px; }
-  .compose-pad-handle[data-h="pad:left"], .compose-pad-handle[data-h="pad:right"] { width: 24px; height: 56px; }
+  .crop-turn { height: 44px; }
+  .crop-custom { min-height: 50px; }
+  .crop-custom .btn { min-height: 44px; }
+  .crop-frame { --grip: 44px; }
   .compose-rot-slider::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
   .compose-rot-slider::-moz-range-thumb { width: 22px; height: 22px; }
   .compose-rot-quick { width: 40px; height: 40px; font-size: 18px; }

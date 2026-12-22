@@ -24,7 +24,7 @@ function defaultCfg() {
     padding: 70,
     // Per-edge padding overrides (1.1+). null = follow scalar `padding` +
     // frame's topPaddingBoost / bottomPaddingBias. Any non-null value WINS
-    // outright: the user has explicitly dialed that edge in Compose mode,
+    // outright: the user has explicitly dialed that edge,
     // bypassing frame boosts (frame.minPadding then nudges via warning,
     // doesn't block). Reset to null on frame switch (consistent with
     // bgBlur / shadowBlur). Same v:1 additive contract as radiusOverride.
@@ -150,14 +150,6 @@ const els = {
   ratioW: document.getElementById('ratio-w'),
   ratioH: document.getElementById('ratio-h'),
   ratioBad: document.getElementById('ratio-bad'),
-  aspectModal: document.getElementById('aspect-modal'),
-  aspectW: document.getElementById('aspect-w'),
-  aspectH: document.getElementById('aspect-h'),
-  aspectApply: document.getElementById('aspect-apply'),
-  aspectCancel: document.getElementById('aspect-cancel'),
-  aspectClose: document.getElementById('aspect-close'),
-  aspectError: document.getElementById('aspect-error'),
-  aspectPresets: document.querySelectorAll('.aspect-preset'),
   cropBtn: document.getElementById('crop-btn'),
   frameStrip: document.getElementById('frame-strip'),
   frameKnobs: document.getElementById('frame-knobs'),
@@ -254,9 +246,11 @@ const panel = window.createPanel({
   sideDock: matchMedia(SIDE_DOCK),
   phone: matchMedia(PHONE_QUERY),
   hasPhotos: () => state.files.length > 0,
-  shown() {
+  leaving: () => crop.flush(),
+  shown(page) {
     if (benchStrip.active) TESTSTRIP.exit();
     if (benchLive.isOn()) benchLive.exit();
+    setTool(page === 'crop' ? 'crop' : null);
     TESTSTRIP.refresh();
     showChosen();
     paintTiles();   // also stops a run for a page that is gone
@@ -436,7 +430,7 @@ function renderRail() {
     item.title = f.file.name;
     item.dataset.idx = i;
     item.innerHTML = `<span class="rail-idx">${pad2(i + 1)}</span><img alt="" src="${f.url}">`;
-    item.onclick = () => selectFile(i);
+    item.onclick = () => { if (!stage.busy) selectFile(i); };
     return item;
   }));
   rail.scrollTo(scrollLeft, scrollTop);
@@ -491,7 +485,7 @@ function endHeld() {
 let pictureOf = null;   // the photo of the last render
 async function doRender() {
   const active = state.files[state.activeIdx];
-  if (!active || !state.logos || held) return;
+  if (!active || !state.logos || held || stage.tool === 'crop') return;
   if (state.rendering) { state.pendingRender = true; return; }
   // Any external render repaints the canvas and destroys the strip pixels —
   // the strip state self-heals by exiting silently before the paint.
@@ -529,6 +523,7 @@ async function doRender() {
     state.rendering = false;
     pictureOf = active;
     els.previewLoading.hidden = true;
+    if (!stage.tool && !state.pendingRender && !renderRAF) delete els.canvasPane.dataset.tool;
     if (held) {
       state.pendingRender = false;   // letting go asks for a new one
       paintHeld();
@@ -547,7 +542,7 @@ function refreshCropButton() {
 
 const HISTORY = window.createHistory({
   state, cloneCfg,
-  paused: () => benchStrip.busy,
+  paused: () => benchStrip.busy || stage.busy,
   forget: (f) => { URL.revokeObjectURL(f.url); },
   changed: refreshHistoryButtons
 });
@@ -558,6 +553,7 @@ function requestRender() {
   refreshCropButton();
   HISTORY.noteSoon();
   if (state.activeIdx < 0 || !state.logos) return;
+  if (stage.tool === 'crop') { crop.paint(state.files[state.activeIdx]); return; }
   // Test-strip build window: the ladder drives the real sliders (their
   // handlers write cfg + call here), but those frames must never race the
   // strip composite — the strip IS the render for this interaction.
@@ -566,8 +562,46 @@ function requestRender() {
   renderRAF = requestAnimationFrame(() => { renderRAF = 0; doRender(); });
 }
 
+// ─── Tools on the stage ─────────────────────────────────────────────────
+// tool: what takes the place of the picture and gets the fingers there, 'crop'
+// or null. busy: a gesture is trying values out; cfg must not be noted, and
+// the photo must not change, until it ends.
+const stage = { tool: null, busy: false };
+function stageDrag(on) {
+  stage.busy = benchDrag.live = on;
+  if (!on) requestRender();
+}
+function setTool(tool) {
+  if (stage.tool === tool) return;
+  const before = stage.tool;
+  stage.tool = tool;
+  if (tool) {
+    exitPeek();
+    __resetZoom(false);
+    els.canvasPane.dataset.tool = tool;
+  }
+  if (before === 'crop') crop.leave();
+  // The tool stays in view until the new picture is there, see doRender.
+  if (state.activeIdx < 0) delete els.canvasPane.dataset.tool;
+  requestRender();
+}
+
+const crop = window.createStageCrop({
+  photoOf: (f) => CR.loadBitmap(f.file, 1440),
+  drag: stageDrag,
+  begin: () => HISTORY.begin(),
+  changed: requestRender,
+  ratios: { token: ratioToken, saved: savedRatio, save: saveRatio },
+  say: (key) => setStatus(key, 'err')
+});
+els.cropBtn.addEventListener('click', () => panel.show('crop'));
+document.getElementById('crop-done').addEventListener('click', () => panel.close());
+document.addEventListener('phototools:photo-switched', () => {
+  if (stage.tool === 'crop') crop.paint(state.files[state.activeIdx]);
+});
+
 // ─── Lights-down proofing · S0 bench-slider drag state ──────────────────
-// Every slider of the panel gets the Compose-mode drag lifecycle: while a
+// Every slider of the panel gets the same drag lifecycle: while a
 // pointer is down on any range input there, preview renders at
 // BENCH_SCALE_DRAG (~1/6 the pixel area, ~10ms/frame instead of 50-80ms)
 // so the canvas tracks the finger at 60fps; on release a settle timer
@@ -575,7 +609,7 @@ function requestRender() {
 // individual slider handlers stay untouched and future harness knobs
 // inherit the behavior for free.
 const BENCH_SCALE_DRAG = 0.2;
-const BENCH_SETTLE_MS = 120;   // Compose precedent (app.js bindDrag)
+const BENCH_SETTLE_MS = 120;
 // Pause-to-crisp (1.16.1): low-res frames track the finger, but the moment
 // you HOLD STILL is exactly when you're judging the result — after this
 // many ms without an input event, one full-res frame renders mid-drag.
@@ -591,6 +625,7 @@ const benchDrag = { live: false, settleTimer: 0, pauseTimer: 0, crisp: false, la
 const benchStrip = { busy: false, active: false, rendering: false, exitSilent: null };
 
 function benchBeginDrag(input) {
+  if (onCropPage(input)) { crop.holdSlider(); return; }
   // Grabbing a knob while a test strip is up dissolves the strip first
   // (the drag's own renders will repaint the canvas anyway).
   if (benchStrip.active && benchStrip.exitSilent) benchStrip.exitSilent();
@@ -600,8 +635,10 @@ function benchBeginDrag(input) {
   if (benchDrag.settleTimer) { clearTimeout(benchDrag.settleTimer); benchDrag.settleTimer = 0; }
   benchLive.engage(input);
 }
+// The crop page shows its own result on the stage; nothing has to clear for it.
+const onCropPage = (input) => !!input.closest('[data-page="crop"]');
 function benchEndDrag() {
-  if (!benchDrag.live) return;
+  if (!benchDrag.live || stage.busy) return;
   benchDrag.live = false;
   if (benchDrag.pauseTimer) { clearTimeout(benchDrag.pauseTimer); benchDrag.pauseTimer = 0; }
   benchDrag.crisp = false;
@@ -782,7 +819,7 @@ const benchLive = (() => {
     // the label can simply mirror it.
     stage.addEventListener('input', (e) => {
       const input = e.target;
-      if (!input || input.type !== 'range') return;
+      if (!input || input.type !== 'range' || onCropPage(input)) return;
       if (benchStrip.busy) return;   // programmatic ladder dispatches
       benchDrag.lastInput = input;
       if (benchDrag.live) {
@@ -1136,7 +1173,7 @@ let chosenRAF = 0;
 function showChosen() {
   chosenRAF ||= requestAnimationFrame(() => {
     chosenRAF = 0;
-    for (const item of document.querySelectorAll('#panel-body :is(.seg-wrap, .tiles) > .active')) {
+    for (const item of document.querySelectorAll('#panel-body :is(.seg-wrap, .tiles, .crop-chips) > .active')) {
       const row = item.parentElement;
       const r = row.getBoundingClientRect(), i = item.getBoundingClientRect();
       if (i.left < r.left || i.right > r.right) row.scrollLeft += (i.left + i.right - r.left - r.right) / 2;
@@ -1333,6 +1370,7 @@ function setSegActive(seg, val) {
 
 // ─── File selection ──────────────────────────────────────────────────────
 async function selectFile(idx) {
+  crop.flush();
   state.activeIdx = idx;
   renderRail();
   document.dispatchEvent(new CustomEvent('phototools:photo-switched'));
@@ -1367,7 +1405,7 @@ function clearActivePreview() {
   TESTSTRIP.refresh();
   paintTiles();
   refreshExportButtons();
-  if (panel.page() === 'export') panel.close();
+  if (['export', 'crop'].includes(panel.page())) panel.close();
 }
 
 // Remove a single photo from the rail. Adjusts activeIdx to a sensible
@@ -1375,6 +1413,7 @@ function clearActivePreview() {
 // history, which revokes its blob URL once nothing can bring it back. Used by
 // the rail context menu (right-click on desktop, long-press on mobile).
 function removeFile(idx) {
+  crop.flush();
   if (idx < 0 || idx >= state.files.length) return;
   const wasActive = idx === state.activeIdx;
   const [removed] = state.files.splice(idx, 1);
@@ -1497,6 +1536,7 @@ async function mergeFiles(newFiles) {
 
 // Every import ends here: add the photos, show the first new one.
 async function importFiles(files) {
+  crop.flush();
   const wasEmpty = !state.files.length;
   const arrived = await mergeFiles(files);
   renderRail();
@@ -1711,50 +1751,6 @@ for (const field of [els.ratioW, els.ratioH]) {
   });
   field.addEventListener('change', () => { if (!field.value) syncRatio(activeCfg().aspect); });
 }
-
-// The ratio dialog, for the crop of the Compose dialog. onApply gets the token.
-let aspectModalOnApply = null;
-
-function openAspectModal({ onApply, initToken }) {
-  aspectModalOnApply = onApply;
-  const token = initToken && R.parseAspectRatio(initToken) && !R.BASE_PRESETS[initToken] ? initToken : savedRatio();
-  [els.aspectW.value, els.aspectH.value] = token.split(':');
-  els.aspectError.hidden = true;
-  els.aspectModal.showModal();
-  setTimeout(() => els.aspectW.select(), 30);
-}
-function closeAspectModal() {
-  els.aspectModal.close();
-  aspectModalOnApply = null;
-}
-function applyAspectModal() {
-  const token = ratioToken(els.aspectW.value, els.aspectH.value);
-  if (!token) {
-    els.aspectError.textContent = T('frame.aspectCustomError');
-    els.aspectError.hidden = false;
-    return;
-  }
-  saveRatio(token);
-  aspectModalOnApply(token, ...token.split(':').map(Number));
-  closeAspectModal();
-}
-if (els.aspectApply) els.aspectApply.addEventListener('click', applyAspectModal);
-if (els.aspectCancel) els.aspectCancel.addEventListener('click', closeAspectModal);
-if (els.aspectClose) els.aspectClose.addEventListener('click', closeAspectModal);
-[els.aspectW, els.aspectH].forEach((inp) => {
-  if (!inp) return;
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); applyAspectModal(); }
-  });
-  inp.addEventListener('input', () => { els.aspectError.hidden = true; });
-});
-els.aspectPresets.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    els.aspectW.value = btn.dataset.w;
-    els.aspectH.value = btn.dataset.h;
-    els.aspectError.hidden = true;
-  });
-});
 
 wireSeg(els.templateSeg, 'template', refreshTemplateCompatHint);
 
@@ -2342,7 +2338,7 @@ document.getElementById('rail-remove').addEventListener('click', () => {
 });
 
 function moveSelection(delta) {
-  if (!state.files.length) return;
+  if (!state.files.length || stage.busy) return;
   const next = (state.activeIdx + delta + state.files.length) % state.files.length;
   selectFile(next);
 }
@@ -2357,7 +2353,9 @@ const HISTORY_NAMES = [
   ['background', ['customBg', 'bgBlur', 'bgBrightness', 'bgSaturation', 'bgDarken', 'bgGrain']],
   ['collage', ['collage', 'partners']],
   ['margins', ['padding', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']],
-  ['compose', ['crop', 'rotation', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']],
+  ['crop', ['crop']],
+  ['rotation', ['rotation']],
+  ['turn', ['crop', 'rotation']],   // the angle changes both
   ['aspect', ['aspect']],
   ['radius', ['radiusOverride']],
   ['shadow', ['shadowBlur', 'shadowOffsetY', 'shadowOpacity']],
@@ -2383,6 +2381,8 @@ function refreshHistoryButtons() {
 }
 
 function travel(direction) {   // 'undo' | 'redo'
+  if (stage.busy) return;
+  crop.flush();
   const { customLogo, customBg } = state.draftCfg;
   const before = state.files[state.activeIdx];
   const step = HISTORY[direction]();
@@ -2469,7 +2469,7 @@ document.addEventListener('keydown', (e) => {
 // button below the panel. Entering twice or leaving twice does nothing.
 let __peekActive = false;
 async function enterPeek() {
-  if (__peekActive) return;
+  if (__peekActive || stage.tool === 'crop') return;
   if (state.activeIdx < 0) return;
   const f = state.files[state.activeIdx];
   if (!f || !f.file) return;
@@ -2500,6 +2500,8 @@ document.addEventListener('phototools:photo-switched', exitPeek);
 //     and from the edge of the screen (the system's own back gesture).
 //  3. One-finger drag while zoomed → pan the zoomed canvas.
 //  4. One-finger long-press (≥ 500ms, < 10px movement) → enterPeek().
+//
+// The mouse has the wheel, dragging and a double click for 1 and 3.
 //
 // touchmove/touchend live on document so a finger that started on canvas
 // and moves/lifts elsewhere still resolves the gesture cleanly.
@@ -2568,6 +2570,7 @@ function __resetZoom(animated) {
     return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
   }
   pane.addEventListener('touchstart', (e) => {
+    if (stage.tool === 'crop') return;
     if (e.touches.length === 2) {
       // Begin pinch — cancel any in-progress single-finger gesture.
       active = false;
@@ -2684,6 +2687,41 @@ function __resetZoom(animated) {
     if (Math.abs(dy) > Math.abs(dx) * 0.7) return;
     moveSelection(dx < 0 ? 1 : -1);
   }, { passive: true });
+
+  // A trackpad pinch arrives as a wheel with ctrlKey, in smaller steps. Not
+  // passive: the browser would zoom the page.
+  els.canvasStage.addEventListener('wheel', (e) => {
+    if (state.activeIdx < 0) return;
+    e.preventDefault();
+    if (benchStrip.active) return;
+    const by = -e.deltaY * (e.deltaMode ? 30 : 1) * (e.ctrlKey ? 0.01 : 0.002);
+    const z = Math.exp(Math.max(-0.25, Math.min(0.25, by)));
+    if (stage.tool === 'crop') { crop.wheel(z, e); return; }
+    const r = pane.getBoundingClientRect();
+    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const scale = Math.max(1, Math.min(4, __zoom.scale * z)), f = scale / __zoom.scale;
+    __zoom.tx = x - (x - __zoom.tx) * f;   // what is below the pointer stays there
+    __zoom.ty = y - (y - __zoom.ty) * f;
+    __zoom.scale = scale;
+    __clampPan();
+    __applyZoomTransform();
+  }, { passive: false });
+
+  let grip = null;      // the mouse holds the zoomed picture
+  pane.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button || stage.tool || benchStrip.active || !__isZoomed()) return;
+    grip = { x: e.clientX - __zoom.tx, y: e.clientY - __zoom.ty };
+    pane.setPointerCapture(e.pointerId);
+  });
+  pane.addEventListener('pointermove', (e) => {
+    if (!grip) return;
+    __zoom.tx = e.clientX - grip.x;
+    __zoom.ty = e.clientY - grip.y;
+    __clampPan();
+    __applyZoomTransform();
+  });
+  for (const type of ['pointerup', 'pointercancel']) pane.addEventListener(type, () => { grip = null; });
+  pane.addEventListener('dblclick', () => { if (!stage.tool && __isZoomed()) __resetZoom(true); });
 
   // Reset zoom when switching photos — keeps the new photo unzoomed.
   document.addEventListener('phototools:photo-switched', () => __resetZoom(false));
@@ -2821,6 +2859,7 @@ function refreshExportButtons() {
 }
 
 async function runExport(active = state.files[state.activeIdx]) {
+  crop.flush();
   if (!active || exporting) return;
   exporting = true;
   refreshExportButtons();
@@ -2849,6 +2888,7 @@ els.exportBtn.addEventListener('click', () => panel.show('export'));
 els.exportOneBtn.addEventListener('click', () => runExport());
 
 async function runBatch() {
+  crop.flush();
   if (state.files.length === 0 || exporting) return;
   exporting = true;
   refreshExportButtons();
@@ -4780,7 +4820,7 @@ function showUpdateBanner(waitingSw) {
   applyHashS3IfPresent();
 })();
 
-// Room left for the picture on a Compose / Seal stage. On phones the controls
+// Room left for the picture on the Seal stage. On phones the controls
 // share the stage: stacked under the picture in portrait, in a side column
 // (reserved as padding) in landscape.
 function stageRoom(stage) {
@@ -4788,1657 +4828,19 @@ function stageRoom(stage) {
   let w = (stage.clientWidth || window.innerWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   let h = stage.clientHeight || window.innerHeight;
   if (window.matchMedia(PHONE_QUERY).matches) {
-    stage.querySelectorAll('.compose-aspect-bar, .compose-rot-bar, .compose-mobile-pad-strip, .compose-mobile-actions').forEach((bar) => {
+    stage.querySelectorAll('.compose-rot-bar, .compose-mobile-actions').forEach((bar) => {
       if (bar.offsetHeight && getComputedStyle(bar).position !== 'absolute') h -= bar.offsetHeight;
     });
   }
   return { w, h };
 }
 
-// ────────────────────────────────────────────────────────────────────────
-// COMPOSE MODE (1.1+) — direct-manipulation surface unifying crop /
-// rotation / per-edge padding on a darkroom-aesthetic full-bleed dialog.
-// Reuses CR.renderPreview on the inner canvas for the live composition;
-// layers a ghost <img> behind so the user sees the full source with the
-// framed-out portion at 30% — the "what's getting clipped" affordance.
-// Bench at the bottom is always live and editable. Apply commits the
-// working cfg back to activeCfg + triggers a main-canvas re-render.
-// ────────────────────────────────────────────────────────────────────────
-(() => {
-  const dlg = document.getElementById('compose-modal');
-  if (!dlg) return;
-
-  const COMPOSE = {
-    open: false,
-    entry: null,          // the photo being edited, fixed while the dialog is open
-    cfg: null,            // working cfg — mutated by handles, committed on Apply
-    origCfg: null,        // snapshot for Cancel
-    bm: null,             // active photo bitmap
-    sourceW: 0, sourceH: 0,
-    ghostUrl: null,       // blob URL for the ghost <img>
-    focus: 'crop',        // dial selection: crop | pad | rot | all
-    rotSnap: 0,           // shadow rotation snapped to nearest 90°
-    layout: null,         // last computed layout (R.computeLayout output)
-    stageScale: 1,        // scene → stage pixel scale
-    renderRAF: 0,
-    minPad: null,         // current frame's minPadding (or null)
-    isDragging: false,    // any handle / pan drag in flight — drives low-res render
-    settleTimer: 0,       // scheduled hi-res re-render after drag ends
-    // Crop-aspect lock state for the chip bar — 'free' (default), 'frame'
-    // (uses current cfg.aspect), or a W:H token like '1:1' / '4.5:3'.
-    // Constrains corner-drag resize math so the crop rect stays at the
-    // chosen pixel ratio. Edge mid-pins hide via CSS when non-free.
-    cropAspect: 'free'
-  };
-  // Resolution presets — at-rest preview matches main UI's PREVIEW_SCALE
-  // (0.5); during drag we drop to 0.2 so the canvas pixel area is ~1/6,
-  // bringing per-frame render cost from ~50-80ms down to ~8-12ms for
-  // smooth 60fps feedback. cfg values are resolution-independent so the
-  // geometry stays correct across scales — only sharpness changes.
-  const COMPOSE_SCALE_REST = 0.5;
-  const COMPOSE_SCALE_DRAG = 0.2;
-
-  // ── elements ────────────────────────────────────────────────────────
-  const el = {
-    closeBtn: document.getElementById('compose-close'),
-    resetAll: document.getElementById('compose-reset-all'),
-    apply: document.getElementById('compose-apply'),
-    cancel: document.getElementById('compose-cancel'),
-    stage: document.getElementById('compose-stage'),
-    stageInner: document.getElementById('compose-stage-inner'),
-    ghost: document.getElementById('compose-ghost-img'),
-    canvas: document.getElementById('compose-canvas'),
-    handles: document.getElementById('compose-handles'),
-    cropLive: document.getElementById('compose-crop-live'),
-    // Crop aspect chip bar
-    aspectBar: document.getElementById('compose-aspect-bar'),
-    aspectCustomLabel: document.getElementById('compose-aspect-custom-label'),
-    // Rotation slider bar (replaces the v1.1.0 photo-overlay knob)
-    rotBar: document.getElementById('compose-rot-bar'),
-    rotSlider: document.getElementById('compose-rot-slider'),
-    rotBarVal: document.getElementById('compose-rot-bar-val'),
-    rotCcw: document.getElementById('compose-rot-ccw'),
-    rotCw: document.getElementById('compose-rot-cw'),
-    rotZero: document.getElementById('compose-rot-zero'),
-    hint: document.getElementById('compose-hint'),
-    // Mobile UI (1.1.2) — surfaced only ≤ 700px via CSS, but the JS refs
-    // are unconditional so we don't pay an `if (mobile)` branch on every
-    // setFocus / drag call.
-    modePills: document.getElementById('compose-mode-pills'),
-    numericToggle: document.getElementById('compose-numeric-toggle'),
-    mobileActions: document.getElementById('compose-mobile-actions'),
-    mobileCancel: document.getElementById('compose-mobile-cancel'),
-    mobileApply: document.getElementById('compose-mobile-apply'),
-    mobilePadStrip: document.getElementById('compose-mobile-pad-strip'),
-    apertureShell: document.getElementById('compose-aperture-shell'),
-    aperturePhoto: document.getElementById('compose-aperture-photo'),
-    apertureFrame: document.getElementById('compose-aperture-frame'),
-    apertureScale: document.getElementById('compose-aperture-scale'),
-    numericSheet: document.getElementById('compose-numeric-sheet'),
-    numericSheetBody: document.getElementById('compose-numeric-sheet-body'),
-    numericSheetBackdrop: document.getElementById('compose-numeric-sheet-backdrop'),
-    numericSheetClose: document.getElementById('compose-numeric-sheet-close'),
-    hud: document.getElementById('compose-hud'),
-    hudKey: document.getElementById('compose-hud-key'),
-    hudVal: document.getElementById('compose-hud-val'),
-    hudUnit: document.getElementById('compose-hud-unit'),
-    hudAux: document.getElementById('compose-hud-aux'),
-    title: document.getElementById('compose-modal-title'),
-    meta: document.getElementById('compose-meta'),
-    leaderNum: document.getElementById('compose-leader-num'),
-    leaderDate: document.getElementById('compose-leader-date'),
-    leaderDim: document.getElementById('compose-leader-dim'),
-    benchCropW: document.getElementById('bench-crop-w'),
-    benchCropH: document.getElementById('bench-crop-h'),
-    benchCropRatio: document.getElementById('bench-crop-ratio'),
-    benchPadT: document.getElementById('bench-pad-t'),
-    benchPadR: document.getElementById('bench-pad-r'),
-    benchPadB: document.getElementById('bench-pad-b'),
-    benchPadL: document.getElementById('bench-pad-l'),
-    benchRotDeg: document.getElementById('bench-rot-deg'),
-    benchRotSnap: document.getElementById('bench-rot-snap')
-  };
-
-  // ── working-cfg helpers ─────────────────────────────────────────────
-  // Subset of cfg fields the Compose mode reads / writes. Other fields
-  // pass through untouched to renderPreview.
-  function snapshotCfg(src) {
-    return {
-      ...src,
-      crop: src.crop ? { ...src.crop } : null,
-      showFields: { ...src.showFields },
-      customLogo: src.customLogo ? { ...src.customLogo } : null,
-      customBg: src.customBg ? { ...src.customBg } : null,
-      collage: src.collage ? { ...src.collage } : null,
-      exifOverride: { ...(src.exifOverride || {}) }
-    };
-  }
-  function commitWorkingToActive() {
-    const target = COMPOSE.entry.cfg;
-    const w = COMPOSE.cfg;
-    target.crop = w.crop ? { ...w.crop } : null;
-    target.rotation = w.rotation || 0;
-    target.paddingTop = w.paddingTop;
-    target.paddingRight = w.paddingRight;
-    target.paddingBottom = w.paddingBottom;
-    target.paddingLeft = w.paddingLeft;
-  }
-
-  // ── ratio formatter ─────────────────────────────────────────────────
-  function simplifyRatio(w, h) {
-    if (!w || !h) return '—';
-    const g = (a, b) => b ? g(b, a % b) : a;
-    const d = g(w, h);
-    const a = w / d, b = h / d;
-    if (a < 40 && b < 40) return `${a}:${b}`;
-    const r = w / h;
-    const cands = [[1,1],[3,2],[2,3],[4,3],[3,4],[16,9],[9,16],[4,5],[5,4],[5,7],[7,5],[21,9],[9,21]];
-    let best = cands[0], bestD = Infinity;
-    cands.forEach(c => { const dd = Math.abs(c[0]/c[1] - r); if (dd < bestD) { bestD = dd; best = c; } });
-    return `≈${best[0]}:${best[1]}`;
-  }
-
-  // Render scale only. Geometry (layout, handles, drag maths) always uses
-  // COMPOSE_SCALE_REST, so the picture keeps its size on screen while a drag
-  // paints low-res frames into it.
-  function currentScale() {
-    return COMPOSE.isDragging ? COMPOSE_SCALE_DRAG : COMPOSE_SCALE_REST;
-  }
-
-  // ── layout computation (mirrors buildLayoutAndCaption's relevant math) ─
-  function computeComposeLayout(stageW, stageH) {
-    const cfg = COMPOSE.cfg;
-    if (!cfg || !COMPOSE.bm) return null;
-    const { rot, layout } = R.buildLayout(COMPOSE.bm, { ...cfg, frameless: false }, { customScale: COMPOSE_SCALE_REST });
-    const cropW = cfg.crop && cfg.crop.w > 0 ? cfg.crop.w : 1;
-    const cropH = cfg.crop && cfg.crop.h > 0 ? cfg.crop.h : 1;
-
-    // Scene scale: fit canvas into stage with margin. Account for the ghost
-    // potentially extending beyond canvas when crop < 1 (we want the full
-    // source plus a little air around it). Use the larger of (canvas dims,
-    // estimated ghost dims) as the scene bounding box.
-    // R.computeLayout exposes the foreground rect as TOP-LEVEL fgLeft/fgTop/
-    // fgW/fgH (not a nested layout.fg.{x,y,w,h}) — accessing the latter
-    // returned undefined and threw on .w. Bug found via chrome-devtools MCP
-    // console diagnostics after the user reported "everything is broken".
-    const ghostScale = 1; // ghost lives in same scene scale as canvas
-    const fullDispW = layout.fgW / cropW;
-    const fullDispH = layout.fgH / cropH;
-    // Account for rotation expansion of the ghost bbox
-    const rad = rot * Math.PI / 180;
-    const ghostBboxW = Math.abs(fullDispW * Math.cos(rad)) + Math.abs(fullDispH * Math.sin(rad));
-    const ghostBboxH = Math.abs(fullDispW * Math.sin(rad)) + Math.abs(fullDispH * Math.cos(rad));
-    const sceneW = Math.max(layout.canvas.W, ghostBboxW + 60);
-    const sceneH = Math.max(layout.canvas.H, ghostBboxH + 60);
-    // margin: keep at least 80px breathing room around the canvas so the user
-    // always sees stage background framing the composition — without this, a
-    // 16:9 / landscape canvas fills the entire stage edge-to-edge and the
-    // "framed photo as a discrete element" intent disappears visually.
-    const margin = isMobileViewport() ? 14 : 90;
-    const fitS = Math.min((stageW - margin * 2) / sceneW, (stageH - margin * 2) / sceneH);
-    // Hard cap at 0.85 = canvas never takes >85% of either stage dimension.
-    // Lower bound 0.15 = even if stage hasn't laid out yet, we still produce
-    // a visible canvas (better tiny than invisible).
-    // Held during a drag: the fit depends on the margins and crop being
-    // dragged, and re-fitting would move the picture under the cursor.
-    return { layout, stageScale: COMPOSE.isDragging ? COMPOSE.stageScale : Math.max(0.15, Math.min(0.85, fitS)) };
-  }
-
-  // ── ghost <img> positioning ─────────────────────────────────────────
-  function updateGhost() {
-    const cfg = COMPOSE.cfg;
-    const layout = COMPOSE.layout;
-    if (!cfg || !layout || !COMPOSE.ghostUrl) return;
-    const ss = COMPOSE.stageScale;
-    const fgX = layout.fgLeft * ss, fgY = layout.fgTop * ss;
-    const fgW = layout.fgW * ss, fgH = layout.fgH * ss;
-    const crop = cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-
-    // The crop is a sub-rect of the safe area, which shares its center with
-    // the source at any angle. So: scale the source like the visible crop,
-    // put its center there, and spin it in place.
-    const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-    const safeW = fgW / crop.w, safeH = fgH / crop.h;
-    const k = safeW / safe.w;
-    const w = COMPOSE.bm.width * k, h = COMPOSE.bm.height * k;
-    const cx = fgX + (0.5 - crop.x) * safeW;
-    const cy = fgY + (0.5 - crop.y) * safeH;
-    el.ghost.style.width = w + 'px';
-    el.ghost.style.height = h + 'px';
-    el.ghost.style.left = (cx - w / 2) + 'px';
-    el.ghost.style.top = (cy - h / 2) + 'px';
-    el.ghost.style.transform = rot ? `rotate(${rot}deg)` : '';
-  }
-
-  // ── handle positioning ──────────────────────────────────────────────
-  // `live` = photo rect in stage px while a crop drag is in flight.
-  function updateHandles(live) {
-    const layout = COMPOSE.layout;
-    if (!layout) return;
-    const ss = COMPOSE.stageScale;
-    const fgX = live ? live.x : layout.fgLeft * ss, fgY = live ? live.y : layout.fgTop * ss;
-    const fgW = live ? live.w : layout.fgW * ss, fgH = live ? live.h : layout.fgH * ss;
-    const cvW = layout.canvas.W * ss, cvH = layout.canvas.H * ss;
-
-    // Position handles via `transform: translate3d()` instead of style.left/
-    // top — promotes each handle to its own compositor layer so positioning
-    // updates skip layout + paint and stay GPU-side. Pre-existing transform
-    // patterns (translate(-50%,-50%) on edge pins / pad handles) are baked
-    // into the translate3d offsets here. left/top remain 0 in CSS.
-    const set = (sel, x, y, baseAdjustX, baseAdjustY) => {
-      const h = el.handles.querySelector(`[data-h="${sel}"]`);
-      if (!h) return;
-      const tx = x + (baseAdjustX || 0);
-      const ty = y + (baseAdjustY || 0);
-      h.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-    };
-    // Crop corner brackets are 22×22, anchored at fg corner so subtract 11
-    // to center the corner of the bracket on the corner of fg.
-    set('crop:tl', fgX - 11, fgY - 11);
-    set('crop:tr', fgX + fgW - 11, fgY - 11);
-    set('crop:br', fgX + fgW - 11, fgY + fgH - 11);
-    set('crop:bl', fgX - 11, fgY + fgH - 11);
-    // Crop edge mid-pins: CSS originally used translate(-50%,-50%) to center
-    // the pin on its anchor — replicated here as an 11-px offset (half of
-    // the 22-px hit area) in the transform.
-    set('crop:t', fgX + fgW / 2, fgY,            -11, -11);
-    set('crop:b', fgX + fgW / 2, fgY + fgH,      -11, -11);
-    set('crop:l', fgX,           fgY + fgH / 2,  -11, -11);
-    set('crop:r', fgX + fgW,     fgY + fgH / 2,  -11, -11);
-    // Padding handles: hit area 40×14 (horiz) or 14×40 (vert). Center on
-    // anchor by subtracting half-dim per axis.
-    set('pad:top',    fgX + fgW / 2, fgY / 2,                       -20, -7);
-    set('pad:bottom', fgX + fgW / 2, fgY + fgH + (cvH - fgY - fgH) / 2, -20, -7);
-    set('pad:left',   fgX / 2,                  fgY + fgH / 2,         -7, -20);
-    set('pad:right',  fgX + fgW + (cvW - fgX - fgW) / 2, fgY + fgH / 2, -7, -20);
-    // Rotation slider replaces the v1.1.0 knob — no per-render handle
-    // positioning needed; the slider is in the bottom rot-bar, not on the
-    // photo overlay.
-
-    // Center crosshair (24×24, translate(-50%,-50%) anchor)
-    const cc = el.handles.querySelector('.compose-center-cross');
-    if (cc) {
-      cc.style.transform = `translate3d(${fgX + fgW / 2 - 12}px, ${fgY + fgH / 2 - 12}px, 0)`;
-    }
-    // min-padding warning bands per edge
-    const mp = COMPOSE.minPad || {};
-    const setWarn = (edge, on, bandPx) => {
-      const w = el.handles.querySelector(`.compose-minwarn[data-edge="${edge}"]`);
-      if (!w) return;
-      w.classList.toggle('is-on', !!on);
-      if (!on) return;
-      if (edge === 'top')    { w.style.left = fgX + 'px'; w.style.top = 0; w.style.width = fgW + 'px'; w.style.height = bandPx + 'px'; }
-      if (edge === 'bottom') { w.style.left = fgX + 'px'; w.style.top = (cvH - bandPx) + 'px'; w.style.width = fgW + 'px'; w.style.height = bandPx + 'px'; }
-      if (edge === 'left')   { w.style.left = 0; w.style.top = fgY + 'px'; w.style.width = bandPx + 'px'; w.style.height = fgH + 'px'; }
-      if (edge === 'right')  { w.style.left = (cvW - bandPx) + 'px'; w.style.top = fgY + 'px'; w.style.width = bandPx + 'px'; w.style.height = fgH + 'px'; }
-    };
-    const cfg = COMPOSE.cfg;
-    const effPadTop    = cfg.paddingTop    != null ? cfg.paddingTop    : (cfg.padding + (R.resolveFrame(cfg.frame).layout?.topPaddingBoost || 0));
-    const effPadRight  = cfg.paddingRight  != null ? cfg.paddingRight  : cfg.padding;
-    const effPadBottom = cfg.paddingBottom != null ? cfg.paddingBottom : (cfg.padding + (R.resolveFrame(cfg.frame).layout?.bottomPaddingBoost || 0));
-    const effPadLeft   = cfg.paddingLeft   != null ? cfg.paddingLeft   : cfg.padding;
-    setWarn('top',    mp.top    && effPadTop    < mp.top,    (mp.top    || 0) * ss * 0.5);
-    setWarn('right',  mp.right  && effPadRight  < mp.right,  (mp.right  || 0) * ss * 0.5);
-    setWarn('bottom', mp.bottom && effPadBottom < mp.bottom, (mp.bottom || 0) * ss * 0.5);
-    setWarn('left',   mp.left   && effPadLeft   < mp.left,   (mp.left   || 0) * ss * 0.5);
-  }
-
-  // ── canvas + ghost render (debounced via rAF) ───────────────────────
-  let renderingPreview = false;
-  let pendingPreview = false;
-  function requestComposeRender() {
-    if (!COMPOSE.open) return;
-    if (COMPOSE.renderRAF) return;
-    COMPOSE.renderRAF = requestAnimationFrame(() => { COMPOSE.renderRAF = 0; doComposeRender(); });
-  }
-  async function doComposeRender() {
-    if (renderingPreview) { pendingPreview = true; return; }
-    renderingPreview = true;
-    try {
-      // Dialog layout can lag by 1-2 frames after showModal in some browsers
-      // (Safari especially). stageRoom falls back to viewport dims until the
-      // stage has measured; the ResizeObserver below then renders again.
-      const room = stageRoom(el.stage);
-      const lr = computeComposeLayout(room.w, room.h);
-      if (!lr) return;
-      COMPOSE.layout = lr.layout;
-      COMPOSE.stageScale = lr.stageScale;
-      // Size canvas to displayed scene
-      el.canvas.style.width = (lr.layout.canvas.W * lr.stageScale) + 'px';
-      el.canvas.style.height = (lr.layout.canvas.H * lr.stageScale) + 'px';
-      el.stageInner.style.width = (lr.layout.canvas.W * lr.stageScale) + 'px';
-      el.stageInner.style.height = (lr.layout.canvas.H * lr.stageScale) + 'px';
-      // Center stageInner in stage (use absolute positioning)
-      const active = COMPOSE.entry;
-      const cfgProjection = composeProjection(COMPOSE.cfg);
-      await CR.renderPreview(el.canvas, {
-        file: active.file,
-        partnerFiles: active.partnerFiles,
-        cfg: cfgProjection,
-        normExif: buildExifForFile(active),
-        logos: state.logos,
-        fontFaceCss: state.fontFaceCss,
-        customScale: currentScale()
-      });
-      // Canvas's CSS sometimes gets clobbered when renderPreview internally
-      // assigns canvas.width/height (the attribute resets the displayed CSS
-      // size to match the drawing buffer in some browsers). Re-apply our
-      // scene-fit CSS sizing AFTER the paint to be defensive.
-      el.canvas.style.width = (lr.layout.canvas.W * lr.stageScale) + 'px';
-      el.canvas.style.height = (lr.layout.canvas.H * lr.stageScale) + 'px';
-      // Each helper wrapped in try/catch so one failure doesn't break the
-      // others — without this an updateBench throw left handles unpositioned
-      // and the user couldn't see what state the dialog was in.
-      try { updateGhost(); }   catch (e) { console.error('[compose:ghost]', e); }
-      try { updateHandles(); } catch (e) { console.error('[compose:handles]', e); }
-      try { updateBench(); }   catch (e) { console.error('[compose:bench]', e); }
-    } catch (err) {
-      console.error('[compose render]', err);
-    } finally {
-      renderingPreview = false;
-      if (pendingPreview) { pendingPreview = false; requestComposeRender(); }
-    }
-  }
-  // Mirror of doRender's cfg projection — LOOK_KEYS-driven since 1.12.0
-  // (was a hand-maintained field list that had silently drifted: gal* /
-  // f35* / instax* / slide* knobs were missing, so Compose previews
-  // ignored them — the exact drift class 1.10.5 retired for doRender /
-  // buildConfigForFile). One deliberate override: Compose always renders
-  // FRAMED, because it's the instrument for editing margins/crop — a
-  // frameless preview would hide the very geometry being dialed.
-  function composeProjection(c) {
-    const out = {};
-    for (const k of LOOK_KEYS) out[k] = c[k];
-    out.frameless = false;
-    out.showFields = c.showFields;
-    out.customLogo = c.customLogo;
-    out.customBg = c.customBg;
-    out.collage = c.collage;
-    out.rotation = c.rotation || 0;
-    out.crop = c.crop || null;
-    return out;
-  }
-
-  // ── bench (state readouts + editable inputs) ───────────────────────
-  function updateBench() {
-    const cfg = COMPOSE.cfg;
-    if (!cfg || !COMPOSE.bm) return;
-    const crop = cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-    const safe = R.inscribedSafeArea(COMPOSE.bm, rot) || { w: COMPOSE.sourceW, h: COMPOSE.sourceH };
-    const cropPxW = Math.round((safe.w || COMPOSE.sourceW || 1) * crop.w);
-    const cropPxH = Math.round((safe.h || COMPOSE.sourceH || 1) * crop.h);
-    if (document.activeElement !== el.benchCropW) el.benchCropW.value = cropPxW;
-    if (document.activeElement !== el.benchCropH) el.benchCropH.value = cropPxH;
-    el.benchCropRatio.textContent = simplifyRatio(cropPxW, cropPxH);
-
-    const mp = COMPOSE.minPad || {};
-    const frameLayout = R.resolveFrame(cfg.frame).layout || {};
-    const effT = cfg.paddingTop    != null ? cfg.paddingTop    : (cfg.padding + (frameLayout.topPaddingBoost || 0));
-    const effR = cfg.paddingRight  != null ? cfg.paddingRight  : cfg.padding;
-    const effB = cfg.paddingBottom != null ? cfg.paddingBottom : (cfg.padding + (frameLayout.bottomPaddingBoost || 0));
-    const effL = cfg.paddingLeft   != null ? cfg.paddingLeft   : cfg.padding;
-    if (document.activeElement !== el.benchPadT) el.benchPadT.value = Math.round(effT);
-    if (document.activeElement !== el.benchPadR) el.benchPadR.value = Math.round(effR);
-    if (document.activeElement !== el.benchPadB) el.benchPadB.value = Math.round(effB);
-    if (document.activeElement !== el.benchPadL) el.benchPadL.value = Math.round(effL);
-    el.benchPadT.classList.toggle('is-warn', !!(mp.top    && effT < mp.top));
-    el.benchPadR.classList.toggle('is-warn', !!(mp.right  && effR < mp.right));
-    el.benchPadB.classList.toggle('is-warn', !!(mp.bottom && effB < mp.bottom));
-    el.benchPadL.classList.toggle('is-warn', !!(mp.left   && effL < mp.left));
-
-    // Normalize cfg.rotation (any number) into the -180..180 range used by
-    // both the bench number input and the slider track. Tiny snap to 0
-    // applied at write time, not here.
-    const rotRaw = Number(COMPOSE.cfg.rotation) || 0;
-    const deg = (((rotRaw + 180) % 360) + 360) % 360 - 180;
-    if (document.activeElement !== el.benchRotDeg) {
-      el.benchRotDeg.value = Math.abs(deg) < 0.05 ? '0' : deg.toFixed(1).replace(/\.0$/, '');
-    }
-    const snap = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
-    el.benchRotSnap.textContent = snap + '°';
-    // Sync the rot-bar slider + readout when it's not the source of truth
-    // for this render (e.g. driven by reset / bench number / ±90 button).
-    if (el.rotSlider && document.activeElement !== el.rotSlider) {
-      el.rotSlider.value = deg;
-    }
-    if (el.rotBarVal) {
-      el.rotBarVal.textContent = (Math.abs(deg) < 0.05 ? '0' : deg.toFixed(1).replace(/\.0$/, '')) + '°';
-    }
-  }
-
-  // ── HUD helpers ─────────────────────────────────────────────────────
-  // Phone layout, same query as the CSS. Decides the aperture crop and
-  // whether the HUD bubble has to dodge a finger.
-  function isMobileViewport() {
-    return window.matchMedia(PHONE_QUERY).matches;
-  }
-  function showHud(key, val, unit, aux, x, y, warn) {
-    el.hudKey.textContent = key;
-    el.hudVal.textContent = val;
-    el.hudUnit.textContent = unit || '';
-    el.hudAux.textContent = aux || '';
-    el.hudAux.classList.toggle('is-warn', !!warn);
-    // On touch, the finger covers ~44×44 around the contact point. Push
-    // the HUD bubble up-right by 30/60 so it stays visible. Auto-flip
-    // when too close to viewport top / right edges.
-    let useX = x, useY = y;
-    if (isMobileViewport()) {
-      const vw = window.innerWidth, vh = window.innerHeight;
-      useX = x + 30;
-      useY = y - 60;
-      // The bubble's transform is translate(-50%, calc(-100% - 14px)),
-      // so the visible top-left ends up ~76px above useY and ~half-width
-      // left of useX. Edge-avoidance is approximate.
-      if (useX > vw - 80) useX = x - 30;          // too close to right edge
-      if (useY < 90)      useY = y + 80;           // too close to top
-    }
-    el.hud.style.left = useX + 'px';
-    el.hud.style.top  = useY + 'px';
-    el.hud.classList.add('is-on');
-  }
-  function hideHud() { el.hud.classList.remove('is-on'); }
-
-  // Flip isDragging on/off + schedule a hi-res re-render N ms after the
-  // drag ends. The settle timer covers the case where the user releases
-  // between renders — without it the canvas would be stuck at low-res
-  // until something else triggers a re-render.
-  function beginDrag() {
-    COMPOSE.isDragging = true;
-    if (COMPOSE.settleTimer) { clearTimeout(COMPOSE.settleTimer); COMPOSE.settleTimer = 0; }
-  }
-  function endDrag() {
-    COMPOSE.isDragging = false;
-    if (COMPOSE.settleTimer) clearTimeout(COMPOSE.settleTimer);
-    COMPOSE.settleTimer = setTimeout(() => { if (COMPOSE.open) requestComposeRender(); }, 120);
-  }
-
-  // ── drag helpers ────────────────────────────────────────────────────
-  // onMove returning true means it painted its own feedback: skip the render.
-  function bindDrag(elem, onMove, onUp) {
-    elem.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-      e.preventDefault();
-      try { elem.setPointerCapture(e.pointerId); } catch {}
-      elem.classList.add('is-dragging');
-      beginDrag();
-      const start = { x: e.clientX, y: e.clientY, cfg: snapshotCfg(COMPOSE.cfg), view: cropView() };
-      const move = (ev) => { if (!onMove(ev, start)) requestComposeRender(); };
-      const up = (ev) => {
-        try { elem.releasePointerCapture(e.pointerId); } catch {}
-        elem.classList.remove('is-dragging');
-        elem.removeEventListener('pointermove', move);
-        elem.removeEventListener('pointerup', up);
-        elem.removeEventListener('pointercancel', up);
-        hideHud();
-        endDrag();
-        onUp && onUp(ev);
-      };
-      elem.addEventListener('pointermove', move);
-      elem.addEventListener('pointerup', up);
-      elem.addEventListener('pointercancel', up);
-    });
-  }
-
-  // ── Crop drags ──────────────────────────────────────────────────────
-  // The view stays put while a crop handle moves: the crop rect is drawn over
-  // the current picture (ghost outside, shade over what is being cut) and the
-  // photo re-fits on release. Re-fitting on every move would slide the photo
-  // out from under the cursor.
-  // cropView(): on-screen rect of the crop, and px size of the whole safe area
-  // it is a fraction of.
-  function cropView() {
-    const l = COMPOSE.layout, ss = COMPOSE.stageScale;
-    if (!l) return null;
-    const crop = COMPOSE.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-    const w = l.fgW * ss, h = l.fgH * ss;
-    return { x: l.fgLeft * ss, y: l.fgTop * ss, w, h, fullW: w / crop.w, fullH: h / crop.h, crop };
-  }
-  function showLiveCrop(view) {
-    const c = COMPOSE.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-    const live = {
-      x: view.x + (c.x - view.crop.x) * view.fullW,
-      y: view.y + (c.y - view.crop.y) * view.fullH,
-      w: c.w * view.fullW, h: c.h * view.fullH
-    };
-    el.stageInner.classList.add('is-cropping');
-    Object.assign(el.cropLive.style, {
-      left: live.x + 'px', top: live.y + 'px', width: live.w + 'px', height: live.h + 'px'
-    });
-    updateHandles(live);
-    updateBench();
-    return true;
-  }
-  function endLiveCrop() { el.stageInner.classList.remove('is-cropping'); }
-
-  // ── Padding handle drags ────────────────────────────────────────────
-  function bindPadHandle(side, sign, axis) {
-    const h = el.handles.querySelector(`[data-h="pad:${side}"]`);
-    if (!h) return;
-    bindDrag(h, (e, start) => {
-      // Stage px → base-1440 px: base × COMPOSE_SCALE_REST × stageScale = stage.
-      const deltaScene = axis === 'y' ? (e.clientY - start.y) : (e.clientX - start.x);
-      const deltaBase = (deltaScene / COMPOSE.stageScale / COMPOSE_SCALE_REST) * sign;
-      const key = 'padding' + side.charAt(0).toUpperCase() + side.slice(1);
-      // Starting value from cfg snapshot; if null, derive effective.
-      const frameLayout = R.resolveFrame(start.cfg.frame).layout || {};
-      let baseStart = start.cfg[key];
-      if (baseStart == null) {
-        if (side === 'top')    baseStart = start.cfg.padding + (frameLayout.topPaddingBoost || 0);
-        else if (side === 'bottom') baseStart = start.cfg.padding + (frameLayout.bottomPaddingBoost || 0);
-        else baseStart = start.cfg.padding;
-      }
-      const next = Math.max(0, Math.min(300, baseStart + deltaBase));
-      COMPOSE.cfg[key] = next;
-      // HUD
-      const mp = COMPOSE.minPad || {};
-      const minV = mp[side] || 0;
-      const isWarn = next < minV;
-      h.classList.toggle('is-warn', isWarn);
-      showHud(
-        T('compose.hud.pad') + ' · ' + side.toUpperCase(),
-        Math.round(next), 'PX',
-        T('compose.hud.min') + ' · ' + minV + (isWarn ? ' · ' + T('compose.hud.below') : ''),
-        e.clientX, e.clientY, isWarn
-      );
-    }, () => { h.classList.remove('is-warn'); });
-  }
-
-  // ── Crop aspect lock helpers ────────────────────────────────────────
-  // Resolve the chip selection to a numeric pixel ratio (w/h) the corner
-  // drag math can clamp to. Returns null when no lock is active (free
-  // mode), so callers branch on `!== null`.
-  function resolveCropPixelRatio() {
-    const tok = COMPOSE.cropAspect;
-    if (!tok || tok === 'free') return null;
-    if (tok === 'frame') {
-      const p = R.parseAspectRatio(COMPOSE.cfg.aspect);
-      return p ? p.r : null;
-    }
-    const p = R.parseAspectRatio(tok);
-    return p ? p.r : null;
-  }
-  // Re-fit the crop rect to the locked ratio, centered in the safe area,
-  // maximizing area. Used both when a chip is freshly selected (so the
-  // user immediately sees the new aspect) and when rotation changes the
-  // safe area's own shape (the locked rect would otherwise drift OOB).
-  function refitCropToLockedAspect() {
-    const r = resolveCropPixelRatio();
-    if (r == null) return;  // free mode — leave crop as-is
-    const rot = ((Number(COMPOSE.cfg.rotation) || 0) % 360 + 360) % 360;
-    const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-    // Largest rect of pixel ratio r that fits inside (safe.w × safe.h):
-    // try W = safe.w first, derive H from ratio. If H > safe.h, fall back
-    // to H = safe.h and derive W. Whichever is smaller in dim normalized
-    // to safe wins.
-    const tryW = 1; // normalized
-    const tryH = (safe.w * tryW) / (safe.h * r);
-    let cw, ch;
-    if (tryH <= 1) { cw = tryW; ch = tryH; }
-    else { ch = 1; cw = (safe.h * r * ch) / safe.w; }
-    // Center
-    const cx = (1 - cw) / 2;
-    const cy = (1 - ch) / 2;
-    COMPOSE.cfg.crop = (cw >= 0.999 && ch >= 0.999) ? null : { x: cx, y: cy, w: cw, h: ch };
-  }
-
-  // ── Crop corner / edge drags ────────────────────────────────────────
-  function bindCropCorner(corner) {
-    const h = el.handles.querySelector(`[data-h="crop:${corner}"]`);
-    if (!h) return;
-    const sx = corner.includes('l') ? -1 : 1;
-    const sy = corner.includes('t') ? -1 : 1;
-    bindDrag(h, (e, start) => {
-      const rot = ((Number(start.cfg.rotation) || 0) % 360 + 360) % 360;
-      const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-      const startCrop = start.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-      const dcw = (e.clientX - start.x) / start.view.fullW;
-      const dch = (e.clientY - start.y) / start.view.fullH;
-      const lockR = resolveCropPixelRatio();   // null = free aspect
-
-      let c = { ...startCrop };
-      if (lockR == null) {
-        // Free aspect — independent w/h adjustment per axis.
-        if (sx === -1) { const nx = Math.max(0, Math.min(c.x + c.w - 0.05, startCrop.x + dcw)); c.w = startCrop.w + (startCrop.x - nx); c.x = nx; }
-        else           { c.w = Math.max(0.05, Math.min(1 - c.x, startCrop.w + dcw)); }
-        if (sy === -1) { const ny = Math.max(0, Math.min(c.y + c.h - 0.05, startCrop.y + dch)); c.h = startCrop.h + (startCrop.y - ny); c.y = ny; }
-        else           { c.h = Math.max(0.05, Math.min(1 - c.y, startCrop.h + dch)); }
-      } else {
-        // Locked aspect — use the dominant axis (in screen px) as driver,
-        // derive the other from lockR. Then re-anchor the opposite corner
-        // so the dragged corner moves naturally and the opposite stays put.
-        const dwPx = Math.abs(dcw * safe.w);
-        const dhPx = Math.abs(dch * safe.h);
-        // Signed new width (start + drag, with corner-side flip)
-        const dwSigned = sx === -1 ? -dcw : dcw;
-        const dhSigned = sy === -1 ? -dch : dch;
-        let newW, newH;
-        if (dwPx >= dhPx) {
-          newW = Math.max(0.05, startCrop.w + dwSigned);
-          newH = newW * (safe.w / safe.h) / lockR;
-        } else {
-          newH = Math.max(0.05, startCrop.h + dhSigned);
-          newW = newH * lockR * (safe.h / safe.w);
-        }
-        // Anchor the OPPOSITE corner (the one not being dragged): its x/y
-        // stays fixed at start.cfg's value, the dragged corner moves.
-        const anchorX = sx === -1 ? (startCrop.x + startCrop.w) : startCrop.x;
-        const anchorY = sy === -1 ? (startCrop.y + startCrop.h) : startCrop.y;
-        c.w = newW; c.h = newH;
-        c.x = sx === -1 ? (anchorX - newW) : anchorX;
-        c.y = sy === -1 ? (anchorY - newH) : anchorY;
-        // Clamp to [0..1] preserving aspect. If we hit a boundary, shrink
-        // both dims proportionally so aspect stays locked.
-        if (c.x < 0)         { const k = (anchorX - 0) / newW; c.w *= k; c.h *= k; c.x = anchorX - c.w; }
-        if (c.y < 0)         { const k = (anchorY - 0) / newH; c.w *= k; c.h *= k; c.y = anchorY - c.h; }
-        if (c.x + c.w > 1)   { const k = (1 - anchorX) / newW; c.w *= k; c.h *= k; }
-        if (c.y + c.h > 1)   { const k = (1 - anchorY) / newH; c.w *= k; c.h *= k; }
-      }
-      c.x = Math.max(0, Math.min(1 - 0.05, c.x));
-      c.y = Math.max(0, Math.min(1 - 0.05, c.y));
-      c.w = Math.max(0.05, Math.min(1 - c.x, c.w));
-      c.h = Math.max(0.05, Math.min(1 - c.y, c.h));
-      COMPOSE.cfg.crop = (c.x === 0 && c.y === 0 && c.w >= 0.999 && c.h >= 0.999) ? null : c;
-      const w = Math.round(safe.w * c.w), hh = Math.round(safe.h * c.h);
-      showHud(T('compose.hud.crop'), `${w} × ${hh}`, 'PX', simplifyRatio(w, hh), e.clientX, e.clientY);
-      return showLiveCrop(start.view);
-    }, endLiveCrop);
-  }
-  function bindCropEdge(side) {
-    const h = el.handles.querySelector(`[data-h="crop:${side}"]`);
-    if (!h) return;
-    bindDrag(h, (e, start) => {
-      const rot = ((Number(start.cfg.rotation) || 0) % 360 + 360) % 360;
-      const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-      const dcw = (e.clientX - start.x) / start.view.fullW;
-      const dch = (e.clientY - start.y) / start.view.fullH;
-      const startCrop = start.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-      let c = { ...startCrop };
-      if (side === 't') { const ny = Math.max(0, Math.min(c.y + c.h - 0.05, startCrop.y + dch)); c.h = startCrop.h + (startCrop.y - ny); c.y = ny; }
-      if (side === 'b') { c.h = Math.max(0.05, Math.min(1 - c.y, startCrop.h + dch)); }
-      if (side === 'l') { const nx = Math.max(0, Math.min(c.x + c.w - 0.05, startCrop.x + dcw)); c.w = startCrop.w + (startCrop.x - nx); c.x = nx; }
-      if (side === 'r') { c.w = Math.max(0.05, Math.min(1 - c.x, startCrop.w + dcw)); }
-      c.x = Math.max(0, Math.min(1 - 0.05, c.x));
-      c.y = Math.max(0, Math.min(1 - 0.05, c.y));
-      c.w = Math.max(0.05, Math.min(1 - c.x, c.w));
-      c.h = Math.max(0.05, Math.min(1 - c.y, c.h));
-      COMPOSE.cfg.crop = (c.x === 0 && c.y === 0 && c.w >= 0.999 && c.h >= 0.999) ? null : c;
-      const w = Math.round(safe.w * c.w), hh = Math.round(safe.h * c.h);
-      showHud(T('compose.hud.crop'), `${w} × ${hh}`, 'PX', simplifyRatio(w, hh), e.clientX, e.clientY);
-      return showLiveCrop(start.view);
-    }, endLiveCrop);
-  }
-
-  // ──────────────────────────────────────────────────────────────────
-  // Mobile aperture overlay (v1.2.0) — the "Through the Aperture" crop.
-  //
-  // Replaces the corner-bracket handles on touch. Aperture is fixed in
-  // the center of the stage; photo lives behind it and is pan + pinch.
-  // What's inside the aperture IS the crop. On release we reverse-derive
-  // cfg.crop from the photo's current transform, write it back, and let
-  // the regular preview canvas pick it up on the next render.
-  //
-  // Layering: aperturePhoto <canvas> below + apertureFrame (box-shadow
-  // mask) above + brackets + grid + scale HUD. The photo canvas is
-  // pre-rendered ONCE per crop-mode entry with the bitmap rotated by
-  // cfg.rotation already baked in, so the math during interaction is
-  // just translate + scale (no rotation matrix gymnastics).
-  // ──────────────────────────────────────────────────────────────────
-  const APERTURE = {
-    active: false,
-    bmW: 0, bmH: 0,      // pre-rendered post-rotation canvas dims (CSS px)
-    tx: 0, ty: 0, scale: 1,
-    minScale: 1,         // photo at this scale just covers the aperture
-    ax: 0, ay: 0, aw: 0, ah: 0,  // aperture frame rect in shell coords
-    aspectToken: 'free', // current chip selection
-    pointers: new Map(),
-    panStart: null,
-    pinch: null,         // { dist0, midX0, midY0, photoLocalX, photoLocalY, scale0 }
-  };
-
-  // Pre-render the source bitmap into the aperture photo canvas with
-  // cfg.rotation baked in. Called once on crop-mode entry; subsequent
-  // pan/pinch only changes CSS transform (no canvas re-render).
-  function renderApertureBitmap() {
-    const bm = COMPOSE.bm;
-    const canvas = el.aperturePhoto;
-    if (!bm || !canvas) return;
-    const rot = (((Number(COMPOSE.cfg.rotation) || 0) % 360) + 360) % 360;
-    const rad = (rot * Math.PI) / 180;
-    const sinV = Math.abs(Math.sin(rad));
-    const cosV = Math.abs(Math.cos(rad));
-    const naturalW = bm.width * cosV + bm.height * sinV;
-    const naturalH = bm.width * sinV + bm.height * cosV;
-    // Cap to a reasonable backing-store size — iOS Safari hits memory
-    // pressure on bigger canvases. 1800 long-edge is plenty for crop UI.
-    const MAX_EDGE = 1800;
-    const cap = Math.min(1, MAX_EDGE / Math.max(naturalW, naturalH));
-    const cw = Math.max(1, Math.round(naturalW * cap));
-    const ch = Math.max(1, Math.round(naturalH * cap));
-    canvas.width = cw; canvas.height = ch;
-    canvas.style.width = cw + 'px';
-    canvas.style.height = ch + 'px';
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.save();
-    ctx.translate(cw / 2, ch / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(bm, -(bm.width * cap) / 2, -(bm.height * cap) / 2, bm.width * cap, bm.height * cap);
-    ctx.restore();
-    APERTURE.bmW = cw;
-    APERTURE.bmH = ch;
-  }
-
-  // Push current transform into CSS vars on the photo canvas.
-  function applyApertureTransform() {
-    const c = el.aperturePhoto;
-    if (!c) return;
-    c.style.setProperty('--ap-tx', APERTURE.tx + 'px');
-    c.style.setProperty('--ap-ty', APERTURE.ty + 'px');
-    c.style.setProperty('--ap-scale', APERTURE.scale);
-  }
-
-  // Place the aperture frame and derive photo transform from cfg.crop.
-  // Re-runs on entry, on chip change, and on viewport resize.
-  function applyApertureFromCfg(opts) {
-    if (!el.apertureShell || !APERTURE.bmW) return;
-    const shellRect = el.apertureShell.getBoundingClientRect();
-    if (shellRect.width === 0 || shellRect.height === 0) return;
-    const sw = shellRect.width, sh = shellRect.height;
-    const crop = COMPOSE.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-    const cropWpx = crop.w * APERTURE.bmW;
-    const cropHpx = crop.h * APERTURE.bmH;
-    const aspect = cropWpx / cropHpx;
-    // Aperture rect: max area centered with tight margins. CSS sizes the
-    // shell to the stage minus the mode pills.
-    const MARGIN = 12;
-    const maxW = Math.max(60, sw - MARGIN * 2);
-    const maxH = Math.max(60, sh - MARGIN * 2);
-    let aw, ah;
-    if (maxW / maxH > aspect) { ah = maxH; aw = ah * aspect; }
-    else                       { aw = maxW; ah = aw / aspect; }
-    const ax = (sw - aw) / 2;
-    const ay = (sh - ah) / 2;
-    APERTURE.ax = ax; APERTURE.ay = ay;
-    APERTURE.aw = aw; APERTURE.ah = ah;
-    const f = el.apertureFrame;
-    f.style.setProperty('--ap-frame-x', (ax + aw / 2) + 'px');
-    f.style.setProperty('--ap-frame-y', (ay + ah / 2) + 'px');
-    f.style.setProperty('--ap-frame-w', aw + 'px');
-    f.style.setProperty('--ap-frame-h', ah + 'px');
-    // Photo transform so the crop sub-rect of the pre-rendered bitmap
-    // lands exactly on the aperture rect.
-    const s = aw / cropWpx;
-    APERTURE.scale = s;
-    APERTURE.tx = ax - crop.x * APERTURE.bmW * s;
-    APERTURE.ty = ay - crop.y * APERTURE.bmH * s;
-    // Compute minScale (photo must always cover the aperture).
-    APERTURE.minScale = Math.max(aw / APERTURE.bmW, ah / APERTURE.bmH);
-    applyApertureTransform();
-    if (opts && opts.pulse) {
-      f.classList.add('is-snap');
-      setTimeout(() => f.classList.remove('is-snap'), 620);
-    }
-  }
-
-  // Constrain photo transform so the photo always covers the aperture.
-  // Called after every pan / pinch update.
-  function clampApertureTransform() {
-    const { ax, ay, aw, ah, bmW, bmH } = APERTURE;
-    const s = APERTURE.scale;
-    // Photo rect on screen: (tx, ty) to (tx + bmW*s, ty + bmH*s)
-    // Must satisfy: tx ≤ ax AND tx + bmW*s ≥ ax + aw  (and same for y)
-    const minTx = ax + aw - bmW * s;
-    const maxTx = ax;
-    const minTy = ay + ah - bmH * s;
-    const maxTy = ay;
-    if (minTx > maxTx) {
-      // photo too small in W to cover aperture — scale up
-      const need = aw / bmW;
-      APERTURE.scale = Math.max(s, need);
-      return clampApertureTransform();
-    }
-    if (minTy > maxTy) {
-      const need = ah / bmH;
-      APERTURE.scale = Math.max(s, need);
-      return clampApertureTransform();
-    }
-    APERTURE.tx = Math.max(minTx, Math.min(maxTx, APERTURE.tx));
-    APERTURE.ty = Math.max(minTy, Math.min(maxTy, APERTURE.ty));
-  }
-
-  function writeCropFromTransform() {
-    if (!APERTURE.bmW) return;
-    const s = APERTURE.scale;
-    let cx = (APERTURE.ax - APERTURE.tx) / (s * APERTURE.bmW);
-    let cy = (APERTURE.ay - APERTURE.ty) / (s * APERTURE.bmH);
-    let cw = APERTURE.aw / (s * APERTURE.bmW);
-    let ch = APERTURE.ah / (s * APERTURE.bmH);
-    cx = Math.max(0, Math.min(1, cx));
-    cy = Math.max(0, Math.min(1, cy));
-    cw = Math.max(0.05, Math.min(1 - cx, cw));
-    ch = Math.max(0.05, Math.min(1 - cy, ch));
-    COMPOSE.cfg.crop = (cw >= 0.999 && ch >= 0.999)
-      ? null : { x: cx, y: cy, w: cw, h: ch };
-  }
-
-  // Mid-pinch update: scale around the gesture's current midpoint, keeping
-  // the photo-local point that was under the start midpoint anchored.
-  function updatePinch() {
-    const ps = Array.from(APERTURE.pointers.values());
-    if (ps.length < 2) return;
-    const [p0, p1] = ps;
-    const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-    const midX = (p0.x + p1.x) / 2;
-    const midY = (p0.y + p1.y) / 2;
-    const k = APERTURE.pinch;
-    if (!k) return;
-    const shellRect = el.apertureShell.getBoundingClientRect();
-    const localMidX = midX - shellRect.left;
-    const localMidY = midY - shellRect.top;
-    const ratio = dist / Math.max(1, k.dist0);
-    // Hard scale caps: down to minScale (photo just covers aperture),
-    // up to 8× of minScale (deep zoom).
-    const targetScale = Math.max(APERTURE.minScale,
-                                 Math.min(APERTURE.minScale * 8, k.scale0 * ratio));
-    APERTURE.scale = targetScale;
-    // Anchor: photo-local point under the gesture midpoint stays under it.
-    APERTURE.tx = localMidX - k.photoLocalX * targetScale;
-    APERTURE.ty = localMidY - k.photoLocalY * targetScale;
-    clampApertureTransform();
-    applyApertureTransform();
-    // Update scale HUD
-    if (el.apertureScale) {
-      const valEl = el.apertureScale.querySelector('.compose-aperture-scale-val');
-      const display = (targetScale / APERTURE.minScale).toFixed(1) + '×';
-      if (valEl) valEl.textContent = display;
-    }
-  }
-
-  function startPinch() {
-    const ps = Array.from(APERTURE.pointers.values());
-    if (ps.length < 2) return;
-    const [p0, p1] = ps;
-    const dist0 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-    const shellRect = el.apertureShell.getBoundingClientRect();
-    const localMidX = (p0.x + p1.x) / 2 - shellRect.left;
-    const localMidY = (p0.y + p1.y) / 2 - shellRect.top;
-    APERTURE.pinch = {
-      dist0,
-      photoLocalX: (localMidX - APERTURE.tx) / APERTURE.scale,
-      photoLocalY: (localMidY - APERTURE.ty) / APERTURE.scale,
-      scale0: APERTURE.scale,
-    };
-    APERTURE.panStart = null;  // pan suspended during pinch
-    el.apertureShell.classList.add('is-pinching');
-    if (el.apertureScale) {
-      const valEl = el.apertureScale.querySelector('.compose-aperture-scale-val');
-      if (valEl) valEl.textContent = (APERTURE.scale / APERTURE.minScale).toFixed(1) + '×';
-    }
-  }
-
-  function onAperturePointerDown(e) {
-    if (!APERTURE.active) return;
-    // Only catch finger / pen — let mouse fall through (desktop uses
-    // regular handles; mobile aperture is touch-primary). Capture can
-    // throw on some browsers for synthetic / non-trusted events; wrap
-    // to keep multi-pointer pinch working even when capture refuses.
-    try { el.apertureShell.setPointerCapture(e.pointerId); } catch {}
-    APERTURE.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    el.apertureShell.classList.add('is-interacting');
-    if (APERTURE.pointers.size === 1) {
-      APERTURE.panStart = {
-        x: e.clientX, y: e.clientY,
-        tx: APERTURE.tx, ty: APERTURE.ty,
-      };
-    } else if (APERTURE.pointers.size === 2) {
-      startPinch();
-    }
-    e.preventDefault();
-  }
-
-  function onAperturePointerMove(e) {
-    if (!APERTURE.pointers.has(e.pointerId)) return;
-    APERTURE.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (APERTURE.pointers.size >= 2) {
-      updatePinch();
-    } else if (APERTURE.pointers.size === 1 && APERTURE.panStart) {
-      const dx = e.clientX - APERTURE.panStart.x;
-      const dy = e.clientY - APERTURE.panStart.y;
-      APERTURE.tx = APERTURE.panStart.tx + dx;
-      APERTURE.ty = APERTURE.panStart.ty + dy;
-      clampApertureTransform();
-      applyApertureTransform();
-    }
-    e.preventDefault();
-  }
-
-  function onAperturePointerUp(e) {
-    if (!APERTURE.pointers.has(e.pointerId)) return;
-    APERTURE.pointers.delete(e.pointerId);
-    try { el.apertureShell.releasePointerCapture(e.pointerId); } catch {}
-    if (APERTURE.pointers.size < 2) {
-      APERTURE.pinch = null;
-      el.apertureShell.classList.remove('is-pinching');
-      if (APERTURE.pointers.size === 1) {
-        // One finger remains — transition to pan
-        const [first] = APERTURE.pointers.values();
-        APERTURE.panStart = {
-          x: first.x, y: first.y,
-          tx: APERTURE.tx, ty: APERTURE.ty,
-        };
-      } else {
-        APERTURE.panStart = null;
-      }
-    }
-    if (APERTURE.pointers.size === 0) {
-      el.apertureShell.classList.remove('is-interacting');
-      writeCropFromTransform();
-      // Render the regular preview canvas with the new crop so a mode
-      // switch reveals an up-to-date image. Cheap — runs once.
-      requestComposeRender();
-    }
-  }
-
-  // Aspect chip on mobile: best-fit the new aspect into the photo,
-  // centered, max area; rebuild aperture; pulse the frame.
-  function applyAspectChipMobile(token) {
-    COMPOSE.cropAspect = token;
-    APERTURE.aspectToken = token;
-    el.stage.dataset.aspectLock = (token && token !== 'free') ? '1' : '';
-    el.aspectBar?.querySelectorAll('button[data-aspect]').forEach(b => {
-      const active = b.dataset.aspect === token;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-checked', active ? 'true' : 'false');
-    });
-    let newAspect;
-    if (token === 'free') {
-      const c = COMPOSE.cfg.crop;
-      newAspect = c
-        ? (c.w * APERTURE.bmW) / (c.h * APERTURE.bmH)
-        : APERTURE.bmW / APERTURE.bmH;
-    } else if (token === 'frame') {
-      const p = R.parseAspectRatio(COMPOSE.cfg.aspect);
-      newAspect = p ? p.r : 1;
-    } else {
-      const p = R.parseAspectRatio(token);
-      newAspect = p ? p.r : 1;
-    }
-    const bmRatio = APERTURE.bmW / APERTURE.bmH;
-    let cw, ch;
-    if (newAspect > bmRatio) { cw = 1; ch = bmRatio / newAspect; }
-    else                      { ch = 1; cw = newAspect / bmRatio; }
-    const cx = (1 - cw) / 2;
-    const cy = (1 - ch) / 2;
-    COMPOSE.cfg.crop = (cw >= 0.999 && ch >= 0.999)
-      ? null : { x: cx, y: cy, w: cw, h: ch };
-    applyApertureFromCfg({ pulse: true });
-  }
-
-  // Wire the aspect chip buttons to the mobile path when on mobile;
-  // desktop continues to use applyAspectChip (the legacy handler).
-  function bindMobileAspectChips() {
-    if (!el.aspectBar) return;
-    el.aspectBar.querySelectorAll('button[data-aspect]').forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        if (!isMobileViewport() || !APERTURE.active) return;
-        // Stop propagation so the desktop handler doesn't also fire.
-        ev.stopImmediatePropagation();
-        const tok = btn.dataset.aspect;
-        if (tok === 'custom') {
-          openAspectModal({
-            onApply: (token) => applyAspectChipMobile(token),
-          });
-          return;
-        }
-        applyAspectChipMobile(tok);
-      }, true);  // capture phase — intercept before legacy handler
-    });
-  }
-
-  function activateAperture() {
-    if (!el.apertureShell || !COMPOSE.bm) return;
-    el.apertureShell.hidden = false;
-    el.stage.classList.add('aperture-active');
-    APERTURE.active = true;
-    renderApertureBitmap();
-    // After the [hidden] removal, the shell needs a layout pass before
-    // getBoundingClientRect returns its real size.
-    requestAnimationFrame(() => {
-      applyApertureFromCfg();
-      // Re-sync chip active state in case cropAspect was changed elsewhere
-      const tok = COMPOSE.cropAspect || 'free';
-      APERTURE.aspectToken = tok;
-      el.aspectBar?.querySelectorAll('button[data-aspect]').forEach(b => {
-        const active = b.dataset.aspect === tok;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-checked', active ? 'true' : 'false');
-      });
-    });
-  }
-
-  function deactivateAperture() {
-    if (!el.apertureShell) return;
-    el.apertureShell.hidden = true;
-    el.stage.classList.remove('aperture-active');
-    APERTURE.active = false;
-    APERTURE.pointers.clear();
-    APERTURE.panStart = null;
-    APERTURE.pinch = null;
-  }
-
-  function bindAperture() {
-    if (!el.apertureShell) return;
-    el.apertureShell.addEventListener('pointerdown',   onAperturePointerDown);
-    el.apertureShell.addEventListener('pointermove',   onAperturePointerMove);
-    el.apertureShell.addEventListener('pointerup',     onAperturePointerUp);
-    el.apertureShell.addEventListener('pointercancel', onAperturePointerUp);
-    // Re-position on viewport resize / orientation change
-    window.addEventListener('resize', () => {
-      if (APERTURE.active) applyApertureFromCfg();
-    });
-  }
-
-  // ── Rotation slider bar (replaces v1.1.0 photo-overlay knob) ────────
-  // The bar lives at the bottom of the stage, full-width, visible only
-  // when the rot mod is active. Range -180..180, step 0.5, plus ±90°
-  // quick buttons and a reset. Live preview drives requestComposeRender
-  // on every input event; beginDrag()/endDrag() flip to low-res scale
-  // during slider drag, then settle back to hi-res on release.
-  function setRotationDeg(deg, source) {
-    deg = Number(deg) || 0;
-    // Range comes in as -180..180; cfg.rotation accepts any value but we
-    // normalize for display. Tiny snap to 0 when within 0.4° (helps the
-    // user actually land "no rotation" without aim-fight).
-    if (Math.abs(deg) < 0.4) deg = 0;
-    COMPOSE.cfg.rotation = deg;
-    if (source !== 'slider' && el.rotSlider) {
-      // Slider wraps -180..180; if cfg.rotation is outside, clamp display.
-      el.rotSlider.value = Math.max(-180, Math.min(180, deg));
-    }
-    if (el.rotBarVal) {
-      const s = Math.abs(deg) < 0.05 ? '0' : deg.toFixed(1).replace(/\.0$/, '');
-      el.rotBarVal.textContent = s + '°';
-    }
-    requestComposeRender();
-  }
-  function bindRotSlider() {
-    if (!el.rotSlider) return;
-    // The slider input emits during drag; use pointerdown/pointerup on the
-    // slider itself to bracket the low-res draft mode. `change` fires
-    // after pointerup so we can also force a settle render then.
-    el.rotSlider.addEventListener('pointerdown', () => beginDrag());
-    el.rotSlider.addEventListener('pointerup',   () => endDrag());
-    el.rotSlider.addEventListener('pointercancel', () => endDrag());
-    el.rotSlider.addEventListener('input', () => setRotationDeg(el.rotSlider.value, 'slider'));
-    if (el.rotCcw) el.rotCcw.addEventListener('click', () => {
-      let next = (Number(COMPOSE.cfg.rotation) || 0) - 90;
-      // Keep within -180..180 for the slider display
-      if (next < -180) next += 360;
-      setRotationDeg(next);
-    });
-    if (el.rotCw) el.rotCw.addEventListener('click', () => {
-      let next = (Number(COMPOSE.cfg.rotation) || 0) + 90;
-      if (next > 180) next -= 360;
-      setRotationDeg(next);
-    });
-    if (el.rotZero) el.rotZero.addEventListener('click', () => setRotationDeg(0));
-  }
-
-  // ── Bench numeric inputs ────────────────────────────────────────────
-  function bindBenchInputs() {
-    const setRender = () => requestComposeRender();
-    // Crop W/H — translate to crop.w/h while keeping crop center fixed
-    const onCropPx = () => {
-      const rot = ((Number(COMPOSE.cfg.rotation) || 0) % 360 + 360) % 360;
-      const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-      const w = Math.max(1, Math.min(safe.w, Number(el.benchCropW.value) || safe.w));
-      const h = Math.max(1, Math.min(safe.h, Number(el.benchCropH.value) || safe.h));
-      const newW = w / safe.w, newH = h / safe.h;
-      const cur = COMPOSE.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-      const cxN = cur.x + cur.w / 2;
-      const cyN = cur.y + cur.h / 2;
-      let nx = Math.max(0, Math.min(1 - newW, cxN - newW / 2));
-      let ny = Math.max(0, Math.min(1 - newH, cyN - newH / 2));
-      COMPOSE.cfg.crop = (nx === 0 && ny === 0 && newW >= 0.999 && newH >= 0.999) ? null : { x: nx, y: ny, w: newW, h: newH };
-      setRender();
-    };
-    el.benchCropW.addEventListener('input', onCropPx);
-    el.benchCropH.addEventListener('input', onCropPx);
-    const onPad = (key, inputEl) => () => {
-      const v = Math.max(0, Math.min(300, Number(inputEl.value) || 0));
-      COMPOSE.cfg[key] = v;
-      setRender();
-    };
-    el.benchPadT.addEventListener('input', onPad('paddingTop', el.benchPadT));
-    el.benchPadR.addEventListener('input', onPad('paddingRight', el.benchPadR));
-    el.benchPadB.addEventListener('input', onPad('paddingBottom', el.benchPadB));
-    el.benchPadL.addEventListener('input', onPad('paddingLeft', el.benchPadL));
-    el.benchRotDeg.addEventListener('input', () => {
-      const v = Number(el.benchRotDeg.value);
-      if (isFinite(v)) setRotationDeg(v, 'bench');
-    });
-  }
-
-  // ── Module reset buttons ────────────────────────────────────────────
-  function bindResets() {
-    document.querySelectorAll('.compose-mod-reset').forEach((b) => {
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const what = b.dataset.reset;
-        if (what === 'crop') COMPOSE.cfg.crop = null;
-        if (what === 'pad') {
-          COMPOSE.cfg.paddingTop = null;
-          COMPOSE.cfg.paddingRight = null;
-          COMPOSE.cfg.paddingBottom = null;
-          COMPOSE.cfg.paddingLeft = null;
-        }
-        if (what === 'rot') COMPOSE.cfg.rotation = 0;
-        requestComposeRender();
-      });
-    });
-    el.resetAll.addEventListener('click', () => {
-      COMPOSE.cfg.crop = null;
-      COMPOSE.cfg.paddingTop = COMPOSE.cfg.paddingRight = COMPOSE.cfg.paddingBottom = COMPOSE.cfg.paddingLeft = null;
-      COMPOSE.cfg.rotation = 0;
-      applyAspectChip('free', { skipFit: true });
-      requestComposeRender();
-    });
-  }
-
-  // ── Module / mode-pill focus selectors ──────────────────────────────
-  function setFocus(f) {
-    // v1.1.1+ — strict-exclusive: one tool active at a time. No 'all' mode.
-    // Setting `data-focus` on the stage drives all the CSS visibility +
-    // pointer-events gating. The rot-bar slider also toggles via `hidden`.
-    if (f !== 'crop' && f !== 'pad' && f !== 'rot') f = 'crop';
-    COMPOSE.focus = f;
-    el.stage.dataset.focus = f;
-    document.querySelectorAll('.compose-mod').forEach(m => m.classList.toggle('is-active', m.dataset.mod === f));
-    // Mobile mode pills mirror the focus state.
-    document.querySelectorAll('.compose-mode-pill[data-focus]').forEach(p => {
-      const active = p.dataset.focus === f;
-      p.classList.toggle('is-active', active);
-      p.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    if (el.rotBar) el.rotBar.hidden = (f !== 'rot');
-    if (el.hint) el.hint.textContent = T('compose.hint.' + f);
-    // Refresh mobile pad steppers' displayed values when entering pad mode.
-    if (f === 'pad') updateMobilePadSteppers();
-    // If the numeric sheet is open, re-render its body to match the new mode.
-    if (el.numericSheet && !el.numericSheet.hidden) renderNumericSheetBody();
-    // Mobile crop mode swaps in the aperture overlay (v1.2.0+). The
-    // photo lives behind a fixed aperture and is pan + pinch; corner
-    // handles are hidden. Other modes (pad / rot) use the regular
-    // canvas + their own bottom-strip control. Desktop uses handles
-    // for all three modes — gate strictly to mobile viewport.
-    if (f === 'crop' && isMobileViewport()) activateAperture();
-    else deactivateAperture();
-    // Each mode's strip has its own height, so the picture is fitted again.
-    if (COMPOSE.open && isMobileViewport()) requestComposeRender();
-  }
-  function bindModSelectors() {
-    document.querySelectorAll('.compose-mod').forEach(m => m.addEventListener('click', (e) => {
-      // Don't switch focus on input / button clicks within the module —
-      // those are bench-level edits / reset, not mode switches.
-      if (e.target.closest('input, button')) return;
-      setFocus(m.dataset.mod);
-    }));
-  }
-
-  // ── Mobile mode pills (1.1.2) ──────────────────────────────────────
-  // Right-side floating column on mobile, mirrors the desktop bench's
-  // mode-switch role but with bigger touch targets. The numeric ≡ pill
-  // opens the bottom sheet for precise typed input.
-  function bindMobileModePills() {
-    if (!el.modePills) return;
-    el.modePills.querySelectorAll('.compose-mode-pill[data-focus]').forEach(p => {
-      p.addEventListener('click', () => setFocus(p.dataset.focus));
-    });
-    if (el.numericToggle) {
-      el.numericToggle.addEventListener('click', () => openNumericSheet());
-    }
-  }
-  function bindMobileActions() {
-    // Mirror the desktop Cancel/Apply buttons. closeCompose's commit
-    // flag handles both the save-and-render and discard paths.
-    if (el.mobileCancel) el.mobileCancel.addEventListener('click', () => closeCompose(false));
-    if (el.mobileApply)  el.mobileApply .addEventListener('click', () => closeCompose(true));
-  }
-
-  // ── Padding slider strip (mobile only) ─────────────────────────────
-  // 4 horizontal `<input type="range">` sliders for T/R/B/L. Same range
-  // pattern as the rotation slider so the two mobile sliders feel like
-  // part of one instrument family. Direct manipulation only — precise
-  // typed values live behind the ≡ numeric sheet.
-  //
-  // Default behavior: left/right padding stay in sync (the most common
-  // photo composition pattern wants symmetric horizontal margins). A
-  // floating checkbox above the sliders releases the sync.
-  function effectivePadding(edge) {
-    const cfg = COMPOSE.cfg;
-    if (!cfg) return 70;
-    const key = 'padding' + edge.charAt(0).toUpperCase() + edge.slice(1);
-    if (cfg[key] != null) return cfg[key];
-    const frameLayout = R.resolveFrame(cfg.frame).layout || {};
-    if (edge === 'top')    return (cfg.padding || 70) + (frameLayout.topPaddingBoost || 0);
-    if (edge === 'bottom') return (cfg.padding || 70) + (frameLayout.bottomPaddingBoost || 0);
-    return cfg.padding || 70;
-  }
-  // Sync state — UI is the checkbox; this mirrors it so the slider drag
-  // handler doesn't have to query the DOM on every input event.
-  let padSyncLR = true;
-  function writePadding(edge, value) {
-    const v = Math.max(0, Math.min(300, Math.round(Number(value) || 0)));
-    const key = 'padding' + edge.charAt(0).toUpperCase() + edge.slice(1);
-    COMPOSE.cfg[key] = v;
-    // L/R sync: when a left or right slider changes and sync is on,
-    // mirror the value to the opposite edge.
-    if (padSyncLR && (edge === 'left' || edge === 'right')) {
-      const mirror = edge === 'left' ? 'right' : 'left';
-      const mKey = 'padding' + mirror.charAt(0).toUpperCase() + mirror.slice(1);
-      COMPOSE.cfg[mKey] = v;
-    }
-    return v;
-  }
-  function updateMobilePadSliders() {
-    if (!el.mobilePadStrip) return;
-    const mp = COMPOSE.minPad || {};
-    ['top','right','bottom','left'].forEach((edge) => {
-      const eff = Math.round(effectivePadding(edge));
-      const valEl = document.getElementById('pad-val-' + edge);
-      if (valEl) valEl.textContent = eff;
-      const sliderEl = document.getElementById('pad-slider-' + edge);
-      // Only write to the slider when it isn't the one the user is
-      // dragging — otherwise the displayed thumb position fights the
-      // pointer position. document.activeElement covers keyboard focus
-      // too. For sync-mirror writes (R updates while user drags L) we
-      // still want the mirror slider to reflect the new value, so the
-      // check applies per-element.
-      if (sliderEl && document.activeElement !== sliderEl) sliderEl.value = eff;
-      const row = el.mobilePadStrip.querySelector(`.pad-slider-row[data-edge="${edge}"]`);
-      if (row) row.classList.toggle('is-warn', !!(mp[edge] && eff < mp[edge]));
-    });
-    el.mobilePadStrip.dataset.sync = padSyncLR ? 'on' : 'off';
-  }
-  function bindMobilePadStepper() {
-    if (!el.mobilePadStrip) return;
-    // Sync toggle
-    const syncCheckbox = document.getElementById('compose-pad-sync-checkbox');
-    if (syncCheckbox) {
-      syncCheckbox.addEventListener('change', () => {
-        padSyncLR = !!syncCheckbox.checked;
-        el.mobilePadStrip.dataset.sync = padSyncLR ? 'on' : 'off';
-        // Snap R to L (or L to R) immediately on enabling sync so the
-        // two edges are in lockstep before the next drag.
-        if (padSyncLR) {
-          const l = effectivePadding('left');
-          writePadding('right', l);
-          updateMobilePadSliders();
-          requestComposeRender();
-        }
-      });
-      // Initial sync state from markup `checked` attr
-      padSyncLR = !!syncCheckbox.checked;
-      el.mobilePadStrip.dataset.sync = padSyncLR ? 'on' : 'off';
-    }
-    // Per-slider drag → cfg + HUD bubble + render
-    ['top','right','bottom','left'].forEach((edge) => {
-      const sliderEl = document.getElementById('pad-slider-' + edge);
-      if (!sliderEl) return;
-      sliderEl.addEventListener('pointerdown', () => beginDrag());
-      sliderEl.addEventListener('pointerup',   () => { endDrag(); hideHud(); });
-      sliderEl.addEventListener('pointercancel',() => { endDrag(); hideHud(); });
-      sliderEl.addEventListener('input', () => {
-        const v = writePadding(edge, sliderEl.value);
-        updateMobilePadSliders();
-        requestComposeRender();
-        // Live HUD bubble above the slider thumb
-        const rect = sliderEl.getBoundingClientRect();
-        const frac = (Number(sliderEl.value) - Number(sliderEl.min)) / (Number(sliderEl.max) - Number(sliderEl.min));
-        const thumbX = rect.left + rect.width * frac;
-        const mp = COMPOSE.minPad || {};
-        const minV = mp[edge] || 0;
-        const isWarn = v < minV;
-        showHud(
-          T('compose.hud.pad') + ' · ' + edge.toUpperCase(),
-          Math.round(v), 'PX',
-          T('compose.hud.min') + ' · ' + minV + (isWarn ? ' · ' + T('compose.hud.below') : ''),
-          thumbX, rect.top, isWarn
-        );
-      });
-    });
-  }
-  // Renamed for the new slider UI but `setFocus` still calls the old
-  // name in its `if (f === 'pad') updateMobilePadSteppers();` path —
-  // alias so we don't have to touch setFocus.
-  function updateMobilePadSteppers() { updateMobilePadSliders(); }
-
-  // ── Numeric sheet (mobile only) ────────────────────────────────────
-  // Bottom-sliding dialog for precise typed input. Renders one of three
-  // form layouts based on COMPOSE.focus. Inputs share the same event
-  // wiring as the desktop bench — applyAspectChip / setRotationDeg are
-  // reused, so no parallel cfg-mutation path.
-  function renderNumericSheetBody() {
-    if (!el.numericSheetBody) return;
-    const f = COMPOSE.focus;
-    const cfg = COMPOSE.cfg;
-    if (!cfg) { el.numericSheetBody.innerHTML = ''; return; }
-    let html = '';
-    if (f === 'crop') {
-      const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-      const safe = COMPOSE.bm ? R.inscribedSafeArea(COMPOSE.bm, rot) : { w: COMPOSE.sourceW || 1, h: COMPOSE.sourceH || 1 };
-      const crop = cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-      const w = Math.round(safe.w * crop.w);
-      const h = Math.round(safe.h * crop.h);
-      html = `
-        <div class="row"><label for="ns-crop-w">W</label><input id="ns-crop-w" type="number" inputmode="numeric" min="1" value="${w}" /></div>
-        <div class="row"><label for="ns-crop-h">H</label><input id="ns-crop-h" type="number" inputmode="numeric" min="1" value="${h}" /></div>
-      `;
-    } else if (f === 'pad') {
-      const t = Math.round(effectivePadding('top'));
-      const r = Math.round(effectivePadding('right'));
-      const b = Math.round(effectivePadding('bottom'));
-      const l = Math.round(effectivePadding('left'));
-      html = `
-        <div class="row"><label for="ns-pad-t">T</label><input id="ns-pad-t" type="number" inputmode="numeric" min="0" max="300" value="${t}" /></div>
-        <div class="row"><label for="ns-pad-r">R</label><input id="ns-pad-r" type="number" inputmode="numeric" min="0" max="300" value="${r}" /></div>
-        <div class="row"><label for="ns-pad-b">B</label><input id="ns-pad-b" type="number" inputmode="numeric" min="0" max="300" value="${b}" /></div>
-        <div class="row"><label for="ns-pad-l">L</label><input id="ns-pad-l" type="number" inputmode="numeric" min="0" max="300" value="${l}" /></div>
-      `;
-    } else if (f === 'rot') {
-      const rotRaw = Number(cfg.rotation) || 0;
-      const deg = (((rotRaw + 180) % 360) + 360) % 360 - 180;
-      const display = Math.abs(deg) < 0.05 ? '0' : deg.toFixed(1).replace(/\.0$/, '');
-      html = `
-        <div class="row"><label for="ns-rot-deg">°</label><input id="ns-rot-deg" type="number" inputmode="decimal" step="0.5" value="${display}" /></div>
-        <div class="quick-row">
-          <button type="button" data-rot="-90">−90°</button>
-          <button type="button" data-rot="0">0°</button>
-          <button type="button" data-rot="90">+90°</button>
-        </div>
-      `;
-    }
-    el.numericSheetBody.innerHTML = html;
-    // Wire input events
-    if (f === 'crop') {
-      const wIn = document.getElementById('ns-crop-w');
-      const hIn = document.getElementById('ns-crop-h');
-      const applyCropPx = () => {
-        const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-        const safe = COMPOSE.bm ? R.inscribedSafeArea(COMPOSE.bm, rot) : { w: 1, h: 1 };
-        const newW = Math.max(1, Math.min(safe.w, Number(wIn.value) || safe.w)) / safe.w;
-        const newH = Math.max(1, Math.min(safe.h, Number(hIn.value) || safe.h)) / safe.h;
-        const cur = cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-        const cxN = cur.x + cur.w / 2;
-        const cyN = cur.y + cur.h / 2;
-        const nx = Math.max(0, Math.min(1 - newW, cxN - newW / 2));
-        const ny = Math.max(0, Math.min(1 - newH, cyN - newH / 2));
-        cfg.crop = (nx === 0 && ny === 0 && newW >= 0.999 && newH >= 0.999) ? null : { x: nx, y: ny, w: newW, h: newH };
-        requestComposeRender();
-      };
-      wIn && wIn.addEventListener('input', applyCropPx);
-      hIn && hIn.addEventListener('input', applyCropPx);
-    } else if (f === 'pad') {
-      ['t','r','b','l'].forEach((short) => {
-        const edge = short === 't' ? 'top' : short === 'r' ? 'right' : short === 'b' ? 'bottom' : 'left';
-        const key = 'padding' + edge.charAt(0).toUpperCase() + edge.slice(1);
-        const input = document.getElementById('ns-pad-' + short);
-        if (!input) return;
-        input.addEventListener('input', () => {
-          const v = Math.max(0, Math.min(300, Number(input.value) || 0));
-          COMPOSE.cfg[key] = v;
-          updateMobilePadSteppers();
-          requestComposeRender();
-        });
-      });
-    } else if (f === 'rot') {
-      const degIn = document.getElementById('ns-rot-deg');
-      degIn && degIn.addEventListener('input', () => {
-        const v = Number(degIn.value);
-        if (isFinite(v)) setRotationDeg(v, 'sheet');
-      });
-      el.numericSheetBody.querySelectorAll('button[data-rot]').forEach((b) => {
-        b.addEventListener('click', () => setRotationDeg(Number(b.dataset.rot)));
-      });
-    }
-  }
-  function openNumericSheet() {
-    if (!el.numericSheet) return;
-    renderNumericSheetBody();
-    el.numericSheet.hidden = false;
-    // Focus the first input for immediate typing
-    setTimeout(() => {
-      const first = el.numericSheetBody.querySelector('input');
-      if (first) { first.focus(); first.select(); }
-    }, 60);
-  }
-  function closeNumericSheet() {
-    if (el.numericSheet) el.numericSheet.hidden = true;
-  }
-  function bindNumericSheet() {
-    if (el.numericSheetClose) el.numericSheetClose.addEventListener('click', closeNumericSheet);
-    if (el.numericSheetBackdrop) el.numericSheetBackdrop.addEventListener('click', closeNumericSheet);
-  }
-
-  // ── Crop aspect chip bar ───────────────────────────────────────────
-  function applyAspectChip(token, opts) {
-    COMPOSE.cropAspect = token || 'free';
-    el.stage.dataset.aspectLock = (token && token !== 'free') ? '1' : '';
-    // Highlight active chip
-    if (el.aspectBar) {
-      el.aspectBar.querySelectorAll('button[data-aspect]').forEach((b) => {
-        const active = b.dataset.aspect === COMPOSE.cropAspect
-          // 'custom' chip stays highlighted when the active token is any
-          // user-entered W:H not in the preset set.
-          || (b.dataset.aspect === 'custom' && /^[\d.]+:[\d.]+$/.test(COMPOSE.cropAspect) && !['1:1','3:4','4:3','9:16','16:9'].includes(COMPOSE.cropAspect));
-        b.classList.toggle('is-active', !!active);
-        b.setAttribute('aria-checked', active ? 'true' : 'false');
-      });
-      // Show the actual ratio in the Custom chip's label when active
-      if (el.aspectCustomLabel) {
-        const isCustom = /^[\d.]+:[\d.]+$/.test(COMPOSE.cropAspect)
-          && !['1:1','3:4','4:3','9:16','16:9'].includes(COMPOSE.cropAspect);
-        el.aspectCustomLabel.textContent = isCustom ? COMPOSE.cropAspect : (T('compose.crop.aspectCustom') || '⋯');
-      }
-    }
-    // Snap the crop rect to the new aspect immediately (unless caller
-    // says skip — used during programmatic re-syncs, not user clicks).
-    if (!opts || !opts.skipFit) refitCropToLockedAspect();
-    requestComposeRender();
-  }
-  function bindAspectChips() {
-    if (!el.aspectBar) return;
-    el.aspectBar.querySelectorAll('button[data-aspect]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const tok = b.dataset.aspect;
-        if (tok === 'custom') {
-          // Reuse the main UI's aspect modal — same input UX as the outer
-          // frame-aspect picker. Callback writes into our local cropAspect
-          // instead of cfg.aspect.
-          openAspectModal({
-            initToken: /^[\d.]+:[\d.]+$/.test(COMPOSE.cropAspect) ? COMPOSE.cropAspect : null,
-            onApply: (token) => applyAspectChip(token)
-          });
-        } else {
-          applyAspectChip(tok);
-        }
-      });
-    });
-  }
-
-  // ── Keyboard ────────────────────────────────────────────────────────
-  function onComposeKey(e) {
-    if (!COMPOSE.open) return;
-    const tag = (e.target && e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return; // don't hijack bench typing
-    if (e.key === '1') { setFocus('crop'); e.preventDefault(); }
-    else if (e.key === '2') { setFocus('pad'); e.preventDefault(); }
-    else if (e.key === '3') { setFocus('rot'); e.preventDefault(); }
-    else if (e.key === 'r' || e.key === 'R') { el.resetAll.click(); e.preventDefault(); }
-  }
-
-  // ── Open / close ────────────────────────────────────────────────────
-  async function openCompose() {
-    const active = state.files[state.activeIdx];
-    if (!active) { setStatus('compose.requirePhoto', 'err'); return; }
-    // Bitmap (full source — full-res for accurate inscribedSafeArea)
-    const bm = await CR.loadBitmap(active.file);
-    // The decode can take a second; the user may have moved on meanwhile.
-    if (dlg.open || state.files[state.activeIdx] !== active) return;
-    COMPOSE.entry = active;
-    COMPOSE.origCfg = snapshotCfg(active.cfg);
-    COMPOSE.cfg = snapshotCfg(active.cfg);
-    COMPOSE.isDragging = false;
-    COMPOSE.bm = bm;
-    COMPOSE.sourceW = COMPOSE.bm.width;
-    COMPOSE.sourceH = COMPOSE.bm.height;
-    // Ghost <img> source: use a blob URL of the original file
-    if (COMPOSE.ghostUrl) URL.revokeObjectURL(COMPOSE.ghostUrl);
-    COMPOSE.ghostUrl = URL.createObjectURL(active.file);
-    el.ghost.src = COMPOSE.ghostUrl;
-    // Frame minPadding
-    const frame = R.resolveFrame(COMPOSE.cfg.frame);
-    COMPOSE.minPad = frame.minPadding || null;
-    // Leader metadata
-    if (el.leaderNum) el.leaderNum.textContent = `${state.activeIdx + 1} / ${state.files.length}`;
-    if (el.leaderDate) {
-      const d = new Date(); el.leaderDate.textContent = `${d.getFullYear()}·${String(d.getMonth()+1).padStart(2,'0')}·${String(d.getDate()).padStart(2,'0')} · ${T('compose.session')}`;
-    }
-    if (el.leaderDim) el.leaderDim.textContent = `${COMPOSE.sourceW} × ${COMPOSE.sourceH}`;
-    if (el.meta) {
-      const ne = buildExifForFile(active);
-      const bits = [ne.cameraMake, ne.cameraModel, ne.focalLengthInfo, ne.apertureInfo, ne.shutterInfo, ne.isoInfo].filter(Boolean);
-      el.meta.textContent = bits.join(' · ') || '—';
-    }
-    // Reset crop aspect lock to Free on every dialog open — it's an editing
-    // preference, not a per-photo cfg field, so each session starts fresh.
-    applyAspectChip('free', { skipFit: true });
-    setFocus('crop');
-    COMPOSE.open = true;
-    dlg.showModal();
-    // Defer first render to next frame so the dialog has its dimensions.
-    // Belt-and-suspenders: also fire at 60ms + 200ms so a slow-laying-out
-    // dialog (Safari, big bitmap decode) doesn't strand the user on a
-    // tiny initial canvas. ResizeObserver below also catches it.
-    const settle = () => {
-      if (!COMPOSE.open) return;
-      requestComposeRender();
-      // Aperture overlay (mobile crop mode) needs the shell's
-      // bounding rect to be non-zero before sizing the frame. The
-      // dialog open animation often leaves it at 0×0 on the first
-      // frame, so re-apply after each settle tick.
-      if (APERTURE.active) applyApertureFromCfg();
-    };
-    requestAnimationFrame(() => requestAnimationFrame(settle));
-    setTimeout(settle, 60);
-    setTimeout(settle, 200);
-  }
-  function closeCompose(commit) {
-    if (commit) {
-      commitWorkingToActive();
-      syncControlsFromCfg(activeCfg());
-      requestRender();
-      paintTiles();
-    }
-    COMPOSE.open = false;
-    if (COMPOSE.ghostUrl) { URL.revokeObjectURL(COMPOSE.ghostUrl); COMPOSE.ghostUrl = null; }
-    el.ghost.removeAttribute('src');
-    try { dlg.close(); } catch {}
-  }
-
-  // ── Bindings ────────────────────────────────────────────────────────
-  els.cropBtn.addEventListener('click', () => openCompose());
-  if (el.closeBtn) el.closeBtn.addEventListener('click', () => closeCompose(false));
-  if (el.cancel) el.cancel.addEventListener('click', () => closeCompose(false));
-  if (el.apply) el.apply.addEventListener('click', () => closeCompose(true));
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeCompose(false); });
-  document.addEventListener('keydown', onComposeKey);
-
-  ['top', 'right', 'bottom', 'left'].forEach((side) => {
-    // Each bar moves with the photo edge next to it: pushing a bar towards
-    // the photo widens that margin.
-    const sign = (side === 'top' || side === 'left') ? 1 : -1;
-    const axis = (side === 'top' || side === 'bottom') ? 'y' : 'x';
-    bindPadHandle(side, sign, axis);
-  });
-  ['tl','tr','br','bl'].forEach(bindCropCorner);
-  ['t','r','b','l'].forEach(bindCropEdge);
-  bindRotSlider();
-  bindBenchInputs();
-  bindResets();
-  bindModSelectors();
-  bindAspectChips();
-  // Mobile-only UI (1.1.2). The CSS hides these elements above 700px so
-  // the bindings are harmless on desktop; users never see / interact with
-  // them.
-  bindMobileModePills();
-  bindMobileActions();
-  bindMobilePadStepper();
-  bindNumericSheet();
-  bindAperture();
-  bindMobileAspectChips();
-
-  // Pan-crop: drag inside the photo aperture to shift crop without resizing.
-  el.canvas.addEventListener('pointerdown', (e) => {
-    if (!COMPOSE.open) return;
-    // Pan-crop only works when crop mode is active — strict-exclusive (1.1.1).
-    if (COMPOSE.focus !== 'crop') return;
-    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-    const rect = el.canvas.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / COMPOSE.stageScale;
-    const py = (e.clientY - rect.top) / COMPOSE.stageScale;
-    const layout = COMPOSE.layout;
-    if (!layout) return;
-    // Only if inside fg rect
-    if (px < layout.fgLeft || px > layout.fgLeft + layout.fgW) return;
-    if (py < layout.fgTop  || py > layout.fgTop  + layout.fgH) return;
-    e.preventDefault();
-    try { el.canvas.setPointerCapture(e.pointerId); } catch {}
-    beginDrag();
-    const startCrop = COMPOSE.cfg.crop ? { ...COMPOSE.cfg.crop } : { x: 0, y: 0, w: 1, h: 1 };
-    const start = { x: e.clientX, y: e.clientY };
-    const view = cropView();
-    const move = (ev) => {
-      const dcx = -(ev.clientX - start.x) / view.fullW;
-      const dcy = -(ev.clientY - start.y) / view.fullH;
-      let nx = Math.max(0, Math.min(1 - startCrop.w, startCrop.x + dcx));
-      let ny = Math.max(0, Math.min(1 - startCrop.h, startCrop.y + dcy));
-      COMPOSE.cfg.crop = { x: nx, y: ny, w: startCrop.w, h: startCrop.h };
-      showHud(T('compose.hud.pan'), `${Math.round(nx*100)}, ${Math.round(ny*100)}`, '%', '', ev.clientX, ev.clientY);
-      requestComposeRender();
-    };
-    const up = () => {
-      try { el.canvas.releasePointerCapture(e.pointerId); } catch {}
-      el.canvas.removeEventListener('pointermove', move);
-      el.canvas.removeEventListener('pointerup', up);
-      el.canvas.removeEventListener('pointercancel', up);
-      hideHud();
-      endDrag();
-    };
-    el.canvas.addEventListener('pointermove', move);
-    el.canvas.addEventListener('pointerup', up);
-    el.canvas.addEventListener('pointercancel', up);
-  });
-
-  // Refresh on dialog resize / window resize. The ResizeObserver covers the
-  // case where the dialog's stage gets its real dimensions a frame or two
-  // AFTER showModal() — without it, the first render can land while stage
-  // is still 0×0 and the canvas shrinks to the minimum-clamp 0.1× scale.
-  window.addEventListener('resize', () => { if (COMPOSE.open) requestComposeRender(); });
-  if (typeof ResizeObserver !== 'undefined' && el.stage) {
-    new ResizeObserver(() => { if (COMPOSE.open) requestComposeRender(); }).observe(el.stage);
-  }
-})();
-
 // ── SEAL_PLACE — direct-manipulation seal placement (#seal-modal, 1.11.0) ──
 // The seal is canvas-normalized (cx/cy/scale over the WHOLE canvas), so the
 // displayed canvas CSS box IS the coordinate space — positioning needs no
-// layout coupling (unlike Compose's fg-relative handles). Drag the body to
+// layout coupling. Drag the body to
 // move, corners/pinch to scale, knob/twist/rot-bar to rotate. Apply cascades
-// the working seal GLOBALLY via applyCustomLogoEverywhere. Reuses the Compose
-// darkroom shell CSS + the canonical snapshotCfgForRender projection.
+// the working seal GLOBALLY via applyCustomLogoEverywhere. Uses the canonical snapshotCfgForRender projection.
 (function () {
   'use strict';
   const dlg = document.getElementById('seal-modal');

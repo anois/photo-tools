@@ -579,7 +579,7 @@
       return;
     }
     const [bitmap, partnerBms] = await loadPhotos(args, (f) => loadBitmap(f, PREVIEW_MAX_EDGE));
-    // customScale override — Compose-mode dragging passes a smaller value
+    // customScale override — a slider in hand passes a smaller value
     // (0.2-ish) so the canvas is ~1/6 the pixel area, drops render time
     // from ~50-80ms to ~10ms for smooth 60fps drag feedback. cfg values
     // are resolution-independent (crop normalized 0..1, padding in base-

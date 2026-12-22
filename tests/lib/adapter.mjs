@@ -13,6 +13,9 @@ export const SELECTORS = {
   frames: '#frame-strip',
   lookTile: (n) => `#look-factory-grid > :nth-child(${n})`,
   undo: '[data-history="undo"]',
+  crop: '#crop-btn',
+  cropDone: '#crop-done',
+  ratioChip: (ratio) => `#crop-chips [data-val="${ratio}"]`,
   modalClose: '#export-modal-close',
   shareGo: '#share-go',
   shareDownload: '#share-download',
@@ -22,7 +25,7 @@ export const SELECTORS = {
 };
 
 // Controls the suites use by hand, by meaning.
-export const KNOBS = { margin: '#padding', blur: '#shadow-blur' };
+export const KNOBS = { margin: '#padding', blur: '#shadow-blur', angle: '#crop-angle' };
 export const FIELDS = { make: '#exif-make', model: '#exif-model' };
 
 // Where things are, for the layout suite.
@@ -30,15 +33,16 @@ export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
   ratio: '#ratio-custom',
+  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
   menus: ['#more-menu', '#roll-menu'],
-  dialogs: ['#changelog-modal', '#share-modal', '#s3-modal', '#aspect-modal', '#geo-modal']
+  dialogs: ['#changelog-modal', '#share-modal', '#s3-modal', '#geo-modal']
 };
 // Controls that are not on the screen, on purpose.
 export const HIDDEN = [
   '#frame-knobs [hidden] *',                       // of the frames not in use
   '#caption-overlay-lift', '#caption-overlay-lift-val',   // only with the caption on the photo
-  '#ratio-custom[hidden] *',                       // only for a ratio of your own
+  '#ratio-custom[hidden] *', '#crop-custom[hidden] *',   // only for a ratio of your own
   '#custom-bg-clear-btn', '#signature-clear-btn'   // nothing to remove yet
 ];
 // Not on every screen: only upright phones have two heights, and phones have
@@ -180,12 +184,9 @@ export function adapt(win) {
       collage: () => press('#collage-layout [data-val="h2"]'),
       partner: async () => pick('#collage-slots input[type=file]', [file('partner.png', 'image/png', await png())]),
       clearPartner: () => press('#collage-slots button'),
-      compose: async () => {
-        press('#crop-btn');
-        await wait(() => $('#compose-modal').open && !$('#compose-apply').disabled);
-        drag('#compose-rot-slider', [3, 7.5]);
-        press('#compose-apply');
-      },
+      crop: async () => { await self.openCrop(); press(SELECTORS.ratioChip('1:1')); press(SELECTORS.cropDone); },
+      straighten: async () => { await self.openCrop(); drag(KNOBS.angle, [3, 7.5]); press(SELECTORS.cropDone); },
+      turn: async () => { await self.openCrop(); press('#crop-left'); press(SELECTORS.cropDone); },
       lookToAll: () => press('#look-to-others'),
       removeOne: () => press('#rail-remove'),
       reset: () => press('#reset-photo-btn'),
@@ -209,6 +210,36 @@ export function adapt(win) {
     toggleSides: () => press('#sides-together'),
     ownRatio: () => press('#aspect-seg [data-val="custom"]'),
     ratioFields: () => [$('#ratio-custom').hidden, $('#ratio-w').value, $('#ratio-h').value, $('#ratio-bad').hidden].join(),
+
+    // ── the crop page ──
+    cropReady: () => self.pageOpen() === 'crop' && $('#stage-crop').matches('.is-ready'),
+    async openCrop() { press(SELECTORS.crop); await wait(self.cropReady); },
+    cropRatio: (ratio) => press(SELECTORS.ratioChip(ratio)),
+    turnRight: () => press('#crop-right'),
+    cropReset: () => press('#crop-reset'),
+    // How much the inside of the crop frame differs from the photo as it is
+    // exported without a frame: mean of all values, 0 to 255. And its size.
+    async cropAgainstExport() {
+      const f = app('state').files[app('state.activeIdx')];
+      const cfg = { ...app('snapshotCfgForRender')(f.cfg), frame: 'frosted-noir', frameless: true, customLogo: null, format: 'jpeg', quality: 'standard' };
+      const out = await win.createImageBitmap(await self.renderFinal({ file: f.file, cfg, normExif: self.normalizeExif({}), partnerFiles: [] }));
+      const data = (draw) => {
+        const c = new win.OffscreenCanvas(200, 200), g = c.getContext('2d');
+        draw(g);
+        return g.getImageData(0, 0, 200, 200).data;
+      };
+      const frame = $('#crop-frame'), photo = $('#crop-photo');
+      const shown = data((g) => {
+        g.scale(200 / frame.offsetWidth, 200 / frame.offsetHeight);
+        g.translate(-parseFloat(frame.style.left), -parseFloat(frame.style.top));
+        const m = new win.DOMMatrix(win.getComputedStyle(photo).transform);
+        g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+        g.drawImage(photo, 0, 0);
+      });
+      const made = data((g) => g.drawImage(out, 0, 0, 200, 200));
+      return { off: made.reduce((sum, v, i) => sum + Math.abs(v - shown[i]), 0) / made.length, width: out.width, height: out.height };
+    },
+
     // Runs something while the next picture is being drawn.
     duringRender(run) {
       const { renderPreview } = win.ClientRender;

@@ -92,6 +92,15 @@ async function gestures() {
     return new File([await c.convertToBlob({ type: 'image/jpeg' })], n + '.jpg', { type: 'image/jpeg', lastModified: 7 });
   };
   const small = await jpeg('small', 300, 200), big = await jpeg('big', 6000, 4000);
+  // Four colours and a soft pattern: any part, angle or mirror of it is different.
+  const picture = async () => {
+    const c = new OffscreenCanvas(1500, 1000), g = c.getContext('2d');
+    ['#c33', '#3c3', '#33c', '#cc3'].forEach((color, i) => { g.fillStyle = color; g.fillRect(i % 2 * 750, i > 1 ? 500 : 0, 750, 500); });
+    const shade = g.createLinearGradient(0, 0, 1500, 1000);
+    shade.addColorStop(0, '#0000'); shade.addColorStop(1, '#000a');
+    g.fillStyle = shade; g.fillRect(0, 0, 1500, 1000);
+    return new File([await c.convertToBlob({ type: 'image/jpeg' })], 'picture.jpg', { type: 'image/jpeg', lastModified: 7 });
+  };
   const undo = async () => { app.travel('undo'); await pause(60); await app.settled(); };
   async function count(n) {
     for (let i = 0; app.photoCount() !== n; i++) { if (i > 250) throw new Error(`waited for ${n} photos`); await pause(20); }
@@ -140,7 +149,7 @@ async function gestures() {
       for (const v of ['Leic', 'Leica', 'Leica M']) { app.input(FIELDS.make, v); await pause(5); }
     });
   });
-  await check('margins over edge margins from Compose is one step', async () => {
+  await check('one margin over four of their own is one step', async () => {
     app.set('paddingTop', 20); await pause(60);
     return oneStep(() => drag(KNOBS.margin, [90, 120, 160]));
   });
@@ -221,6 +230,64 @@ async function gestures() {
     if (app.cfg().aspect !== '4:3' || !app.ratioFields().endsWith('false')) return 'an impossible ratio got no answer';
     app.input('#ratio-h', '7'); await pause(20);
     return app.cfg().aspect === '4:7' && app.ratioFields() === 'false,4,7,true' ? null : app.cfg().aspect;
+  });
+  await check('the crop frame shows what will be exported', async () => {
+    await app.importFiles([await picture()]); await count(2);
+    await app.shows(1); await pause(60);
+    await app.openCrop();
+    const wrong = [];
+    for (const [what, run] of [
+      ['whole', () => {}],
+      ['at 7.5 degrees', () => drag(KNOBS.angle, [4, 7.5])],
+      ['and square', () => app.cropRatio('1:1')],
+      ['and at -20 degrees', () => drag(KNOBS.angle, [-20])],
+      ['and turned', () => app.turnRight()],
+      ['and wide', () => app.cropRatio('16:9')]
+    ]) {
+      await run(); await pause(300);
+      const { off } = await app.cropAgainstExport();
+      if (off > 1) wrong.push(what + ' differs by ' + off.toFixed(1));
+    }
+    return wrong.join();
+  });
+  await check('a square crop stays square at any angle', async () => {
+    await app.openCrop();
+    app.cropRatio('1:1'); await pause(60);
+    const square = JSON.stringify(app.cfg());
+    const wrong = await oneStep(() => drag(KNOBS.angle, [4, 10]));
+    if (wrong) return wrong;
+    const { width, height } = await app.cropAgainstExport();
+    if (Math.abs(width - height) > 1) return `${width}x${height} at 10 degrees`;
+    await drag(KNOBS.angle, [5, 0]); await pause(60);
+    if (JSON.stringify(app.cfg()) !== square) return 'back at 0 degrees the crop is another';
+    await drag(KNOBS.angle, [10]); await pause(60);
+    const { crop } = app.cfg();
+    app.cropReset(); await pause(60);
+    return !crop || app.cfg().crop || app.cfg().rotation ? 'a reset leaves something' : null;
+  });
+  await check('four turns end where they began', async () => {
+    await app.openCrop();
+    app.cropRatio('4:3'); await drag(KNOBS.angle, [7.5]); await pause(60);
+    const before = JSON.stringify(app.cfg());
+    app.turnRight(); await pause(60);
+    if (app.cfg().rotation !== 97.5) return 'one turn gives ' + app.cfg().rotation;
+    for (let i = 0; i < 3; i++) { app.turnRight(); await pause(20); }
+    return JSON.stringify(app.cfg()) === before ? null : 'something is left of them';
+  });
+  // cfg.crop from before 2.0, at an angle, must open as it is.
+  await check('looking at an old crop changes nothing', async () => {
+    Object.assign(app.cfg(), { crop: { x: 0.1, y: 0.2, w: 0.55, h: 0.6 }, rotation: 12.3 });
+    app.set('padding', 80); await pause(60);
+    const before = JSON.stringify(app.cfg());
+    await app.openCrop(); await pause(60);
+    const { off } = await app.cropAgainstExport();
+    app.openPage('edit'); await pause(60);
+    return JSON.stringify(app.cfg()) !== before ? 'it was written again' : off > 1 ? 'it is shown differently' : null;
+  });
+  await check('undoing the import ends the cropping', async () => {
+    await app.openCrop();
+    app.travel('undo'); await pause(200); await app.settled();
+    return app.photoCount() || !app.emptyShown() || app.pageOpen() === 'crop' ? 'the page is still there' : null;
   });
   // The button in a message takes back what the message is about, or is not there.
   const { seal, background, collage, partner, look, reset, clearSeal, clearBackground, clearPartner } = app.edits;

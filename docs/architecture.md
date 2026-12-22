@@ -23,6 +23,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> ui/knobs.js        (panel rows built from schemas)   │
 │             → <script> ui/toast.js        (messages on the photo)           │
 │             → <script> ui/panel.js        (pages, menus, keys, Back)        │
+│             → <script> ui/stage-crop.js   (crop and rotation on the stage)  │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)       │
@@ -69,6 +70,10 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionForceOverlay · captionOverlayTextLift · topTemplate · torn* · filmMfAge · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
 Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
+
+### Crop and rotation
+
+`cfg.rotation` is in degrees clockwise. `cfg.crop` is `null` or `{ x, y, w, h }` in 0–1, measured in `R.inscribedSafeArea(bitmap, rotation)`: the largest upright rectangle inside the rotated photo. Both are set on the stage by [`public/ui/stage-crop.js`](../public/ui/stage-crop.js), and both belong to one photo: looks and "Apply to all" leave them alone.
 
 ### LOOK_KEYS and presets
 
@@ -145,7 +150,7 @@ User-overrideable cfg fields and their valid ranges:
 - `captionOverlayTextLift` (0–120) — when overlay is on, floats the text up within the gradient.
 - `tornJitter` / `tornStep` / `tornEdgeOpacity` — `torn` frame's procedural-tear knobs.
 - `filmMfAge` (0–1, or `null`) — `film-mf` vintage-aging composite scalar.
-- `paddingTop` / `paddingRight` / `paddingBottom` / `paddingLeft` (0–300, or `null`) — per-edge padding overrides (1.1+, set via Compose mode). When non-null, the override WINS on that edge — frame's `topPaddingBoost` / `bottomPaddingBoost` and aspect's `bottomPaddingBias` are bypassed for that edge alone. Frame switch resets all four to null. Each frame may declare a `minPadding: { top?, right?, bottom?, left? }` soft minimum (warning when violated, never clamped).
+- `paddingTop` / `paddingRight` / `paddingBottom` / `paddingLeft` (0–300, or `null`) — per-edge padding overrides (1.1+, set with the margin sliders in the Edit tab). When non-null, the override WINS on that edge — frame's `topPaddingBoost` / `bottomPaddingBoost` and aspect's `bottomPaddingBias` are bypassed for that edge alone. Frame switch resets all four to null. Each frame may declare a `minPadding: { top?, right?, bottom?, left? }` soft minimum (warning when violated, never clamped).
 
 ## Caption template system
 

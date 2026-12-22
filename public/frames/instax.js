@@ -102,7 +102,7 @@
     bg: { type: 'solid', color: TINT_COLORS.pure },
     textStyle: 'dark',
     layout: { extraBottom: 240, fgYBoost: -120, radiusOverride: 4 },
-    // Compose-mode soft minimum — instant-print bottom slab is the
+    // Soft minimum — instant-print bottom slab is the
     // signature visual element of this frame. Below ~100 the caption
     // strip cramps into the photo bottom edge.
     minPadding: { bottom: 100 },

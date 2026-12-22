@@ -8,16 +8,17 @@
   'use strict';
 
   const TABS = ['edit', 'caption', 'stickers', 'collage'];
-  const FIXED_HEIGHT = { export: 'high' };
+  const FIXED_HEIGHT = { export: 'high', crop: 'low' };
   const TEXT_FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=file]), select, textarea';
   const DRAG_PX = 24, PULL_PX = 40, EDGE_PX = 8;
   const KEYBOARD_PX = 120;   // less than this is a browser bar
 
   // sideDock, phone: media queries, the same as in styles.css
   // hasPhotos(): something would be lost by leaving
-  // shown(page): another page is open
+  // leaving(): another page is about to open
+  // shown(page): it is open
   // say(key): shows a message
-  function createPanel({ sideDock, phone, hasPhotos, shown, say }) {
+  function createPanel({ sideDock, phone, hasPhotos, leaving, shown, say }) {
     const root = document.getElementById('panel');
     const body = document.getElementById('panel-body');
     const tabBar = document.getElementById('panel-tabs');
@@ -50,6 +51,7 @@
     }
     function show(next) {
       if (next === page) return;
+      leaving();
       closeMenu();
       scrolled[page] = body.scrollTop;
       const isTab = TABS.includes(next);
