@@ -23,6 +23,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> ui/toast.js        (messages on the photo)           │
 │             → <script> ui/panel.js        (pages, menus, keys, Back)        │
 │             → <script> ui/stage-crop.js   (crop and rotation on the stage)  │
+│             → <script> ui/stage-seal.js   (the sticker on the stage)         │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)       │
@@ -41,7 +42,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`, more on a large stage) | live UI preview while the user adjusts sliders |
 | `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-resolution export, returns a Blob |
 
-Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG seals. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
+Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG stickers. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
 
 Browser GPU does the heavy lifting:
 
@@ -73,6 +74,10 @@ Switching the active photo in the roll or with J/K re-syncs **all** controls to 
 ### Crop and rotation
 
 `cfg.rotation` is in degrees clockwise. `cfg.crop` is `null` or `{ x, y, w, h }` in 0–1, measured in `R.inscribedSafeArea(bitmap, rotation)`: the largest upright rectangle inside the rotated photo. Both are set on the stage by [`public/ui/stage-crop.js`](../public/ui/stage-crop.js), and both belong to one photo: looks and "Apply to all" leave them alone.
+
+### Sticker
+
+`cfg.customLogo` is `null` or `{ data, type, cx, cy, scale, rotation, flipH, blend, opacity }`: one SVG or PNG, drawn last. `cx` and `cy` are its middle and `scale` its width, all as fractions of the whole canvas, so it may also lie on the frame. There is one sticker for all photos: every change is written to each of them, to the draft and to `localStorage`. It is moved, sized and turned on the photo by [`public/ui/stage-seal.js`](../public/ui/stage-seal.js).
 
 ### LOOK_KEYS and presets
 

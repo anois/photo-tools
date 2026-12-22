@@ -62,7 +62,7 @@ function defaultCfg() {
     // edge. 0 = caption text sits at the very bottom (legacy behavior).
     captionOverlayTextLift: 0,
     // Frameless mode (1.12.0+): true = the canvas IS the photo — no padding,
-    // caption, badge, decoration, or shadow; frame.fx + seal still apply.
+    // caption, badge, decoration, or shadow; frame.fx + sticker still apply.
     // "What product do I want" rather than "how is this frame tuned", so it
     // deliberately SURVIVES frame switches (like aspect, unlike bg*/shadow*).
     frameless: false,
@@ -81,12 +81,13 @@ function defaultCfg() {
     // this image (blurred + tinted with the frame's saturation/brightness/
     // darken) replaces the self-image bg. null = use the photo itself.
     customBg: null,
-    // User-uploaded seal/signature image, freely placed over the whole canvas
+    // The user's sticker, an image freely placed over the whole canvas
     // (photo OR frame margin/caption) as the last compose layer. null = none;
     // otherwise v2 shape { data: dataURL, type: 'svg'|'png', cx, cy (norm
     // canvas center 0..1), scale (frac of canvas width 0.02–0.60), rotation
     // (deg), flipH (bool), blend ('normal'|'multiply'|'screen'|'overlay'|
-    // 'darken'|'lighten'), opacity 0.2–1 }. Placement edited in #seal-modal.
+    // 'darken'|'lighten'), opacity 0.2–1 }. Edited in the
+    // Stickers tab.
     customLogo: null,
     // Collage mode. null = single photo; otherwise { layout: 'h2'|'v2'|
     // 'h3'|'v3'|'2x2' }. Partner Files themselves aren't part of cfg
@@ -178,14 +179,11 @@ const els = {
   lookPasteBtn: document.getElementById('look-paste-btn'),
   infoFields: document.getElementById('info-fields'),
   signatureInput: document.getElementById('signature-input'),
-  signaturePreview: document.getElementById('signature-preview'),
+  stickersPage: document.getElementById('page-stickers'),
   signaturePreviewImg: document.getElementById('signature-preview-img'),
   signatureClearBtn: document.getElementById('signature-clear-btn'),
-  signatureOpacity: document.getElementById('signature-opacity'),
-  signatureOpacityVal: document.getElementById('signature-opacity-val'),
   sealBlendSeg: document.getElementById('seal-blend-seg'),
   sealFlipToggle: document.getElementById('seal-flip-toggle'),
-  sealPlaceBtn: document.getElementById('seal-place-btn'),
   collageLayout: document.getElementById('collage-layout'),
   collageSlots: document.getElementById('collage-slots'),
   changelogBtn: document.getElementById('changelog-btn'),
@@ -237,24 +235,17 @@ const panel = window.createPanel({
   sideDock: matchMedia(SIDE_DOCK),
   phone: matchMedia(PHONE_QUERY),
   hasPhotos: () => state.files.length > 0,
-  leaving: () => crop.flush(),
-  shown(page) {
+  leaving: () => endGestures(),
+  shown() {
     if (benchStrip.active) TESTSTRIP.exit();
     if (benchLive.isOn()) benchLive.exit();
-    setTool(page === 'crop' ? 'crop' : null);
+    refreshTool();
     TESTSTRIP.refresh();
     showChosen();
     paintTiles();   // also stops a run for a page that is gone
   },
   say: (key) => setStatus(key, 'long')
 });
-
-// Number + dim unit ('70 px' rendered as `70` strong + `PX` dim·smaller).
-// Pass null/empty unit for unitless values; falls back to plain textContent.
-function setReadoutNum(el, value, unit) {
-  if (unit) el.innerHTML = String(value) + '<span class="ru">' + unit + '</span>';
-  else el.textContent = String(value);
-}
 
 function refreshLocaleSensitive() {
   TOAST.repaint();
@@ -385,6 +376,7 @@ function previewRoom() {
 let held = null;
 function showHeld(bitmap) {
   held = bitmap;
+  els.canvasPane.dataset.held = '';
   if (!state.rendering) paintHeld();
 }
 function paintHeld() {
@@ -395,6 +387,7 @@ function paintHeld() {
 function endHeld() {
   if (!held) return;
   held = null;
+  delete els.canvasPane.dataset.held;
   if (state.activeIdx >= 0) requestRender();
 }
 
@@ -441,7 +434,7 @@ async function doRender() {
     pictureOf = active;
     paintSideNote();
     els.previewLoading.hidden = true;
-    if (!stage.tool && !state.pendingRender && !renderRAF) delete els.canvasPane.dataset.tool;
+    if (stage.tool !== 'crop' && !state.pendingRender && !renderRAF) showTool();
     if (held) {
       state.pendingRender = false;   // letting go asks for a new one
       paintHeld();
@@ -470,8 +463,10 @@ function requestRender() {
   syncLookValueDisplay();
   refreshCropButton();
   HISTORY.noteSoon();
+  refreshTool();
   if (state.activeIdx < 0 || !state.logos) return;
   if (stage.tool === 'crop') { crop.paint(state.files[state.activeIdx]); return; }
+  if (stage.tool === 'seal') seal.paint();
   // Test-strip build window: the ladder drives the real sliders (their
   // handlers write cfg + call here), but those frames must never race the
   // strip composite — the strip IS the render for this interaction.
@@ -480,28 +475,58 @@ function requestRender() {
   renderRAF = requestAnimationFrame(() => { renderRAF = 0; doRender(); });
 }
 
+// ─── Label on the stage ─────────────────────────────────────────────────
+// Which knob is in hand and its value, or a hint. At the top of the stage, or
+// at its bottom while the strip has its values at the top of the picture.
+const stageLabel = (() => {
+  const el = document.getElementById('stage-label');
+  const key = document.getElementById('stage-label-key');
+  const val = document.getElementById('stage-label-val');
+  let timer = 0;
+  return {
+    show(name, value, atBottom = false) {
+      clearTimeout(timer);
+      key.textContent = name;
+      val.textContent = value;
+      el.classList.toggle('at-bottom', atBottom);
+      el.classList.add('is-on');
+    },
+    value(v) { val.textContent = v; },
+    hide(after = 0) {
+      clearTimeout(timer);
+      timer = setTimeout(() => el.classList.remove('is-on'), after);
+    }
+  };
+})();
+
 // ─── Tools on the stage ─────────────────────────────────────────────────
-// tool: what takes the place of the picture and gets the fingers there, 'crop'
-// or null. busy: a gesture is trying values out; cfg must not be noted, and
-// the photo must not change, until it ends.
+// tool: what gets the fingers there: 'crop', in place of the picture, 'seal',
+// around the sticker, or null. busy: a gesture is trying values out; cfg must
+// not be noted, and the photo must not change, until it ends.
 const stage = { tool: null, busy: false };
 function stageDrag(on) {
   stage.busy = benchDrag.live = on;
   if (!on) requestRender();
 }
-function setTool(tool) {
-  if (stage.tool === tool) return;
+function refreshTool() {
+  const page = panel.page();
+  const tool = page === 'crop' ? 'crop'
+    : page === 'stickers' && state.activeIdx >= 0 && activeCfg().customLogo?.data ? 'seal' : null;
   const before = stage.tool;
+  if (tool === before) return;
   stage.tool = tool;
   if (tool) {
     exitPeek();
     __resetZoom(false);
-    els.canvasPane.dataset.tool = tool;
   }
   if (before === 'crop') crop.leave();
-  // The tool stays in view until the new picture is there, see doRender.
-  if (state.activeIdx < 0) delete els.canvasPane.dataset.tool;
+  // The crop stays in view until the new picture is there, see doRender.
+  if (before !== 'crop' || state.activeIdx < 0) showTool();
   requestRender();
+}
+function showTool() {
+  if (stage.tool) els.canvasPane.dataset.tool = stage.tool;
+  else delete els.canvasPane.dataset.tool;
 }
 
 const crop = window.createStageCrop({
@@ -517,6 +542,28 @@ document.getElementById('crop-done').addEventListener('click', () => panel.close
 document.addEventListener('phototools:photo-switched', () => {
   if (stage.tool === 'crop') crop.paint(state.files[state.activeIdx]);
 });
+
+const seal = window.createStageSeal({
+  picture: els.canvas,
+  image: els.signaturePreviewImg,
+  current: () => activeCfg().customLogo,
+  mayStart: () => stage.tool === 'seal' && !held && !__peekActive && !benchDrag.live && !benchStrip.busy,
+  drag: stageDrag,
+  tryOut(sticker) {
+    activeCfg().customLogo = { ...sticker };
+    syncSignatureFromCfg(activeCfg());
+    requestRender();
+  },
+  keep: setSeal,
+  remove: removeSeal,
+  begin: () => HISTORY.begin(),
+  label: stageLabel
+});
+// Before the roll, the page or the history changes.
+function endGestures() {
+  crop.flush();
+  seal.flush();
+}
 
 // ─── Lights-down proofing · S0 bench-slider drag state ──────────────────
 // Every slider of the panel gets the same drag lifecycle: while a
@@ -569,30 +616,6 @@ function benchEndDrag() {
   }, BENCH_SETTLE_MS);
   benchLive.release();
 }
-
-// ─── Label on the stage ─────────────────────────────────────────────────
-// Which knob is in hand and its value, or a hint. At the top of the stage, or
-// at its bottom while the strip has its values at the top of the picture.
-const stageLabel = (() => {
-  const el = document.getElementById('stage-label');
-  const key = document.getElementById('stage-label-key');
-  const val = document.getElementById('stage-label-val');
-  let timer = 0;
-  return {
-    show(name, value, atBottom = false) {
-      clearTimeout(timer);
-      key.textContent = name;
-      val.textContent = value;
-      el.classList.toggle('at-bottom', atBottom);
-      el.classList.add('is-on');
-    },
-    value(v) { val.textContent = v; },
-    hide(after = 0) {
-      clearTimeout(timer);
-      timer = setTimeout(() => el.classList.remove('is-on'), after);
-    }
-  };
-})();
 
 // ─── Lights-down proofing · B「关灯看样」+ C label ─────────────────────────
 // Grip a knob and the bench disappears entirely: 60ms after pointerdown
@@ -888,8 +911,9 @@ const TESTSTRIP = (() => {
     const min = Number(el.min), max = Number(el.max);
     const orig = el.value;
     // The knob's own handler may write more than its field (Padding clears the
-    // four edges), so the whole cfg is put back afterwards.
+    // four edges, the sticker is on every photo), so all of it is put back.
     const cfg = activeCfg(), before = cloneCfg(cfg);
+    const stickers = [state.draftCfg, ...state.files.map((f) => f.cfg)].map((c) => [c, c.customLogo]);
     const vals = [], labs = [], cfgs = [];
     benchStrip.busy = true;
     try {
@@ -908,6 +932,7 @@ const TESTSTRIP = (() => {
       el.value = orig;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       Object.assign(cfg, before);
+      for (const [c, sticker] of stickers) c.customLogo = sticker;
       syncControlsFromCfg(cfg);
     } finally {
       benchStrip.busy = false;
@@ -1194,38 +1219,22 @@ function renderCollageSlots(layout, active) {
   }
 }
 
-// Sync the ❖ Seal tool panel (imprint preview + blend seg + flip toggle +
-// opacity + Place CTA) from cfg.customLogo. Position / scale / rotation are
-// NOT shown here — they're edited by direct manipulation in #seal-modal.
+// The Stickers page. Without a sticker there is only the field to choose one.
+let stickerShown = '';
 function syncSignatureFromCfg(cfg) {
-  const cl = cfg.customLogo;
-  const has = !!(cl && cl.data);
-  els.signaturePreview.hidden = !has;
-  els.signaturePreviewImg.src = has ? cl.data : '';
-  // Blend seg
-  const blend = has && cl.blend ? cl.blend : 'normal';
-  if (els.sealBlendSeg) {
-    els.sealBlendSeg.querySelectorAll('button').forEach((b) => {
-      const on = b.dataset.val === blend;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-checked', on ? 'true' : 'false');
-      b.disabled = !has;
-    });
+  const sticker = cfg.customLogo, has = !!sticker?.data;
+  for (const e of els.stickersPage.querySelectorAll('[data-with-sticker]')) e.hidden = !has;
+  for (const e of els.stickersPage.querySelectorAll('[data-without-sticker]')) e.hidden = has;
+  if (!has) return;
+  // The same picture again would be decoded again.
+  if (sticker.data !== stickerShown) els.signaturePreviewImg.src = stickerShown = sticker.data;
+  for (const k of SEAL_KNOBS) {
+    const v = sticker[k.key] ?? k.rest;   // some old looks lack the opacity
+    k.slider.value = v;
+    k.readout.textContent = k.text(v);
   }
-  // Flip toggle
-  if (els.sealFlipToggle) {
-    const flipped = !!(has && cl.flipH);
-    els.sealFlipToggle.classList.toggle('active', flipped);
-    els.sealFlipToggle.setAttribute('aria-pressed', flipped ? 'true' : 'false');
-    els.sealFlipToggle.disabled = !has;
-  }
-  // Opacity meter
-  const opacity = has ? (cl.opacity != null ? cl.opacity : 1) : 1;
-  els.signatureOpacity.value = opacity;
-  setReadoutNum(els.signatureOpacityVal, Math.round(opacity * 100), '%');
-  els.signatureOpacity.disabled = !has;
-  // Place CTA — only usable once a seal is loaded.
-  if (els.sealPlaceBtn) els.sealPlaceBtn.disabled = !has;
+  setSegActive(els.sealBlendSeg, sticker.blend);
+  els.sealFlipToggle.setAttribute('aria-checked', sticker.flipH);
 }
 
 // Migrate persisted customLogo schemas to the current v2 shape (1.11.0):
@@ -1233,7 +1242,7 @@ function syncSignatureFromCfg(cfg) {
 //   v1: { data, type, position: { anchor, dx, dy }, scale(fg-rel), opacity }
 //   v2: { data, type, cx, cy (norm canvas center), scale(canvas-rel),
 //         rotation, flipH, blend, opacity }
-// The seal moved from a 9-anchor, fg-clipped overlay to a freely-placed,
+// It moved from a 9-anchor, fg-clipped overlay to a freely-placed,
 // whole-canvas watermark. Migration maps the old anchor → a normalized
 // canvas center (table mirrors render.js legacyAnchorCenter, biased inward
 // to approximate the old ~20px margin), folds dx/dy (base-1440 px) into
@@ -1287,7 +1296,7 @@ function setSegActive(seg, val) {
 
 // ─── File selection ──────────────────────────────────────────────────────
 async function selectFile(idx) {
-  crop.flush();
+  endGestures();
   state.activeIdx = idx;
   renderRail();
   document.dispatchEvent(new CustomEvent('phototools:photo-switched'));
@@ -1315,6 +1324,7 @@ function clearActivePreview() {
   benchProof.drop();
   exitPeek();
   TESTSTRIP.refresh();
+  refreshTool();
   paintTiles();
   refreshExportButtons();
   if (['export', 'crop'].includes(panel.page())) panel.close();
@@ -1325,7 +1335,7 @@ function clearActivePreview() {
 // history, which revokes its blob URL once nothing can bring it back. Used by
 // the rail context menu (right-click on desktop, long-press on mobile).
 function removeFile(idx) {
-  crop.flush();
+  endGestures();
   if (idx < 0 || idx >= state.files.length) return;
   const wasActive = idx === state.activeIdx;
   const [removed] = state.files.splice(idx, 1);
@@ -1447,7 +1457,7 @@ async function mergeFiles(newFiles) {
 
 // Every import ends here: add the photos, show the first new one.
 async function importFiles(files) {
-  crop.flush();
+  endGestures();
   const wasEmpty = !state.files.length;
   const arrived = await mergeFiles(files);
   renderRail();
@@ -1964,9 +1974,10 @@ function exportsLocation(f) {
   return !f.heicSource && !!f.normalized && f.normalized.latitude != null;
 }
 
-// ─── Signature (custom-logo) wiring ─────────────────────────────────────
-// Upload propagates the new image to draftCfg + every loaded photo + localStorage.
-// Per-photo position / size / opacity remain editable on the active cfg only.
+// ─── Sticker ────────────────────────────────────────────────────────────
+// `customLogo` in cfg, "signature" and "seal" in older names. There is one,
+// the same on every photo: each change goes to all of them, to the draft and
+// to localStorage.
 const SIGNATURE_STORAGE_KEY = 'phototools.customLogo';
 const SIGNATURE_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -1981,7 +1992,7 @@ function readSignatureFile(file) {
 
 // Many hand-authored SVGs ship with only a viewBox and no width/height attrs.
 // Chrome's createImageBitmap rejects such blobs, which silently nukes the
-// signature in batch export (the worker has no HTMLImageElement fallback).
+// sticker in batch export (the worker has no HTMLImageElement fallback).
 // Patching the dataURL once at upload time is cheaper and more robust than
 // guarding every decode site downstream.
 function ensureSvgDimensions(dataURL) {
@@ -2014,7 +2025,7 @@ function ensureSvgDimensions(dataURL) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out);
 }
 
-// Seal and custom background survive a reload.
+// Sticker and custom background survive a reload.
 function storeImage(key, payload) {
   try {
     if (payload) localStorage.setItem(key, JSON.stringify(payload));
@@ -2027,8 +2038,19 @@ function applyCustomLogoEverywhere(payload) {
   for (const f of state.files) {
     f.cfg.customLogo = payload ? { ...payload } : null;
   }
-  storeImage(SIGNATURE_STORAGE_KEY, payload);
+  if (!benchStrip.busy) storeImage(SIGNATURE_STORAGE_KEY, payload);   // the strip only looks
 }
+function setSeal(sticker) {
+  applyCustomLogoEverywhere(sticker);
+  syncSignatureFromCfg(activeCfg());
+  requestRender();
+}
+function removeSeal() {
+  setSeal(null);
+  els.signatureInput.focus({ preventScroll: true });   // what had the focus is gone
+  setStatus('status.sealRemoved');
+}
+const SEAL_PLACE = { cx: 0.85, cy: 0.88, scale: 0.10, rotation: 0 };
 
 els.signatureInput.addEventListener('change', async () => {
   const file = els.signatureInput.files && els.signatureInput.files[0];
@@ -2042,23 +2064,8 @@ els.signatureInput.addEventListener('change', async () => {
     const raw = await readSignatureFile(file);
     const data = ensureSvgDimensions(raw);
     const type = /^data:image\/svg/i.test(data) ? 'svg' : 'png';
-    // Re-uploading swaps the image but keeps the existing placement/look
-    // (v2 fields). A fresh upload defaults to a modest bottom-right seal.
-    const prev = activeCfg().customLogo;
-    const payload = {
-      data: data,
-      type: type,
-      cx:       prev && prev.cx != null ? prev.cx : 0.85,
-      cy:       prev && prev.cy != null ? prev.cy : 0.88,
-      scale:    prev && prev.scale != null ? prev.scale : 0.10,
-      rotation: prev && prev.rotation != null ? prev.rotation : 0,
-      flipH:    prev ? !!prev.flipH : false,
-      blend:    prev && prev.blend ? prev.blend : 'normal',
-      opacity:  prev && prev.opacity != null ? prev.opacity : 1
-    };
-    applyCustomLogoEverywhere(payload);
-    syncSignatureFromCfg(activeCfg());
-    requestRender();
+    // Another image takes the place and the look of the one before.
+    setSeal({ ...SEAL_PLACE, flipH: false, blend: 'normal', opacity: 1, ...activeCfg().customLogo, data, type });
     setStatus('status.signatureLoaded');
   } catch (err) {
     console.error('[signature]', err);
@@ -2066,55 +2073,33 @@ els.signatureInput.addEventListener('change', async () => {
   }
 });
 
-els.signatureClearBtn.addEventListener('click', () => {
-  applyCustomLogoEverywhere(null);
-  syncSignatureFromCfg(activeCfg());
-  requestRender();
-  setStatus('status.sealRemoved');
-});
+els.signatureClearBtn.addEventListener('click', removeSeal);
 
-// The seal is a single GLOBAL identity (1.11.0): any field edit cascades to
-// every photo + draftCfg + localStorage. patchSeal merges a partial change
-// into the current seal object and re-commits it globally.
 function patchSeal(patch) {
-  const cur = activeCfg().customLogo;
-  if (!cur || !cur.data) return;
-  applyCustomLogoEverywhere({ ...cur, ...patch });
+  const sticker = activeCfg().customLogo;
+  if (sticker) setSeal({ ...sticker, ...patch });
 }
-
-// Blend-mode seg (normal / multiply / screen / overlay / darken / lighten).
-els.sealBlendSeg.querySelectorAll('button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (!activeCfg().customLogo) return;
-    patchSeal({ blend: btn.dataset.val });
-    syncSignatureFromCfg(activeCfg());
-    requestRender();
+const SEAL_KNOBS = [
+  { id: 'signature-opacity', key: 'opacity', rest: 1, text: (v) => Math.round(v * 100) + '%' },
+  { id: 'seal-size', key: 'scale', rest: SEAL_PLACE.scale, text: (v) => Math.round(v * 100) + '%' },
+  { id: 'seal-angle', key: 'rotation', rest: SEAL_PLACE.rotation, text: (v) => Math.round(v) + '°' }
+].map((k) => ({ ...k, slider: document.getElementById(k.id), readout: document.getElementById(k.id + '-val') }));
+for (const { key, rest, slider, readout } of SEAL_KNOBS) {
+  slider.addEventListener('input', () => patchSeal({ [key]: Number(slider.value) }));
+  readout.addEventListener('click', () => patchSeal({ [key]: rest }));
+}
+for (const [id, by] of [['seal-left', -90], ['seal-right', 90]]) {
+  document.getElementById(id).addEventListener('click', () => {
+    const angle = activeCfg().customLogo.rotation + by;
+    patchSeal({ rotation: angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle });
   });
+}
+document.getElementById('seal-reset').addEventListener('click', () => patchSeal(SEAL_PLACE));
+els.sealFlipToggle.addEventListener('click', () => patchSeal({ flipH: !activeCfg().customLogo.flipH }));
+els.sealBlendSeg.addEventListener('click', (e) => {
+  const blend = e.target.closest('button')?.dataset.val;
+  if (blend) patchSeal({ blend });
 });
-
-// Flip-horizontal toggle.
-els.sealFlipToggle.addEventListener('click', () => {
-  const cur = activeCfg().customLogo;
-  if (!cur || !cur.data) return;
-  patchSeal({ flipH: !cur.flipH });
-  syncSignatureFromCfg(activeCfg());
-  requestRender();
-});
-
-els.signatureOpacity.addEventListener('input', () => {
-  if (!activeCfg().customLogo) return;
-  const v = Number(els.signatureOpacity.value);
-  patchSeal({ opacity: v });
-  setReadoutNum(els.signatureOpacityVal, Math.round(v * 100), '%');
-  requestRender();
-});
-
-// "Place on canvas…" CTA → opens the direct-manipulation #seal-modal.
-els.sealPlaceBtn.addEventListener('click', () => {
-  if (els.sealPlaceBtn.disabled) return;
-  if (window.SealPlace) window.SealPlace.open();
-});
-
 
 // ─── Collage (2–4 photos in one frame) wiring ───────────────────────────
 els.collageLayout.addEventListener('click', (e) => {
@@ -2129,7 +2114,7 @@ els.collageLayout.addEventListener('click', (e) => {
   requestRender();
 });
 
-// Hydrate from localStorage on boot so a returning user finds their signature
+// Hydrate from localStorage on boot so a returning user finds their sticker
 // pre-loaded. Falls through silently when storage is unavailable or empty.
 (function hydrateSignature() {
   try {
@@ -2401,7 +2386,7 @@ function refreshHistoryButtons() {
 
 function travel(direction) {   // 'undo' | 'redo'
   if (stage.busy) return;
-  crop.flush();
+  endGestures();
   const { customLogo, customBg } = state.draftCfg;
   const before = state.files[state.activeIdx];
   const step = HISTORY[direction]();
@@ -2485,7 +2470,7 @@ document.addEventListener('keydown', (e) => {
 // button below the panel. Entering twice or leaving twice does nothing.
 let __peekActive = false;
 async function enterPeek() {
-  if (__peekActive || stage.tool === 'crop') return;
+  if (__peekActive || stage.busy || stage.tool === 'crop') return;
   if (state.activeIdx < 0) return;
   const f = state.files[state.activeIdx];
   if (!f || !f.file) return;
@@ -2587,6 +2572,12 @@ function __resetZoom(animated) {
   }
   pane.addEventListener('touchstart', (e) => {
     if (stage.tool === 'crop') return;
+    // Two fingers belong to the sticker; one held still shows the original.
+    if (stage.tool === 'seal' && e.touches.length > 1) {
+      active = false;
+      clearTimeout(peekTimer);
+      return;
+    }
     if (e.touches.length === 2) {
       // Begin pinch — cancel any in-progress single-finger gesture.
       active = false;
@@ -2692,7 +2683,7 @@ function __resetZoom(animated) {
     active = false;
     clearTimeout(peekTimer);
     if (__peekActive) { exitPeek(); return; }
-    if (!e.changedTouches.length) return;
+    if (stage.tool === 'seal' || !e.changedTouches.length) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
@@ -2709,7 +2700,7 @@ function __resetZoom(animated) {
   els.canvasStage.addEventListener('wheel', (e) => {
     if (state.activeIdx < 0) return;
     e.preventDefault();
-    if (benchStrip.active) return;
+    if (benchStrip.active || stage.tool === 'seal') return;
     const by = -e.deltaY * (e.deltaMode ? 30 : 1) * (e.ctrlKey ? 0.01 : 0.002);
     const z = Math.exp(Math.max(-0.25, Math.min(0.25, by)));
     if (stage.tool === 'crop') { crop.wheel(z, e); return; }
@@ -2783,7 +2774,7 @@ function __resetZoom(animated) {
   function target(e) {
     if (dialogOpen()) return null;
     if (e.target.matches?.('input[type=file]')) return 'field';
-    return e.target.closest?.('.file-drop, .sealcard-press') ? null : 'import';
+    return e.target.closest?.('.file-drop') ? null : 'import';
   }
   const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   for (const type of ['dragenter', 'dragover']) window.addEventListener(type, (e) => {
@@ -2875,7 +2866,7 @@ function refreshExportButtons() {
 }
 
 async function runExport(active = state.files[state.activeIdx]) {
-  crop.flush();
+  endGestures();
   if (!active || exporting) return;
   exporting = true;
   refreshExportButtons();
@@ -2904,7 +2895,7 @@ els.exportBtn.addEventListener('click', () => panel.show('export'));
 els.exportOneBtn.addEventListener('click', () => runExport());
 
 async function runBatch() {
-  crop.flush();
+  endGestures();
   if (state.files.length === 0 || exporting) return;
   exporting = true;
   refreshExportButtons();
@@ -4834,349 +4825,6 @@ function showUpdateBanner(waitingSw) {
     window.I18N.onChange(() => renderGuide(formCfg.provider));
   }
   applyHashS3IfPresent();
-})();
-
-// Room left for the picture on the Seal stage. On phones the controls
-// share the stage: stacked under the picture in portrait, in a side column
-// (reserved as padding) in landscape.
-function stageRoom(stage) {
-  const cs = getComputedStyle(stage);
-  let w = (stage.clientWidth || window.innerWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  let h = stage.clientHeight || window.innerHeight;
-  if (window.matchMedia(PHONE_QUERY).matches) {
-    stage.querySelectorAll('.compose-rot-bar, .compose-mobile-actions').forEach((bar) => {
-      if (bar.offsetHeight && getComputedStyle(bar).position !== 'absolute') h -= bar.offsetHeight;
-    });
-  }
-  return { w, h };
-}
-
-// ── SEAL_PLACE — direct-manipulation seal placement (#seal-modal, 1.11.0) ──
-// The seal is canvas-normalized (cx/cy/scale over the WHOLE canvas), so the
-// displayed canvas CSS box IS the coordinate space — positioning needs no
-// layout coupling. Drag the body to
-// move, corners/pinch to scale, knob/twist/rot-bar to rotate. Apply cascades
-// the working seal GLOBALLY via applyCustomLogoEverywhere. Uses the canonical snapshotCfgForRender projection.
-(function () {
-  'use strict';
-  const dlg = document.getElementById('seal-modal');
-  if (!dlg) return;
-  const el = {
-    stage: document.getElementById('seal-stage'),
-    stageInner: document.getElementById('seal-stage-inner'),
-    canvas: document.getElementById('seal-canvas'),
-    box: document.getElementById('seal-box'),
-    hint: document.getElementById('seal-hint'),
-    hud: document.getElementById('seal-hud'),
-    hudKey: document.getElementById('seal-hud-key'),
-    hudVal: document.getElementById('seal-hud-val'),
-    hudUnit: document.getElementById('seal-hud-unit'),
-    rotSlider: document.getElementById('seal-rot-slider'),
-    rotBarVal: document.getElementById('seal-rot-bar-val'),
-    rotCcw: document.getElementById('seal-rot-ccw'),
-    rotCw: document.getElementById('seal-rot-cw'),
-    rotZero: document.getElementById('seal-rot-zero'),
-    benchPos: document.getElementById('seal-bench-pos'),
-    benchSize: document.getElementById('seal-bench-size'),
-    benchRot: document.getElementById('seal-bench-rot'),
-    close: document.getElementById('seal-close'),
-    cancel: document.getElementById('seal-cancel'),
-    apply: document.getElementById('seal-apply'),
-    mobileActions: document.getElementById('seal-mobile-actions'),
-    mobileCancel: document.getElementById('seal-mobile-cancel'),
-    mobileApply: document.getElementById('seal-mobile-apply'),
-    resetPlace: document.getElementById('seal-reset-place')
-  };
-  const SEAL = { open: false, working: null, imgAspect: 1, renderRAF: 0,
-                 dragging: false, settleTimer: 0, cssW: 0, cssH: 0, freeRotate: false };
-  const SCALE_REST = 0.5, SCALE_DRAG = 0.2;
-  let rendering = false, pending = false;
-
-  const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
-  const isMobile = () => window.matchMedia(PHONE_QUERY).matches;
-
-  // ── render the live composition (with the working seal) onto the stage ──
-  function requestSealRender() {
-    if (!SEAL.open) return;
-    if (SEAL.renderRAF) return;
-    SEAL.renderRAF = requestAnimationFrame(() => { SEAL.renderRAF = 0; doRenderStage(); });
-  }
-  async function doRenderStage() {
-    if (rendering) { pending = true; return; }
-    rendering = true;
-    try {
-      const active = state.files[state.activeIdx];
-      if (!active) return;
-      const proj = snapshotCfgForRender(activeCfg());
-      proj.customLogo = SEAL.working;   // show the seal in place as we edit it
-      await CR.renderPreview(el.canvas, {
-        file: active.file,
-        partnerFiles: active.partnerFiles,
-        cfg: proj,
-        normExif: buildCurrentExif(),
-        logos: state.logos,
-        fontFaceCss: state.fontFaceCss,
-        customScale: SEAL.dragging ? SCALE_DRAG : SCALE_REST
-      });
-      fitCanvas();
-      updateBox();
-    } catch (err) {
-      console.error('[seal render]', err);
-    } finally {
-      rendering = false;
-      if (pending) { pending = false; requestSealRender(); }
-    }
-  }
-
-  // Fit the rendered canvas (drawing buffer aspect) into the stage with margin.
-  function fitCanvas() {
-    const bw = el.canvas.width, bh = el.canvas.height;
-    if (!bw || !bh) return;
-    const room = stageRoom(el.stage);
-    const margin = isMobile() ? 14 : 84;
-    const fit = Math.min((room.w - margin * 2) / bw, (room.h - margin * 2) / bh);
-    const cssW = Math.max(40, bw * fit), cssH = Math.max(40, bh * fit);
-    SEAL.cssW = cssW; SEAL.cssH = cssH;
-    el.canvas.style.width = cssW + 'px';
-    el.canvas.style.height = cssH + 'px';
-    el.stageInner.style.width = cssW + 'px';
-    el.stageInner.style.height = cssH + 'px';
-  }
-
-  // ── selection-box overlay (mirrors customLogoRect but in display px) ──
-  function updateBox() {
-    const s = SEAL.working;
-    if (!s || !s.data || !SEAL.cssW) { el.box.hidden = true; return; }
-    el.box.hidden = false;
-    const ar = SEAL.imgAspect || 1;
-    const wpx = Math.max(10, clamp(Number(s.scale) || 0.1, 0.02, 0.60) * SEAL.cssW);
-    const hpx = wpx / ar;
-    const cx = clamp(Number(s.cx), 0, 1) * SEAL.cssW;
-    const cy = clamp(Number(s.cy), 0, 1) * SEAL.cssH;
-    el.box.style.width = wpx + 'px';
-    el.box.style.height = hpx + 'px';
-    el.box.style.left = (cx - wpx / 2) + 'px';
-    el.box.style.top = (cy - hpx / 2) + 'px';
-    el.box.style.transform = 'rotate(' + (Number(s.rotation) || 0) + 'deg)';
-    el.benchPos.textContent = Math.round(clamp(s.cx, 0, 1) * 100) + '% · ' + Math.round(clamp(s.cy, 0, 1) * 100) + '%';
-    el.benchSize.textContent = Math.round((Number(s.scale) || 0) * 100) + '%';
-    el.benchRot.textContent = Math.round(Number(s.rotation) || 0) + '°';
-    el.rotSlider.value = String(normRotSlider(s.rotation));
-    el.rotBarVal.textContent = normRotSlider(s.rotation).toFixed(1) + '°';
-  }
-  function normRotSlider(r) {
-    const n = ((Number(r) || 0) % 360 + 360) % 360;
-    return n > 180 ? n - 360 : n;
-  }
-  function showHud(key, val, unit) {
-    el.hudKey.textContent = key;
-    el.hudVal.textContent = val;
-    el.hudUnit.textContent = unit || '';
-    el.hud.setAttribute('aria-hidden', 'false');
-  }
-  function hideHud() { el.hud.setAttribute('aria-hidden', 'true'); }
-
-  // ── pointer geometry helpers (relative to the displayed canvas) ──
-  function canvasRect() { return el.canvas.getBoundingClientRect(); }
-  function ptNorm(e) { const r = canvasRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; }
-  function ptCss(e) { const r = canvasRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-  function centerCss() { return { x: clamp(SEAL.working.cx, 0, 1) * SEAL.cssW, y: clamp(SEAL.working.cy, 0, 1) * SEAL.cssH }; }
-
-  // Is the pointer on the seal's own box, minus a rim left to the handles?
-  function insideSeal(e) {
-    const p = ptCss(e), c = centerCss();
-    const a = -(Number(SEAL.working.rotation) || 0) * Math.PI / 180;
-    const dx = p.x - c.x, dy = p.y - c.y;
-    const x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a);
-    const w = el.box.offsetWidth, h = el.box.offsetHeight;
-    const rim = Math.min(8, w * 0.15, h * 0.15);
-    return Math.abs(x) <= w / 2 - rim && Math.abs(y) <= h / 2 - rim;
-  }
-
-  function beginDrag() {
-    if (!SEAL.dragging) { SEAL.dragging = true; requestSealRender(); }
-    if (SEAL.settleTimer) { clearTimeout(SEAL.settleTimer); SEAL.settleTimer = 0; }
-  }
-  function endDrag() {
-    if (SEAL.settleTimer) clearTimeout(SEAL.settleTimer);
-    SEAL.settleTimer = setTimeout(() => {
-      SEAL.dragging = false; SEAL.settleTimer = 0; requestSealRender();
-    }, 120);
-    hideHud();
-  }
-
-  // ── gesture state ──
-  const pointers = new Map();   // pointerId → {x,y}
-  let gesture = null;           // { mode, ... }
-
-  function gestureStart(e) {
-    if (!SEAL.working || !SEAL.working.data) return;
-    // On touch the corner hit areas are larger than a small seal and would
-    // cover it, so a press on the seal itself is always a move.
-    const onSeal = insideSeal(e);
-    const isRot = !onSeal && e.target.closest && e.target.closest('[data-h="rot"]');
-    const isCorner = !onSeal && e.target.closest && e.target.closest('.seal-corner');
-    let mode = 'move';
-    if (isRot) mode = 'rotate';
-    else if (isCorner) mode = 'scale';
-    if (mode === 'move') {
-      const p = ptNorm(e);
-      gesture = { mode: 'move', grabX: p.x - clamp(SEAL.working.cx, 0, 1), grabY: p.y - clamp(SEAL.working.cy, 0, 1) };
-    } else if (mode === 'scale') {
-      const p = ptCss(e), c = centerCss();
-      gesture = { mode: 'scale', startDist: Math.max(4, Math.hypot(p.x - c.x, p.y - c.y)), startScale: Number(SEAL.working.scale) || 0.1 };
-    } else {
-      gesture = { mode: 'rotate' };
-    }
-    beginDrag();
-  }
-  function gestureMove(e) {
-    if (!gesture) return;
-    const s = SEAL.working;
-    if (pointers.size >= 2) { pinchMove(); return; }
-    if (gesture.mode === 'move') {
-      const p = ptNorm(e);
-      s.cx = clamp(p.x - gesture.grabX, 0, 1);
-      s.cy = clamp(p.y - gesture.grabY, 0, 1);
-      // soft snap to center lines (within ~1.5%)
-      if (Math.abs(s.cx - 0.5) < 0.015) s.cx = 0.5;
-      if (Math.abs(s.cy - 0.5) < 0.015) s.cy = 0.5;
-      showHud('POS', Math.round(s.cx * 100) + '·' + Math.round(s.cy * 100), '%');
-    } else if (gesture.mode === 'scale') {
-      const p = ptCss(e), c = centerCss();
-      const d = Math.hypot(p.x - c.x, p.y - c.y);
-      s.scale = clamp(gesture.startScale * (d / gesture.startDist), 0.02, 0.60);
-      showHud('SIZE', Math.round(s.scale * 100), '%');
-    } else if (gesture.mode === 'rotate') {
-      const p = ptCss(e), c = centerCss();
-      let ang = Math.atan2(p.y - c.y, p.x - c.x) * 180 / Math.PI + 90;
-      ang = ((ang % 360) + 360) % 360; if (ang > 180) ang -= 360;
-      if (!SEAL.freeRotate) {
-        for (const snap of [0, 90, 180, -90, -180]) { if (Math.abs(ang - snap) < 3) { ang = snap; break; } }
-      }
-      s.rotation = ang;
-      showHud('ANGLE', ang.toFixed(0), '°');
-    }
-    requestSealRender();
-  }
-  function pinchMove() {
-    const pts = Array.from(pointers.values());
-    if (pts.length < 2 || !gesture) return;
-    const r = canvasRect();
-    const a = pts[0], b = pts[1];
-    const dist = Math.max(4, Math.hypot(b.x - a.x, b.y - a.y));
-    const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-    const midNorm = { x: ((a.x + b.x) / 2 - r.left) / r.width, y: ((a.y + b.y) / 2 - r.top) / r.height };
-    if (!gesture.pinch) {
-      gesture.pinch = { startDist: dist, startAngle: angle, startScale: Number(SEAL.working.scale) || 0.1,
-                        startRot: Number(SEAL.working.rotation) || 0,
-                        offX: clamp(SEAL.working.cx, 0, 1) - midNorm.x, offY: clamp(SEAL.working.cy, 0, 1) - midNorm.y };
-    }
-    const g = gesture.pinch;
-    const s = SEAL.working;
-    s.scale = clamp(g.startScale * (dist / g.startDist), 0.02, 0.60);
-    let rot = g.startRot + (angle - g.startAngle);
-    rot = ((rot % 360) + 360) % 360; if (rot > 180) rot -= 360;
-    s.rotation = rot;
-    s.cx = clamp(midNorm.x + g.offX, 0, 1);
-    s.cy = clamp(midNorm.y + g.offY, 0, 1);
-    requestSealRender();
-  }
-
-  el.stageInner.addEventListener('pointerdown', (e) => {
-    if (!SEAL.open || !SEAL.working) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    try { el.stageInner.setPointerCapture(e.pointerId); } catch (_) { /* synthetic events */ }
-    if (pointers.size === 1) gestureStart(e);
-    else if (pointers.size === 2 && gesture) gesture.pinch = null;   // (re)seed pinch on next move
-    e.preventDefault();
-  });
-  el.stageInner.addEventListener('pointermove', (e) => {
-    if (!pointers.has(e.pointerId)) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    gestureMove(e);
-  });
-  function pointerEnd(e) {
-    if (!pointers.has(e.pointerId)) return;
-    pointers.delete(e.pointerId);
-    try { el.stageInner.releasePointerCapture(e.pointerId); } catch (_) {}
-    if (pointers.size < 2 && gesture) gesture.pinch = null;
-    if (pointers.size === 0) { gesture = null; endDrag(); }
-  }
-  el.stageInner.addEventListener('pointerup', pointerEnd);
-  el.stageInner.addEventListener('pointercancel', pointerEnd);
-
-  // ── rotation bar ──
-  el.rotSlider.addEventListener('input', () => {
-    if (!SEAL.working) return;
-    beginDrag();
-    SEAL.working.rotation = Number(el.rotSlider.value) || 0;
-    el.rotBarVal.textContent = (Number(el.rotSlider.value) || 0).toFixed(1) + '°';
-    requestSealRender();
-    endDrag();
-  });
-  const bumpRot = (d) => { if (!SEAL.working) return; let r = (Number(SEAL.working.rotation) || 0) + d; r = ((r % 360) + 360) % 360; if (r > 180) r -= 360; SEAL.working.rotation = r; requestSealRender(); };
-  el.rotCcw.addEventListener('click', () => bumpRot(-90));
-  el.rotCw.addEventListener('click', () => bumpRot(90));
-  el.rotZero.addEventListener('click', () => { if (SEAL.working) { SEAL.working.rotation = 0; requestSealRender(); } });
-  el.resetPlace.addEventListener('click', () => {
-    if (!SEAL.working) return;
-    SEAL.working.cx = 0.85; SEAL.working.cy = 0.88; SEAL.working.scale = 0.10; SEAL.working.rotation = 0;
-    requestSealRender();
-  });
-
-  // ── keyboard (desktop) ──
-  dlg.addEventListener('keydown', (e) => {
-    if (!SEAL.open || !SEAL.working) return;
-    if (e.key === 'Shift') { SEAL.freeRotate = true; return; }
-    const step = e.shiftKey ? 0.02 : 0.005;
-    if (e.key === 'ArrowLeft')  { SEAL.working.cx = clamp(SEAL.working.cx - step, 0, 1); requestSealRender(); e.preventDefault(); }
-    else if (e.key === 'ArrowRight') { SEAL.working.cx = clamp(SEAL.working.cx + step, 0, 1); requestSealRender(); e.preventDefault(); }
-    else if (e.key === 'ArrowUp')    { SEAL.working.cy = clamp(SEAL.working.cy - step, 0, 1); requestSealRender(); e.preventDefault(); }
-    else if (e.key === 'ArrowDown')  { SEAL.working.cy = clamp(SEAL.working.cy + step, 0, 1); requestSealRender(); e.preventDefault(); }
-  });
-  dlg.addEventListener('keyup', (e) => { if (e.key === 'Shift') SEAL.freeRotate = false; });
-
-  // ── open / close / commit ──
-  function open() {
-    const active = state.files[state.activeIdx];
-    const cur = activeCfg().customLogo;
-    if (!cur || !cur.data) return;
-    if (!active) { setStatus('sealPlace.requirePhoto', 'err'); return; }
-    SEAL.working = migrateCustomLogo({ ...cur });
-    // decode aspect for the selection box
-    SEAL.imgAspect = 1;
-    const probe = new Image();
-    probe.onload = () => { if (probe.naturalWidth && probe.naturalHeight) { SEAL.imgAspect = probe.naturalWidth / probe.naturalHeight; updateBox(); } };
-    probe.src = SEAL.working.data;
-    SEAL.open = true; SEAL.dragging = false;
-    el.mobileActions.hidden = !isMobile();
-    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
-    requestSealRender();
-  }
-  function close() { SEAL.open = false; SEAL.working = null; pointers.clear(); gesture = null; if (dlg.open) dlg.close(); }
-  function commit() {
-    if (SEAL.working) {
-      applyCustomLogoEverywhere(SEAL.working);
-      syncSignatureFromCfg(activeCfg());
-      requestRender();
-    }
-    close();
-  }
-  el.close.addEventListener('click', close);
-  el.cancel.addEventListener('click', close);
-  el.mobileCancel.addEventListener('click', close);
-  el.apply.addEventListener('click', commit);
-  el.mobileApply.addEventListener('click', commit);
-  // Esc → cancel (native dialog 'cancel'); backdrop tap → cancel.
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  window.addEventListener('resize', () => { if (SEAL.open) requestSealRender(); });
-  if (typeof ResizeObserver !== 'undefined' && el.stage) {
-    new ResizeObserver(() => { if (SEAL.open) requestSealRender(); }).observe(el.stage);
-  }
-
-  window.SealPlace = { open: open };
 })();
 
 // i18n.js fills in the static texts at this point, over the values shown for a

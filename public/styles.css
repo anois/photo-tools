@@ -55,22 +55,7 @@ html { overflow: hidden; }
   --wk-amber-hi: #e8bd88;
   --wk-amber-dim: rgba(212, 165, 116, 0.32);
   --wk-amber-faint: rgba(212, 165, 116, 0.1);
-
-  /* Darkroom tools on the photo */
-  --c-ink-0: #0a0907;
-  --c-ink-1: #14120f;
-  --c-ink-2: #1d1a16;
-  --c-ink-3: #2a2520;
-  --c-ink-4: #3a322a;
-  --c-cream: #efe8db;
-  --c-cream-mid: #a89c8b;
-  --c-cream-faint: #5a5249;
-  --c-cream-mute: #6b6259;
-  --c-amber: #d4a574;
-  --c-amber-hot: #e8b97f;
-  --c-amber-dim: #7a5f43;
-  --c-amber-glow: rgba(212, 165, 116, 0.42);
-  --c-warn: #c46a52;
+  --wk-warn: #c46a52;
 
   /* The only place that reads env(), so a test can set them by hand */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -616,6 +601,82 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
 .crop-frame [data-side^="b"]:not([data-side="b"])::before { bottom: calc(50% - 3px); border-bottom-width: 3px; }
 .crop-frame [data-side$="l"]:not([data-side="l"])::before { left: calc(50% - 3px); border-left-width: 3px; }
 .crop-frame [data-side$="r"]:not([data-side="r"])::before { right: calc(50% - 3px); border-right-width: 3px; }
+
+/* The sticker and its handles (ui/stage-seal.js). A drag anywhere moves it. */
+.stage-seal {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: move;
+  --grip: 24px;
+}
+.pane-canvas:not([data-tool="seal"]) .stage-seal,
+body[data-bench-strip="true"] .stage-seal { display: none; }   /* there the picture takes the press */
+.seal-box { position: absolute; outline: none; transition: opacity 120ms; }
+/* The picture itself is what counts while a value changes. */
+:is(body[data-bench-live="true"], .pane-canvas[data-held]) .seal-box { opacity: 0; }
+.seal-box::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+body[data-nav="keys"] .seal-box:focus::before { border-color: var(--wk-amber); box-shadow: 0 0 0 2px var(--wk-amber); }
+/* --x and --y: from the middle of the sticker. The dot is smaller than the area
+   that can be hit. */
+.seal-box [data-grip] {
+  position: absolute;
+  left: calc(50% + var(--x) - var(--grip) / 2);
+  top: calc(50% + var(--y) - var(--grip) / 2);
+  width: var(--grip);
+  height: var(--grip);
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  cursor: nwse-resize;
+}
+.seal-box [data-grip][hidden] { display: none; }
+.seal-box :is([data-grip="tr"], [data-grip="bl"]) { cursor: nesw-resize; }
+.seal-box [data-grip="turn"] { cursor: grab; }
+.is-busy .seal-box [data-grip="turn"] { cursor: grabbing; }
+.seal-box [data-grip]::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.seal-box [data-grip="turn"]::after { width: 22px; height: 22px; }
+.seal-box [data-grip] svg { grid-area: 1 / 1; z-index: 1; color: #14120f; }
+/* From a handle that is away from the sticker back to it */
+.seal-box [data-grip]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: var(--line);
+  border-top: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px rgba(0, 0, 0, 0.45);
+  transform-origin: 0 0;
+  transform: rotate(var(--to));
+}
+/* The middle of the picture, while the sticker stands on it */
+.stage-seal::before, .stage-seal::after {
+  content: '';
+  position: absolute;
+  background: var(--wk-amber);
+  opacity: 0;
+}
+.stage-seal::before { left: calc(50% - 0.5px); top: 0; bottom: 0; width: 1px; }
+.stage-seal::after { top: calc(50% - 0.5px); left: 0; right: 0; height: 1px; }
+.stage-seal.is-mid-x::before, .stage-seal.is-mid-y::after { opacity: 0.8; }
 
 /* Loading pulse — a single red dot, shutter-style */
 .preview-loading {
@@ -1268,71 +1329,6 @@ input[type="range"]::-moz-range-thumb {
 .knob-card[data-frame="film-mf"]       { --fa: #c79a55; }
 .knob-card[data-frame="slide-mount"]   { --fa: #a4576a; }
 .knob-card[data-frame="halftone"]      { --fa: #4f79c9; }
-
-/* Measurement HUD — follows cursor during drags */
-.compose-hud {
-  position: fixed; left: 0; top: 0;
-  transform: translate(-50%, calc(-100% - 14px));
-  pointer-events: none; z-index: 99;
-  opacity: 0;
-  transition: opacity .12s cubic-bezier(.4,0,.2,1);
-}
-.compose-hud.is-on { opacity: 1; }
-.compose-hud-card {
-  background: rgba(15,12,9,0.93);
-  border: 1px solid var(--c-amber-dim);
-  border-radius: 6px;
-  padding: 9px 12px 8px;
-  min-width: 96px;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.7), 0 0 24px rgba(212,165,116,0.25);
-  font-family: var(--f-mono);
-  position: relative;
-}
-.compose-hud-card::after {
-  content: ""; position: absolute; left: 50%; bottom: -5px;
-  width: 9px; height: 9px;
-  background: rgba(15,12,9,0.93);
-  border-right: 1px solid var(--c-amber-dim);
-  border-bottom: 1px solid var(--c-amber-dim);
-  transform: translateX(-50%) rotate(45deg);
-}
-.compose-hud-key {
-  font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
-  color: var(--c-amber);
-}
-.compose-hud-val {
-  font-size: 18px; letter-spacing: -0.01em;
-  color: var(--c-cream);
-  margin-top: 3px;
-  font-variant-numeric: tabular-nums;
-  display: flex; align-items: baseline; gap: 2px;
-}
-.compose-hud-unit { font-size: 11px; color: var(--c-cream-mute); letter-spacing: 0.18em; }
-
-/* ── Signature preview ─────────────────────────────────────────────────── */
-.signature-preview {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: rgba(255,255,255,0.02);
-}
-.signature-preview[hidden] { display: none; }
-.signature-preview img {
-  width: 56px;
-  height: 56px;
-  object-fit: contain;
-  background:
-    linear-gradient(45deg, rgba(255,255,255,0.04) 25%, transparent 25%) 0 0/12px 12px,
-    linear-gradient(-45deg, rgba(255,255,255,0.04) 25%, transparent 25%) 0 6px/12px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm, 6px);
-  flex: 0 0 auto;
-}
-.signature-preview .btn-ghost { margin-left: auto; }
 
 /* ── Collage slots (per-partner readouts + drop zones) ───────────────── */
 .collage-slots { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
@@ -2180,7 +2176,7 @@ input[type="range"]::-moz-range-thumb {
 .is-typed .field-value select { background-image: none; }
 .field-value option { color: var(--wk-text); background: var(--wk-g1); }
 .field-value :is(input, select):focus { border-color: var(--wk-amber); }
-.is-wrong .field-value input { border-color: var(--c-warn); }
+.is-wrong .field-value input { border-color: var(--wk-warn); }
 /* In the field, so that its width stays the same while typing. */
 .field-reset {
   position: absolute;
@@ -2218,231 +2214,6 @@ input[type="range"]::-moz-range-thumb {
 @media (max-height: 500px) and (orientation: landscape) {
   .field-row { grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; }
   .field-detected { grid-column: 1; }
-}
-
-/* ── Seal and collage ──────────────────────────────────── */
-/* ─── Seal press (signature upload) ─── */
-.panel .sealcard-press {
-  position: relative;
-  display: grid;
-  grid-template-columns: 52px 1fr;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  background: transparent;
-  border: 1.5px dashed var(--wk-line-strong);
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background 200ms, border-color 200ms;
-}
-.panel .sealcard-press:hover {
-  background: rgba(255, 255, 255, 0.02);
-  border-color: var(--wk-amber-dim);
-}
-.panel .sealcard-press input[type="file"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.panel .sealcard-wax {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-}
-/* graphite disc under the safelight — the wax ritual moved to #seal-modal */
-.panel .sealcard-wax-blob {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1px solid var(--wk-amber-dim);
-  box-shadow: 0 0 14px var(--wk-amber-faint);
-}
-.panel .sealcard-wax-glyph {
-  position: relative;
-  z-index: 1;
-  font: 500 19px/1 var(--f-ui);
-  color: var(--wk-amber);
-}
-.panel .sealcard-press-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.panel .sealcard-press-stack strong {
-  font: 600 12.5px/1.2 var(--f-ui);
-  font-style: normal;
-  color: var(--wk-text);
-  letter-spacing: 0.01em;
-}
-.panel .sealcard-press-stack span {
-  font: 400 11px/1.4 var(--f-ui);
-  color: var(--wk-mute);
-}
-
-/* sealcard-imprint · the signature preview after upload */
-.panel .sealcard-imprint {
-  position: relative;
-  display: grid;
-  grid-template-columns: 44px 1fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 14px;
-  background: var(--wk-g2);
-  border: 1px solid var(--wk-line);
-  border-radius: 4px;
-  margin-top: 8px;
-}
-/* The `display: grid` above (0,2,0) ties + out-orders the global
-   `.signature-preview[hidden]{display:none}`, so the hidden imprint preview
-   leaked through as a broken <img> when no seal is loaded. Re-assert the
-   hidden guard at matching scope (0,2,1) so it wins. (CLAUDE.md: any author
-   `display:` rule on a [hidden]-toggled element needs a sibling [hidden] rule.) */
-.panel .sealcard-imprint[hidden] { display: none; }
-.panel .sealcard-imprint-wax {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--wk-g3);
-  border: 1px solid var(--wk-amber-dim);
-  box-shadow: 0 0 10px var(--wk-amber-faint);
-  opacity: 0.9;
-}
-.panel .sealcard-imprint img {
-  max-width: 100%;
-  max-height: 32px;
-  object-fit: contain;
-}
-/* Remove seal — destructive: red keeps its one job */
-.panel .sealcard-imprint-clear {
-  appearance: none;
-  -webkit-appearance: none;
-  font: 500 12px/1.2 var(--f-ui);
-  color: #d98277;
-  background: transparent;
-  border: 1px solid rgba(201, 79, 61, 0.45);
-  padding: 5px 8px;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: background 200ms;
-}
-.panel .sealcard-imprint-clear:hover {
-  background: rgba(201, 79, 61, 0.12);
-}
-
-/* Place-on-canvas CTA — the panel's true primary action, amber outline */
-.panel .sealcard-place {
-  display: flex; align-items: center; justify-content: center; gap: 9px;
-  width: 100%; margin-top: 14px; padding: 11px 14px;
-  appearance: none; -webkit-appearance: none; cursor: pointer;
-  font: 600 12px/1.2 var(--f-ui);
-  color: var(--wk-amber);
-  background: var(--wk-amber-faint);
-  border: 1px solid var(--wk-amber); border-radius: 4px;
-  transition: background 180ms, color 180ms, opacity 180ms;
-}
-.panel .sealcard-place:hover:not(:disabled) { background: rgba(212, 165, 116, 0.18); color: var(--wk-amber-hi); }
-.panel .sealcard-place:disabled { opacity: 0.4; cursor: default; }
-.panel .sealcard-place-glyph { font-size: 14px; }
-
-/* Ink settings — blend-mode seg + flip toggle */
-.panel .sealcard-ink-row { margin-top: 14px; }
-.panel .sealcard-ink-label {
-  display: block; margin-bottom: 8px;
-  font: 600 12px/1.3 var(--f-ui); color: var(--wk-text);
-}
-.panel .sealcard-blend-seg { display: flex; flex-wrap: wrap; gap: 5px; }
-.panel .sealcard-blend-chip {
-  appearance: none; -webkit-appearance: none; cursor: pointer;
-  padding: 5px 9px; font: 500 10.5px/1 var(--f-ui); color: var(--wk-mute);
-  background: transparent;
-  border: 1px solid var(--wk-line-strong); border-radius: 3px;
-  transition: background 160ms, color 160ms, border-color 160ms;
-}
-@media (hover: hover) and (pointer: fine) {
-  .panel .sealcard-blend-chip:hover:not(:disabled) { color: var(--wk-text); border-color: var(--wk-mute); }
-}
-.panel .sealcard-blend-chip.active {
-  background: var(--wk-amber-faint);
-  color: var(--wk-amber); border-color: var(--wk-amber);
-}
-.panel .sealcard-blend-chip:disabled { opacity: 0.4; cursor: default; }
-
-.panel .sealcard-flip-toggle {
-  display: inline-flex; align-items: center; gap: 8px; margin-top: 12px;
-  appearance: none; -webkit-appearance: none; cursor: pointer;
-  padding: 7px 12px; font: 500 11px/1 var(--f-ui); color: var(--wk-mute);
-  background: transparent;
-  border: 1px solid var(--wk-line-strong); border-radius: 999px;
-  transition: background 160ms, color 160ms, border-color 160ms;
-}
-.panel .sealcard-flip-toggle.active {
-  background: var(--wk-amber-faint);
-  color: var(--wk-amber); border-color: var(--wk-amber);
-}
-.panel .sealcard-flip-toggle:disabled { opacity: 0.4; cursor: default; }
-.panel .sealcard-flip-glyph { font-size: 14px; }
-
-/* opacity meter — same graphite slider instrument */
-.panel .sealcard-meter-row {
-  display: grid;
-  grid-template-columns: 64px 1fr 56px;
-  gap: 12px;
-  align-items: center;
-  margin-top: 12px;
-}
-.panel .sealcard-meter-label {
-  font: 400 11px/1.3 var(--f-ui);
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: var(--wk-text);
-}
-.panel .sealcard-meter-readout {
-  font: 500 10.5px/1.2 var(--f-mono);
-  letter-spacing: 0.04em;
-  color: var(--wk-amber);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.panel .sealcard-meter-readout .ru { margin-left: 1px; opacity: 0.6; font-size: 9px; }
-.panel .sealcard-meter {
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  height: 18px;
-  cursor: pointer;
-}
-.panel .sealcard-meter::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
-}
-.panel .sealcard-meter::-webkit-slider-thumb {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -5px;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-}
-.panel .sealcard-meter::-moz-range-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-}
-.panel .sealcard-meter::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
 }
 
 /* ─── Collage layout picker (paper clamps retired → graphite tiles) ─── */
@@ -2508,7 +2279,6 @@ input[type="range"]::-moz-range-thumb {
 
 /* Mobile · tighten grids */
 @media (max-width: 700px) {
-  .panel .sealcard-press { padding: 10px 14px; }
   .panel .sealcard-clamps { gap: 6px; }
   .panel .sealcard-clamp { padding: 8px 6px 6px; }
 }
@@ -2869,6 +2639,42 @@ body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: min
   #page-caption .tiles--captions .tile { height: 74px; padding: 5px; gap: 5px; }
 }
 
+/* ── Stickers ──────────────────────────────────────────── */
+.sticker-top { display: flex; flex-wrap: wrap; gap: 8px; }
+.sticker-top > .file-drop { flex: 1; min-width: 0; }
+.sticker-top > .file-drop:has(#signature-preview-img:not([hidden])) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px;
+  border-style: solid;
+}
+.sticker-top > :is(.file-drop:has(#signature-preview-img:not([hidden])), .crop-btn) { flex: 1 0 0; height: 44px; }
+.sticker-top > .crop-btn { flex-direction: row; }
+#signature-preview-img { max-width: 48px; height: 100%; min-height: 0; object-fit: contain; }
+.sticker-replace { font: 500 11px/1.3 var(--f-ui); }
+.sticker-top > .knob-card { order: 1; flex: 1 0 100%; padding-block: 0; }
+.sticker-turns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-block: 4px 6px; }
+.sticker-turns .btn { justify-content: center; gap: 6px; padding: 6px 4px; white-space: nowrap; }
+#page-stickers .knob-switch { grid-column: 2 / -1; }
+#page-stickers .knob--stepper { row-gap: 8px; padding-block: 6px 8px; }
+#seal-blend-seg { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Below the stage: all in one row, as high as the low panel. The slider goes
+   below its name, beside it there is no room. */
+@media (orientation: portrait), (max-width: 559px) {
+  .sticker-top > :is(.file-drop:has(#signature-preview-img:not([hidden])), .crop-btn) { flex: 0 0 60px; flex-direction: column; gap: 6px; height: 74px; }
+  #signature-preview-img { flex: 1; width: 100%; max-width: none; }
+  .sticker-top > .knob-card { order: 0; flex: 1 0 0; min-width: 0; display: grid; align-items: center; }
+  .sticker-top .knob { grid-template: "name value" 22px "slider value" auto / minmax(0, 1fr) 44px; }
+  .sticker-top .knob-label { align-self: end; }
+  .sticker-top .knob-value { grid-area: value; }
+}
+@media (orientation: portrait) and (min-width: 701px) {
+  #page-stickers > .page-note { grid-column: auto; align-self: center; }
+}
+.sticker-top [hidden] { display: none; }
+
 /* ── Looks ─────────────────────────────────────────────── */
 .look-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .look-actions .btn { justify-content: center; min-width: 0; padding: 10px 6px; text-align: center; line-height: 1.3; }
@@ -2924,444 +2730,15 @@ body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: min
 }
 
 /* Moving through the panel with the keyboard */
-body[data-nav="keys"] :is(.topbar, .pane-rail, .panel, .menu) :focus-visible {
+body[data-nav="keys"] :is(.topbar, .pane-rail, .panel, .menu) :focus-visible,
+body[data-nav="keys"] .file-drop:has(:focus-visible) {   /* its input cannot be seen */
   outline: 2px solid var(--wk-amber);
   outline-offset: -2px;
 }
 
 /* iOS keeps :hover for a moment after a tap; a button must not look pressed. */
 @media (hover: none) {
-  :is(.compose-close, .btn, .file-drop):hover { transform: none; }
-}
-
-/* ──────────────────────────────────────────────────────────────────────────
- * SEAL DIALOG — a full-bleed dialog with a warm dark palette. Its shell keeps
- * the class names of the crop dialog it once shared it with.
- * ──────────────────────────────────────────────────────────────────────── */
-
-/* ── Dialog full-bleed + scoped palette ──────────────────────────────── */
-.compose-modal {
-  /* Full-bleed override — dialog UA stylesheet clamps max-width/height
-     to ~calc(100% - 32px); knock them down for edge-to-edge instrument. */
-  width: 100vw; height: 100dvh;
-  max-width: 100vw; max-height: 100dvh;
-  inset: 0; margin: 0; padding: 0;
-  border: 0; border-radius: 0;
-  background: var(--c-ink-1);
-  color: var(--c-cream);
-  overflow: hidden;
-}
-.compose-modal::backdrop { background: rgba(0,0,0,0.88); }
-.compose-modal:not([open]) { display: none; }
-
-.compose-shell {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  height: 100%; width: 100%;
-  position: relative;
-  background:
-    radial-gradient(80% 60% at 50% 38%, #1f1c17 0%, #14120f 55%, #0a0907 100%);
-}
-/* Film grain — same noise pattern at low opacity for darkroom atmosphere */
-.compose-shell::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
-  opacity: 0.06;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.9  0 0 0 0 0.82  0 0 0 0 0.7  0 0 0 0.55 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-  mix-blend-mode: overlay;
-}
-.compose-shell::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
-  background: radial-gradient(120% 90% at 50% 50%, transparent 50%, rgba(0,0,0,0.55) 100%);
-}
-
-/* ── Topbar ──────────────────────────────────────────────────────────── */
-.compose-topbar {
-  position: relative; z-index: 5;
-  display: grid; grid-template-columns: 1fr auto 1fr;
-  align-items: center; gap: 24px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--c-ink-3);
-  background: linear-gradient(to bottom, rgba(20,18,15,0.7), transparent);
-}
-.compose-topbar-l { display: flex; align-items: center; gap: 12px; }
-.compose-topbar-mid { text-align: center; }
-.compose-topbar-r { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
-
-.compose-close {
-  width: 30px; height: 30px; border-radius: 50%;
-  border: 1px solid var(--c-ink-4);
-  color: var(--c-cream-mid);
-  background: transparent;
-  display: grid; place-items: center;
-  cursor: pointer;
-  transition: all .2s cubic-bezier(.4,0,.2,1);
-}
-.compose-close:hover { border-color: var(--c-amber); color: var(--c-amber); transform: rotate(90deg); }
-.compose-breadcrumb {
-  font: 500 10.5px/1 var(--f-mono);
-  letter-spacing: 0.16em; text-transform: uppercase;
-  color: var(--c-cream-mute);
-}
-.compose-breadcrumb b {
-  color: var(--c-amber); font-weight: 500; letter-spacing: 0.2em;
-  margin-right: 6px;
-}
-.compose-breadcrumb-sub { white-space: nowrap; }
-
-.compose-title {
-  margin: 0;
-  font: italic 300 18px/1.2 var(--f-display);
-  font-variation-settings: "opsz" 144;
-  color: var(--c-cream);
-  letter-spacing: 0.01em;
-}
-.compose-meta {
-  margin-top: 3px;
-  font: 400 9.5px/1.4 var(--f-mono);
-  letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-faint);
-}
-
-.compose-kbd-hint {
-  font: 400 9.5px/1.5 var(--f-mono);
-  letter-spacing: 0.14em; text-transform: uppercase;
-  color: var(--c-cream-mute);
-  display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;
-  max-width: 360px;
-}
-.compose-kbd-hint .k {
-  display: inline-block; min-width: 18px; padding: 2px 5px; margin: 0 2px;
-  border: 1px solid var(--c-ink-4); border-radius: 3px;
-  color: var(--c-cream-mid); background: var(--c-ink-2);
-  font-size: 9px; text-align: center;
-}
-.compose-kbd-sep { color: var(--c-cream-faint); margin: 0 4px; }
-.compose-reset-all {
-  font: 500 10px/1 var(--f-mono);
-  letter-spacing: 0.16em; text-transform: uppercase;
-  color: var(--c-cream-mid);
-  padding: 7px 11px;
-  border: 1px solid var(--c-ink-4); border-radius: 4px;
-  background: transparent; cursor: pointer;
-  transition: all .2s cubic-bezier(.4,0,.2,1);
-}
-.compose-reset-all:hover { border-color: var(--c-amber-dim); color: var(--c-amber); }
-
-/* ── Stage ───────────────────────────────────────────────────────────── */
-.compose-stage {
-  position: relative; overflow: hidden;
-  display: grid; place-items: center;
-}
-/* Optical-axis crosshairs through viewport, fading at edges */
-.compose-axis-h, .compose-axis-v {
-  position: absolute; pointer-events: none; opacity: 0.16;
-  background: var(--c-cream-faint);
-}
-.compose-axis-h { left: 0; right: 0; top: 50%; height: 1px;
-  background: linear-gradient(to right, transparent 0, var(--c-cream-faint) 10%, var(--c-cream-faint) 90%, transparent 100%);
-}
-.compose-axis-v { top: 0; bottom: 0; left: 50%; width: 1px;
-  background: linear-gradient(to bottom, transparent 0, var(--c-cream-faint) 10%, var(--c-cream-faint) 90%, transparent 100%);
-}
-
-/* Stage inner = where canvas + handles live, scaled-to-fit */
-.compose-stage-inner {
-  position: relative;
-  filter: drop-shadow(0 18px 40px rgba(0,0,0,0.6)) drop-shadow(0 4px 12px rgba(0,0,0,0.4));
-  transition: opacity .25s cubic-bezier(.4,0,.2,1);
-}
-.compose-canvas {
-  position: relative; z-index: 2;
-  display: block;
-  /* Live preview render lands here via CR.renderPreview. Transparent
-     outside the frame paper, opaque on the frame chrome and photo. */
-  box-shadow: 0 0 0 1px rgba(212,165,116,0.35),
-              0 20px 60px rgba(0,0,0,0.65),
-              0 4px 14px rgba(0,0,0,0.4);
-}
-/* Fingers drag things in here; never let the browser claim the gesture. */
-.compose-stage-inner { touch-action: none; }
-
-/* Rotation slider bar, between the stage and the bench. */
-.compose-rot-bar {
-  position: relative; z-index: 5;
-  display: grid;
-  grid-template-columns: auto 1fr auto auto auto;
-  gap: 14px; align-items: center;
-  padding: 12px 24px 14px;
-  border-top: 1px solid var(--c-ink-3);
-  background: linear-gradient(to top, rgba(20,18,15,0.93), rgba(20,18,15,0.55));
-  backdrop-filter: blur(8px);
-}
-.compose-rot-bar[hidden] { display: none; }
-.compose-rot-quick {
-  width: 34px; height: 34px;
-  display: grid; place-items: center;
-  color: var(--c-cream-mid);
-  border: 1px solid var(--c-ink-4); border-radius: 50%;
-  background: transparent; cursor: pointer; padding: 0;
-  font: 400 16px/1 ui-sans-serif, system-ui;
-  transition: all .15s cubic-bezier(.4,0,.2,1);
-}
-.compose-rot-quick:hover { color: var(--c-amber); border-color: var(--c-amber-dim); }
-.compose-rot-quick:active { transform: scale(0.94); }
-.compose-rot-track-wrap {
-  position: relative; height: 30px;
-  display: flex; align-items: center;
-}
-input.compose-rot-slider, .compose-rot-slider {
-  flex: 1 1 auto;
-  appearance: none; -webkit-appearance: none;
-  background: transparent;
-  height: 30px; margin: 0; padding: 0; width: 100%;
-  cursor: ew-resize;
-  border: 0;
-}
-.compose-rot-slider::-webkit-slider-runnable-track {
-  height: 2px; border-radius: 1px;
-  background: linear-gradient(90deg,
-    rgba(212,165,116,0.18) 0%, rgba(212,165,116,0.55) 50%, rgba(212,165,116,0.18) 100%);
-}
-.compose-rot-slider::-moz-range-track {
-  height: 2px; border-radius: 1px;
-  background: linear-gradient(90deg,
-    rgba(212,165,116,0.18) 0%, rgba(212,165,116,0.55) 50%, rgba(212,165,116,0.18) 100%);
-}
-.compose-rot-slider::-webkit-slider-thumb {
-  appearance: none; -webkit-appearance: none;
-  width: 16px; height: 16px;
-  background: var(--c-amber);
-  border: 2px solid var(--c-ink-1);
-  border-radius: 50%;
-  margin-top: -7px;
-  box-shadow: 0 0 0 1px rgba(212,165,116,0.4), 0 0 12px var(--c-amber-glow);
-  cursor: ew-resize;
-}
-.compose-rot-slider::-moz-range-thumb {
-  width: 16px; height: 16px;
-  background: var(--c-amber);
-  border: 2px solid var(--c-ink-1);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(212,165,116,0.4), 0 0 12px var(--c-amber-glow);
-  cursor: ew-resize;
-}
-.compose-rot-tick {
-  position: absolute; top: 100%;
-  width: 1px; height: 5px;
-  background: var(--c-cream-faint);
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-.compose-rot-tick.is-center { background: var(--c-amber); height: 7px; }
-.compose-rot-tick::after {
-  content: attr(data-label);
-  position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
-  font: 400 8.5px/1 var(--f-mono);
-  color: var(--c-cream-faint);
-  letter-spacing: 0.14em;
-  white-space: nowrap;
-}
-.compose-rot-tick.is-center::after { color: var(--c-amber-dim); }
-.compose-rot-bar-val {
-  font: 400 14px/1 var(--f-mono);
-  color: var(--c-amber);
-  letter-spacing: -0.005em;
-  font-variant-numeric: tabular-nums;
-  min-width: 56px; text-align: right;
-}
-.compose-rot-text-btn {
-  font: 500 10px/1 var(--f-mono);
-  letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-mid);
-  padding: 8px 12px;
-  border: 1px solid var(--c-ink-4); border-radius: 4px;
-  background: transparent; cursor: pointer;
-  transition: all .15s cubic-bezier(.4,0,.2,1);
-}
-.compose-rot-text-btn:hover { color: var(--c-amber); border-color: var(--c-amber-dim); }
-
-/* ── Seal placement overlay (#seal-modal, 1.11.0) ──────────────────────────
-   A selection
-   box rotated over the seal + 4 corner scale handles + a rotation knob on a
-   stem. The box outline is pointer-transparent so dragging anywhere on the
-   stage moves the seal; only the handles intercept. */
-.seal-box {
-  position: absolute; left: 0; top: 0;
-  border: 1.5px dashed rgba(212, 165, 116, 0.9);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
-  transform-origin: center center;
-  pointer-events: none;
-  z-index: 6;
-}
-.seal-handle { position: absolute; pointer-events: auto; }
-.seal-corner {
-  width: 16px; height: 16px;
-  background: radial-gradient(circle at 32% 28%, #f4d99a 0%, #c43d2c 55%, #8a2a1a 100%);
-  border: 1px solid #5a1810; border-radius: 3px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-}
-.seal-corner[data-h="nw"] { left: -8px;  top: -8px;    cursor: nwse-resize; }
-.seal-corner[data-h="ne"] { right: -8px; top: -8px;    cursor: nesw-resize; }
-.seal-corner[data-h="se"] { right: -8px; bottom: -8px; cursor: nwse-resize; }
-.seal-corner[data-h="sw"] { left: -8px;  bottom: -8px; cursor: nesw-resize; }
-.seal-rot-stem {
-  position: absolute; left: 50%; top: -30px; width: 1.5px; height: 30px;
-  background: rgba(212, 165, 116, 0.8); transform: translateX(-50%); pointer-events: none;
-}
-.seal-rot-knob {
-  left: 50%; top: -38px; transform: translateX(-50%);
-  width: 18px; height: 18px; border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, #f4d99a 0%, #c43d2c 55%, #8a2a1a 100%);
-  border: 1px solid #5a1810; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  cursor: grab;
-}
-.seal-bench-readout { display: flex; gap: 22px; align-items: center; }
-.seal-bench-item { display: flex; flex-direction: column; gap: 2px; }
-.seal-bench-num { font: 600 14px/1 var(--f-mono); color: #efe8db; font-variant-numeric: tabular-nums; }
-.seal-bench-k { font: 500 8.5px/1 var(--f-mono); letter-spacing: 0.16em; text-transform: uppercase; color: #8a8078; }
-
-/* Hint pill at the bottom of the stage */
-.compose-hint {
-  position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
-  font: 400 9.5px/1.4 var(--f-mono);
-  letter-spacing: 0.16em; text-transform: uppercase;
-  color: var(--c-cream-mute);
-  padding: 7px 14px;
-  border: 1px solid var(--c-ink-3); border-radius: 99px;
-  background: rgba(20,18,15,0.6);
-  backdrop-filter: blur(6px);
-  pointer-events: none; z-index: 3;
-  max-width: calc(100vw - 40px); text-align: center;
-  transition: bottom .2s cubic-bezier(.4,0,.2,1);
-}
-/* ── Bench (bottom strip — state readouts, always live + editable) ──── */
-.compose-bench {
-  position: relative; z-index: 5;
-  display: grid;
-  grid-template-columns: 1fr 1.4fr 1fr auto;
-  border-top: 1px solid var(--c-ink-3);
-  background: linear-gradient(to top, rgba(20,18,15,0.93), rgba(20,18,15,0.45));
-  backdrop-filter: blur(8px);
-}
-
-.compose-bench-actions {
-  display: flex; align-items: center; gap: 10px;
-  padding: 14px 22px;
-}
-
-/* ── Phones ──────────────────────────────────────────────────────────── */
-@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
-  .compose-topbar {
-    /* Switch from desktop's 3-col grid to flex on mobile. The 3-col grid
-       (`auto 1fr auto`) breaks when `topbar-mid` is `display: none` because
-       the remaining 2 children auto-place into cols 1 & 2, so the "right"
-       block falls into the 1fr column and grows to ~75% of viewport. Flex
-       with justify-content: space-between keeps the L/R blocks tight to
-       their edges regardless of mid visibility. */
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 14px;
-    gap: 12px;
-  }
-  .compose-topbar-mid { display: none; }
-  .compose-kbd-hint { display: none; }
-  .compose-breadcrumb-sub { display: none; }
-  .compose-hint { display: none; }
-
-  /* Cancel and Apply are in .compose-mobile-actions here. */
-  .compose-bench { display: none; }
-  .compose-mobile-actions[hidden]  { display: flex; }
-
-  /* minmax(0, …): the column must not grow with what is in it. */
-  .compose-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
-  }
-  .compose-stage {
-    overflow: visible;
-    /* The picture above, the bars below it as wide as the screen. */
-    display: flex;
-    flex-direction: column;
-    place-items: stretch;
-  }
-  .compose-stage-inner {
-    flex: 1 1 0;
-    align-self: center;  /* photo stays centered horizontally */
-    min-height: 0;
-  }
-  .compose-stage-inner       { order: 1; }
-  .compose-rot-bar           { order: 2; flex-shrink: 0; }
-  .compose-mobile-actions    { order: 3; flex-shrink: 0; }
-
-  .compose-rot-bar {
-    padding: 10px 14px;
-    border-top: 1px solid var(--c-ink-3);
-    background: linear-gradient(to top, rgba(20,18,15,0.93), rgba(20,18,15,0.55));
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
-
-  /* Rot bar: tighten on mobile. The slider gets a bigger thumb via the
-     pointer:coarse media query elsewhere. */
-  .compose-rot-bar {
-    grid-template-columns: auto 1fr auto auto;
-    gap: 10px;
-  }
-  .compose-rot-bar-val { min-width: 44px; font-size: 12px; }
-  .compose-rot-text-btn { padding: 7px 9px; font-size: 9px; }
-
-  /* ── Mobile bottom actions row ──────────────────────────────────── */
-  .compose-mobile-actions {
-    display: flex;
-    gap: 10px;
-    padding: 10px 14px max(10px, var(--safe-bottom)) 14px;
-    border-top: 1px solid var(--c-ink-3);
-    background: linear-gradient(to top, rgba(20,18,15,0.95), rgba(20,18,15,0.7));
-  }
-  .compose-mobile-actions .btn-secondary {
-    flex: 1 1 30%;
-    background: transparent;
-    color: var(--c-cream-mid);
-    border: 1px solid var(--c-ink-4);
-    border-radius: 8px;
-    padding: 12px;
-    font: 500 13px/1 var(--f-mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-  .compose-mobile-actions .btn-primary {
-    flex: 1 1 70%;
-    background: var(--c-amber);
-    color: var(--c-ink-0);
-    border: 1px solid var(--c-amber);
-    border-radius: 8px;
-    padding: 12px;
-    font: 600 13px/1 var(--f-mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    box-shadow: 0 0 12px var(--c-amber-glow);
-  }
-}
-
-/* Landscape phone: controls stand in a column on the right, as wide as the
-   padding stageRoom() subtracts. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .compose-stage {
-    --side: 288px;
-    padding-left: var(--safe-left);
-    padding-right: calc(var(--side) + var(--safe-right));
-    justify-content: center;
-  }
-  .compose-rot-bar,
-  .compose-mobile-actions {
-    position: absolute;
-    right: var(--safe-right);
-    width: var(--side);
-    border-left: 1px solid var(--c-ink-3);
-  }
-  .compose-rot-bar { top: 0; bottom: calc(56px + max(10px, var(--safe-bottom))); border-top: 0; align-content: start; overflow-y: auto; }
-  .compose-mobile-actions { bottom: 0; }
+  :is(.btn, .file-drop):hover { transform: none; }
 }
 
 /* ── Phone share sheet (shareSheet.js) ─────────────────────────────────── */
@@ -3506,7 +2883,6 @@ input.compose-rot-slider, .compose-rot-slider {
   .look-btn { height: 44px; }
   .rail-btn { width: 44px; height: 44px; }
   .look-user-row-action { width: 44px; height: 48px; }
-  .panel :is(.sealcard-blend-chip, .sealcard-flip-toggle, .sealcard-imprint-clear, .sealcard-place) { min-width: 44px; min-height: 44px; }
   .field-on { min-height: 44px; }
   .field-row { margin-bottom: 4px; }
   .field-value :is(input, select) { height: 44px; }
@@ -3516,9 +2892,5 @@ input.compose-rot-slider, .compose-rot-slider {
   .crop-custom { min-height: 50px; }
   .crop-custom .btn { min-height: 44px; }
   .crop-frame { --grip: 44px; }
-  .compose-rot-slider::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
-  .compose-rot-slider::-moz-range-thumb { width: 22px; height: 22px; }
-  .compose-rot-quick { width: 40px; height: 40px; font-size: 18px; }
-  /* The dot stays small, the area around it is what the finger hits. */
-  .seal-handle::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+  .stage-seal { --grip: 44px; }
 }

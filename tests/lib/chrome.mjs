@@ -180,7 +180,12 @@ export async function launch() {
       // Two fingers, each along its own points. When one list ends first, that
       // finger lifts and the other goes on.
       async pinch(a, b) {
-        for (let n = 0; n < Math.max(a.length, b.length); n++) await fingers(n ? 'touchMove' : 'touchStart', [a[n], b[n]]);
+        for (let n = 0; n < Math.max(a.length, b.length); n++) {
+          // touchEnd lifts the fingers it names. One that a touchMove leaves out stays down.
+          if (n && n === a.length) await fingers('touchEnd', [a[n - 1], null]);
+          if (n && n === b.length) await fingers('touchEnd', [null, b[n - 1]]);
+          await fingers(n ? 'touchMove' : 'touchStart', [a[n], b[n]]);
+        }
         await fingers('touchEnd', []);
       },
       // `ctrl` is also how a trackpad pinch arrives.

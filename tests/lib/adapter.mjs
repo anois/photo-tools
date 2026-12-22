@@ -26,7 +26,7 @@ export const SELECTORS = {
 };
 
 // Controls the suites use by hand, by meaning.
-export const KNOBS = { margin: '#padding', blur: '#shadow-blur', angle: '#crop-angle' };
+export const KNOBS = { margin: '#padding', blur: '#shadow-blur', angle: '#crop-angle', sealSize: '#seal-size' };
 export const FIELDS = { make: '#exif-make', model: '#exif-model', place: '#exif-gps' };
 
 // Where things are, for the layout suite.
@@ -35,7 +35,9 @@ export const PLACES = {
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
   ratio: '#ratio-custom', field: '.field-row', fieldReset: '.is-typed .field-reset',
   cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok',
-  strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
+  strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
+  sealGrip: { size: '#seal-box > :not([hidden], [data-grip=turn])', turn: '#seal-box > [data-grip=turn]' },
+  sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
   menus: ['#more-menu', '#roll-menu'],
   dialogs: ['#changelog-modal', '#share-modal', '#s3-modal']
 };
@@ -46,7 +48,8 @@ export const HIDDEN = [
   '#ratio-custom[hidden] *', '#crop-custom[hidden] *',   // only for a ratio of your own
   '.field-reset',                                  // only with a value of your own
   '#template-strip [data-val="passport"]',         // only on photos that have it from before 2.0
-  '#custom-bg-clear-btn', '#signature-clear-btn'   // nothing to remove yet
+  '#custom-bg-clear-btn',                          // nothing to remove yet
+  '[data-with-sticker][hidden], [data-with-sticker][hidden] *'
 ];
 // Not on every screen: only upright phones have two heights, and phones have
 // no room for this button beside the photos. It is in the menu there.
@@ -88,6 +91,15 @@ export function adapt(win) {
     fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup');
     e.files = dt.files;
     fire(e, 'Event', 'change');
+  }
+  // As a mouse would, over the picture. By fractions of its size.
+  function dragSticker(dx, dy) {
+    const layer = at('#stage-seal'), photo = at('#preview-canvas').getBoundingClientRect();
+    const go = (type, f) => layer.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 1,
+      clientX: photo.x + photo.width * (0.5 + dx * f), clientY: photo.y + photo.height * (0.5 + dy * f) }));
+    go('pointerdown', 0);
+    for (const f of [0.3, 0.6, 1]) go('pointermove', f);
+    go('pointerup', 1);
   }
   const file = (name, type, content) => new win.File([content], name, { type, lastModified: 1 });
   async function png() {
@@ -201,6 +213,9 @@ export function adapt(win) {
       clearBackground: () => press('#custom-bg-clear-btn'),
       captionSide: () => press('#caption-side [data-val="left"]'),
       gps: () => type(FIELDS.place, '39.9042, 116.4074'),
+      sealAgain: () => self.edits.seal(),
+      sealSize: () => drag(KNOBS.sealSize, [0.2, 0.33]),
+      sealDrag: () => { self.openPage('stickers'); dragSticker(-0.2, -0.3); },
       add: async () => self.importFiles([file('late.png', 'image/png', await png())])
     },
 
@@ -230,6 +245,43 @@ export function adapt(win) {
     templates: () => [...win.document.querySelectorAll('#template-strip [data-val]')].filter((b) => !b.hidden).map((b) => b.dataset.val),
     chooseTemplate: (name) => press(SELECTORS.template(name)),
     chosenTemplate: () => $('#template-strip .active').dataset.val,
+
+    // ── the Stickers page ──
+    async sticker(width, height) {
+      pick('#signature-input', [file('seal.svg', 'image/svg+xml', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><path d="M0 0h${width}v${height}H0z"/></svg>`)]);
+      await wait(() => self.cfg().customLogo && $('#signature-preview-img').naturalWidth === width);
+    },
+    // Everywhere it is kept: the photos, the draft, the browser.
+    stickers: () => [...app('state').files.map((f) => f.cfg), app('state').draftCfg].map((c) => JSON.stringify(c.customLogo))
+      .concat(win.localStorage.getItem(KEPT_LS[0])),
+    dragSticker,
+    // How far the drawn sticker is from the box around it, in CSS pixels.
+    async stickerOff() {
+      const photo = $('#preview-canvas'), b = photo.getBoundingClientRect(), box = $('#seal-box').getBoundingClientRect();
+      const f = app('state').files[app('state.activeIdx')], cfg = app('snapshotCfgForRender')(f.cfg);
+      const w = Math.round(b.width * 2), h = Math.round(b.height * 2);
+      const draw = async (customLogo) => {
+        const c = win.document.createElement('canvas');
+        await self.renderPreview(c, { file: f.file, cfg: { ...cfg, customLogo }, normExif: {}, partnerFiles: [] }, 1);
+        const small = new win.OffscreenCanvas(w, h), g = small.getContext('2d');
+        g.drawImage(c, 0, 0, w, h);
+        return g.getImageData(0, 0, w, h).data;
+      };
+      const [without, drawn] = [await draw(null), await draw({ ...cfg.customLogo, opacity: 1, blend: 'normal' })];
+      let [left, top, right, bottom] = [w, h, 0, 0];
+      for (let i = 0; i < drawn.length; i += 4) {
+        if (Math.abs(drawn[i] - without[i]) + Math.abs(drawn[i + 1] - without[i + 1]) + Math.abs(drawn[i + 2] - without[i + 2]) < 40) continue;
+        const x = i / 4 % w, y = Math.floor(i / 4 / w);
+        left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+      }
+      return Math.max(Math.abs(b.x + left / 2 - box.left), Math.abs(b.x + right / 2 - box.right), Math.abs(b.y + top / 2 - box.top), Math.abs(b.y + bottom / 2 - box.bottom));
+    },
+    async tryValues() { press(PLACES.strip); await wait(self.stripOpen); },
+    async takeValue(n) {
+      const b = $('#preview-canvas').getBoundingClientRect(), at = { clientX: b.x + b.width * (n + 0.5) / 4, clientY: b.y + 50 };
+      win.document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...at }));
+    },
+    originalShown: () => 'held' in $('#canvas-pane').dataset,
 
     // ── the crop page ──
     cropReady: () => self.pageOpen() === 'crop' && $('#stage-crop').matches('.is-ready'),

@@ -54,6 +54,7 @@ const VERSIONED = [
   'ui/toast.js',
   'ui/panel.js',
   'ui/stage-crop.js',
+  'ui/stage-seal.js',
   'app.js',
   'worker.js'
 ];

@@ -31,7 +31,7 @@
           frame: '相框',
           noFrame: '无边框',
           exif: '拍摄信息',
-          seal: '印章',
+          seal: '贴纸',
           background: '背景',
           collage: '拼图',
           crop: '裁剪',
@@ -108,17 +108,8 @@
           btn: '把刚调过的滑块分成 4 档，并排比较',
           hint: '点一条采用，再按「试几档」退出'
         },
-        seal: {
-          pressTitle: '添加图片',
-          blendLabel: '混合',
-          blend: { normal: '正常', multiply: '正片叠底', screen: '滤色', overlay: '叠加', darken: '变暗', lighten: '变亮' },
-          flip: '水平翻转',
-          flipTitle: '左右镜像印记',
-          place: '放置到画面…',
-          placeTitle: '在画面上拖拽 / 缩放 / 旋转印记（可超出照片到相框区）'
-        },
         resetAll: '重置这张',
-        resetAllTitle: '这张照片回到当前相框的默认样子（印章和自定义背景不变）',
+        resetAllTitle: '这张照片回到当前相框的默认样子（贴纸和背景图片不变）',
       },
       topTemplate: {
         title: '顶部标记',
@@ -293,10 +284,21 @@
         copyRaw: '复制原始拍摄信息',
         copyRawTitle: '把这张照片里的全部拍摄信息复制到剪贴板'
       },
-      signature: {
-        hint: 'SVG / PNG · 建议透明背景',
-        clear: '移除签名',
-        opacity: '不透明度'
+      stickers: {
+        add: '添加图片',
+        hint: 'SVG 或 PNG，透明背景最合适',
+        replace: '更换',
+        remove: '移除',
+        everywhere: '会出现在所有照片上',
+        opacity: '不透明度',
+        place: '位置',
+        resetPlace: '恢复默认位置',
+        size: '大小',
+        angle: '角度',
+        flip: '左右翻转',
+        blend: '混合方式',
+        blends: { normal: '正常', multiply: '正片叠底', screen: '滤色', overlay: '叠加', darken: '变暗', lighten: '变亮' },
+        box: '贴纸：方向键移动，Delete 移除'
       },
       collage: {
         layout: '拼贴布局',
@@ -400,10 +402,10 @@
         appliedExif: '填写的拍摄信息已复制到 {n} 张照片',
         badgeOff: '顶部标记已关闭，和水印在同一个位置',
         captionDown: '水印已移到下方，和顶部标记在同一个位置',
-        signatureLoaded: '签名已加载',
-        sealRemoved: '已移除印章',
-        signatureFail: '签名读取失败：{msg}',
-        signatureTooBig: '签名图片过大（{mb} MB），上限 2 MB',
+        signatureLoaded: '贴纸已添加',
+        sealRemoved: '已移除贴纸',
+        signatureFail: '图片读取失败：{msg}',
+        signatureTooBig: '图片太大（{mb} MB），上限 2 MB',
         customBgLoaded: '背景图已加载',
         customBgRemoved: '已移除背景图',
         customBgFail: '背景图读取失败：{msg}',
@@ -413,7 +415,7 @@
         collagePartnerRemoved: '已从拼图移除「{name}」',
         collagePartnerFail: '拼贴照片读取失败：{msg}',
         presetSaved: '已保存风格「{name}」',
-        presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的风格，或清除印章再存。',
+        presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的风格，或移除贴纸再存。',
         photoReset: '这张照片已恢复默认',
         photoRemoved: '已移除「{name}」',
         undone: '已撤销：{what}',
@@ -536,22 +538,6 @@
         angle: '拉直',
         collageNote: '拼贴：裁剪只用于第一张，旋转用于每一张'
       },
-      sealPlace: {
-        title: '放置印记',
-        crumbName: '印记',
-        crumbSub: '· Seal',
-        close: '关闭',
-        cancel: '取消',
-        apply: '应用',
-        resetPlacement: '重置位置',
-        requirePhoto: '需要先导入一张照片',
-        rotateCcw: '逆时针 90°',
-        rotateCw: '顺时针 90°',
-        rotateZero: '归零',
-        hint: { move: '拖拽移动 · 拖角缩放 · 旋钮旋转' },
-        kbd: { nudge: '微移', free: '自由', exit: '退出' },
-        bench: { pos: '位置', size: '大小', rot: '角度' }
-      },
       changelog: {
         title: '更新日志',
         close: '关闭',
@@ -572,7 +558,7 @@
           frame: 'frame',
           noFrame: 'no frame',
           exif: 'photo info',
-          seal: 'seal',
+          seal: 'sticker',
           background: 'background',
           collage: 'collage',
           crop: 'crop',
@@ -649,17 +635,8 @@
           btn: 'Shows four values of the slider you just used, side by side',
           hint: 'Press a stripe to take it, “Try values” to leave'
         },
-        seal: {
-          pressTitle: 'Add an image',
-          blendLabel: 'Blend',
-          blend: { normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', darken: 'Darken', lighten: 'Lighten' },
-          flip: 'Flip horizontal',
-          flipTitle: 'Mirror the seal left↔right',
-          place: 'Place on canvas…',
-          placeTitle: 'Drag / scale / rotate the seal on the composition (can extend into the frame margin)'
-        },
         resetAll: 'Reset photo',
-        resetAllTitle: "Put this photo back to its frame's defaults (seal and custom background stay)",
+        resetAllTitle: "Put this photo back to its frame's defaults (sticker and background image stay)",
       },
       topTemplate: {
         title: 'Top badge',
@@ -833,10 +810,21 @@
         copyRaw: 'Copy raw EXIF',
         copyRawTitle: 'Copy this photo’s raw EXIF JSON to clipboard (debug)'
       },
-      signature: {
-        hint: 'SVG / PNG · transparent bg recommended',
-        clear: 'Remove signature',
-        opacity: 'Opacity'
+      stickers: {
+        add: 'Add an image',
+        hint: 'SVG or PNG, best with a transparent background',
+        replace: 'Replace',
+        remove: 'Remove',
+        everywhere: 'Appears on every photo',
+        opacity: 'Opacity',
+        place: 'Position',
+        resetPlace: 'Reset position',
+        size: 'Size',
+        angle: 'Angle',
+        flip: 'Flip',
+        blend: 'Blending',
+        blends: { normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', darken: 'Darken', lighten: 'Lighten' },
+        box: 'Sticker: arrow keys move it, Delete removes it'
       },
       collage: {
         layout: 'Collage layout',
@@ -940,10 +928,10 @@
         appliedExif: 'The info you typed is copied to {n} photos',
         badgeOff: 'Top badge turned off; it shares this place',
         captionDown: 'Caption moved below; the badge shares its place',
-        signatureLoaded: 'Signature loaded',
-        sealRemoved: 'Seal removed',
-        signatureFail: 'Signature read failed: {msg}',
-        signatureTooBig: 'Signature too large ({mb} MB) — max 2 MB',
+        signatureLoaded: 'Sticker added',
+        sealRemoved: 'Sticker removed',
+        signatureFail: 'Could not read the image: {msg}',
+        signatureTooBig: 'Image too large ({mb} MB), the limit is 2 MB',
         customBgLoaded: 'Background image loaded',
         customBgRemoved: 'Background image removed',
         customBgFail: 'Background image read failed: {msg}',
@@ -953,7 +941,7 @@
         collagePartnerRemoved: 'Removed "{name}" from the collage',
         collagePartnerFail: 'Collage photo read failed: {msg}',
         presetSaved: 'Saved look "{name}"',
-        presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a look you no longer use, or clear the seal, then try again.',
+        presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a look you no longer use, or remove the sticker, then try again.',
         photoReset: 'Photo reset to defaults',
         photoRemoved: 'Removed "{name}"',
         undone: 'Undone: {what}',
@@ -1075,22 +1063,6 @@
         right: 'Turn right 90°',
         angle: 'Straighten',
         collageNote: 'Collage: the crop is for the first photo, the rotation for all'
-      },
-      sealPlace: {
-        title: 'Place your seal',
-        crumbName: 'Seal',
-        crumbSub: '· 印记',
-        close: 'Close',
-        cancel: 'Cancel',
-        apply: 'Apply',
-        resetPlacement: 'Reset placement',
-        requirePhoto: 'Import a photo first',
-        rotateCcw: 'Rotate −90°',
-        rotateCw: 'Rotate +90°',
-        rotateZero: 'Zero',
-        hint: { move: 'drag to move · corners scale · knob rotates' },
-        kbd: { nudge: 'nudge', free: 'free', exit: 'exit' },
-        bench: { pos: 'Position', size: 'Size', rot: 'Angle' }
       },
       changelog: {
         title: "What's new",

@@ -64,6 +64,8 @@ export default async function layout(ctx) {
   await session('zoom', phone, zoom);
   await session('crop', phone, crop);
   await session('crop with a mouse', wide, cropMouse);
+  await session('sticker', SCREENS[6], sticker);
+  await session('sticker with a mouse', wide, stickerMouse);
   await session('before', wide, before);
   await session('tiles', phone, tiles, 30);
   await session('back', phone, back);
@@ -229,6 +231,18 @@ async function lab({ P, HIDDEN, insets }) {
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => document.elementFromPoint(x + i * from, y + j * from))
           .filter((e) => e?.dataset.side?.length !== 2).map((e) => `${Math.round(x)},${Math.round(y)}: ${e ? name(e) : 'nothing'}`)).join(' | ');
     },
+    // The same for the handles of the sticker, and for its middle, which moves it.
+    stickerGrips(from) {
+      const wrong = [], round = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+      for (const e of [$(P.sealBox), ...document.querySelectorAll(P.sealGrips)]) {
+        const b = box(e), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        for (const [i, j] of round) {
+          const hit = document.elementFromPoint(x + i * from, y + j * from), grip = hit?.closest('[data-grip]');
+          if (!$(P.stage).contains(hit) || (grip || null) !== (e.matches(P.sealBox) ? null : e)) wrong.push(`${e.dataset.grip || 'middle'} at ${Math.round(x + i * from)},${Math.round(y + j * from)}: ${hit ? grip?.dataset.grip || name(hit) : 'nothing'}`);
+        }
+      }
+      return wrong.join(' | ');
+    },
     box: (sel) => { const { x, y, width, height, right, bottom } = box($(sel)); return { x, y, width, height, right, bottom }; },
     stops: () => [...document.querySelectorAll('button, a[href], input, select, summary, [tabindex]')].filter((e) => e.tabIndex >= 0 && !e.disabled && e.checkVisibility({ visibilityProperty: true })).length
   };
@@ -309,6 +323,20 @@ async function states(screen, controls, { page, check }) {
     await page.eval(`__app.language('${language}'); __app.openPage('caption'); ${run}; L.rest()`);
     const wrong = await page.eval(`L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
     check(`caption ${what}: every control can be reached in ${language}`, !wrong, wrong);
+  }
+  // And Stickers with one, as it comes: small, near a corner.
+  await page.eval(`__app.openPage('stickers'); __app.sticker(120, 80).then(() => L.rest())`);
+  for (const height of upright ? ['low', 'high'] : ['high']) {
+    await page.eval(`__app.panelHeight('${height}'); L.rest()`);
+    for (const language of LANGUAGES) {
+      await page.eval(`__app.language('${language}'); L.rest()`);
+      const wrong = await page.eval(`L.photo() || L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
+      check(`a sticker, ${height}: every control can be reached in ${language}`, !wrong, wrong);
+    }
+    const off = await page.eval(`document.querySelector('${P.body}').scrollTop = 0; L.offScreen('${P.sealMain}')`);
+    check(`a sticker, ${height}: replace, opacity and remove need no scrolling`, !off, off);
+    const hit = await page.eval(`L.stickerGrips(${touch ? 21 : 11})`);
+    check(`a sticker, ${height}: it and its handles can be taken`, !hit, hit);
   }
   const back = await page.eval(`document.querySelectorAll('${P.fieldReset}').length`);
   check('every value of your own can be taken back', back === 2, `${back} buttons`);
@@ -672,6 +700,108 @@ async function cropMouse({ page, check, key }) {
   check('also when the next one comes at once', await page.eval('__app.shown()') === 0 && await cfg() !== kept);
   await key('Escape');
   check('Esc leaves the page', await page.eval('__app.pageOpen()') === 'edit');
+}
+
+// Gestures on the sticker. Each is one step, on every photo, and changes only
+// what it is for.
+function stickers(page, check) {
+  const now = () => page.eval('__app.cfg().customLogo');
+  const everywhere = () => page.eval('__app.stickers()');
+  return {
+    now,
+    line: (x, y, dx, dy, steps = 8) => Array.from({ length: steps + 1 }, (_, i) => ({ x: x + dx * i / steps, y: y + dy * i / steps })),
+    middle: async () => { const b = await page.eval(`L.box('${P.sealBox}')`); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; },
+    grip: async (kind) => { const b = await page.eval(`L.box('${P.sealGrip[kind]}')`); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; },
+    async step(name, keys, gesture, want = () => '') {
+      const before = await now(), stored = (await everywhere()).join();
+      await gesture();
+      await page.eval('L.rest()');
+      const after = await now();
+      const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
+      check(`${name} changes ${keys.join(', ')} and nothing else`, changed.length && changed.every((k) => keys.includes(k)) && await page.eval('__app.shown()') === 0, changed.join());
+      const wrong = want(before, after);
+      check(`${name} goes as far as the hand`, !wrong, wrong);
+      const all = await everywhere();
+      check(`${name} is on every photo`, new Set(all).size === 1);
+      const off = await page.eval('__app.stickerOff()');
+      check(`${name}: the box fits the drawn sticker`, off < 1.6, `${off.toFixed(2)} px off`);
+      await page.eval(`__app.travel('undo'); L.rest()`);
+      check(`${name} is one step`, (await everywhere()).join() === stored);
+      await page.eval(`__app.travel('redo'); L.rest()`);
+    }
+  };
+}
+
+async function sticker({ page, check }) {
+  const { now, line, middle, grip, step } = stickers(page, check);
+  await page.eval(`__app.openPage('stickers'); __app.panelHeight('high'); __app.sticker(120, 80).then(() => L.rest())`);
+  const photo = await page.eval(`L.box('${P.photo}')`), stage = await page.eval(`L.box('${P.stage}')`);
+  const near = (what, got, want, by) => Math.abs(got - want) <= by ? '' : `${what} ${got}, not ${want.toFixed(4)}`;
+  const moved = (dx, dy) => (a, b) => near('cx', b.cx, a.cx + dx / photo.width, 0.004) || near('cy', b.cy, a.cy + dy / photo.height, 0.004);
+  const place = ['cx', 'cy'];
+
+  let m = await middle();
+  await step('a drag from its edge', place, () => page.drag(line(m.x - 11, m.y - 10, -40, -50)), moved(-40, -50));
+  await step('a drag on the empty stage', place, () => page.drag(line(stage.x + 40, stage.y + 30, 24, -9)), moved(24, -9));
+  await step('a swipe', place, () => page.drag(line(stage.x + 200, stage.y + 60, -70, 0, 3)), moved(-70, 0));
+  m = await middle();
+  let g = await grip('size');
+  await step('the size handle', ['scale'], () => page.drag(line(g.x, g.y, g.x - m.x, g.y - m.y)), (a, b) => near('scale', b.scale, a.scale * 2, 0.004));
+  g = await grip('turn');
+  const { x, y } = await middle(), r = Math.hypot(g.x - x, g.y - y), start = Math.atan2(g.y - y, g.x - x);
+  const arc = (degrees) => Array.from({ length: 9 }, (_, i) => { const a = start + degrees * i / 8 * Math.PI / 180; return { x: x + r * Math.cos(a), y: y + r * Math.sin(a) }; });
+  await step('the turn handle', ['rotation'], () => page.drag(arc(40)), (a, b) => near('angle', b.rotation, a.rotation + 40, 1));
+
+  const cx = stage.x + stage.width / 2, cy = stage.y + stage.height / 2;
+  await step('two fingers', ['scale', 'rotation', ...place], () => page.pinch(line(cx - 40, cy, -20, -20), line(cx + 40, cy, 20, 20)),
+    (a, b) => near('scale', b.scale, a.scale * Math.hypot(120, 40) / 80, 0.004) || near('angle', b.rotation, a.rotation + 18.4, 1));
+  // Both move down, then one is lifted and the other goes on to the right.
+  const first = line(cx - 50, cy - 40, 0, 40, 4), second = line(cx + 50, cy - 40, 0, 40, 4);
+  await step('lifting one of two fingers', place, () => page.pinch(first, [...second, ...line(cx + 50, cy, 30, 0, 4)]), moved(30, 40));
+  await step('a finger that is lost', place, () => page.drag(line(cx, cy, 20, -30), { end: 'cancel' }), moved(20, -30));
+
+  const last = JSON.stringify(await now());
+  await page.drag([{ x: cx, y: cy }, { x: cx + 2, y: cy + 1 }], { end: 'hold' });
+  await page.waitFor('__app.originalShown()', 'the original', 3000).catch(() => {});
+  const shown = await page.eval('__app.originalShown()');
+  await page.release();
+  await page.eval('L.rest()');
+  check('a finger held still shows the original', shown && !await page.eval('__app.originalShown()') && JSON.stringify(await now()) === last);
+  await page.eval(`__app.edits.clearSeal(); L.rest()`);
+  await page.drag(line(cx + 80, cy, -150, 0, 4));
+  await page.eval('L.rest()');
+  check('without a sticker a swipe changes the photo', await page.eval('__app.shown()') === 1);
+}
+
+async function stickerMouse({ page, check, key }) {
+  const { now, line, middle, grip, step } = stickers(page, check);
+  await page.eval(`__app.openPage('stickers'); __app.sticker(120, 80).then(() => L.rest())`);
+  const photo = await page.eval(`L.box('${P.photo}')`);
+  const m = await middle();
+  await page.wheel(m, -100, { ctrl: true });
+  await page.eval('L.rest()');
+  check('the wheel enlarges neither the photo nor the page', (await page.eval(`L.box('${P.photo}')`)).width === photo.width && await page.eval('visualViewport.scale') === 1);
+  await step('dragging it', ['cx', 'cy'], () => page.drag(line(m.x, m.y, -200, -150)));
+  const g = await grip('size');
+  await step('a corner', ['scale'], () => page.drag(line(g.x, g.y, -60, -40)));
+
+  await key('ArrowRight');
+  check('after a press the arrow keys change the photo', await page.eval('__app.shown()') === 1);
+  await key('ArrowLeft');
+  const focus = async () => { await key('Tab'); await page.eval(`document.querySelector('${P.sealBox}').focus()`); };
+  await focus();
+  await step('arrow keys', ['cx'], async () => { for (let i = 0; i < 3; i++) await key('ArrowRight'); }, (a, b) => Math.abs(b.cx - a.cx - 0.03) < 1e-3 ? '' : `${a.cx} → ${b.cx}`);
+  await focus();
+  await key('ArrowLeft');
+  await sleep(1100);
+  const between = JSON.stringify(await now());
+  await key('ArrowLeft');
+  await page.eval(`__app.travel('undo'); L.rest()`);
+  check('after a pause they start another step', JSON.stringify(await now()) === between);
+  await focus();
+  await key('Delete');
+  check('Delete removes the sticker, not the photo', !await now() && await page.eval('__app.photoCount() === 2 && __app.toast().undo'));
+  check('and the focus stays on the page', await page.eval(`document.querySelector('${P.sealField}').contains(document.activeElement)`));
 }
 
 async function before({ page, check, spot }) {

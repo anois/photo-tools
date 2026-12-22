@@ -340,6 +340,33 @@ async function gestures() {
     app.openPage('edit'); await pause(60);
     return JSON.stringify(app.cfg()) !== before ? 'it was written again' : off > 1 ? 'it is shown differently' : null;
   });
+  await check('trying sizes of the sticker leaves every photo as it was', async () => {
+    await app.importFiles([await jpeg('second', 300, 200)]); await count(2);
+    app.openPage('stickers');
+    await app.sticker(120, 60);
+    await drag(KNOBS.sealSize, [0.2, 0.25]); await pause(400); await app.settled();
+    const before = app.stickers().join(), all = JSON.stringify(app.everything());
+    if (new Set(app.stickers()).size !== 1) return 'it is not the same everywhere';
+    await app.tryValues();
+    if (app.stickers().join() !== before) return 'the strip changed it';
+    await app.takeValue(3); await pause(60); await app.settled();
+    if (app.stripOpen() || app.cfg().customLogo.scale !== 0.6) return 'a value was not taken: ' + app.cfg().customLogo.scale;
+    if (new Set(app.stickers()).size !== 1) return 'the value went only to one photo';
+    await undo();
+    return JSON.stringify(app.everything()) === all ? null : 'that was more than one step';
+  });
+  await check('moving the sticker is one step, on every photo', async () => {
+    await app.importFiles([await jpeg('second', 300, 200)]); await count(2);
+    app.openPage('stickers');
+    await app.sticker(120, 60); await pause(60);
+    const before = app.stickers().join(), from = app.cfg().customLogo;   // where the last one was
+    app.dragSticker(-0.2, -0.1); await pause(60);
+    const { cx, cy } = app.cfg().customLogo;
+    if (Math.abs(cx - from.cx + 0.2) > 0.002 || Math.abs(cy - from.cy + 0.1) > 0.002) return `it went from ${from.cx}, ${from.cy} to ${cx}, ${cy}`;
+    if (new Set(app.stickers()).size !== 1) return 'it is not the same everywhere';
+    await undo();
+    return app.stickers().join() === before ? null : 'one undo was not enough';
+  });
   await check('undoing the import ends the cropping', async () => {
     await app.openCrop();
     app.travel('undo'); await pause(200); await app.settled();
