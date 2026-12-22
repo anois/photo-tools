@@ -15,13 +15,14 @@
  *   optionColors { option: color } of swatches
  *   emptyText    value label for null, default 'frame.defaultReadout'
  *   id           element id, default the key in kebab-case
+ *   flip         toggle that is on while cfg holds false
  *   shown        function of cfg: false hides the row
  */
 (function () {
   'use strict';
 
   const R = window.PhotoRender;
-  const T = (key) => window.I18N.t(key);
+  const T = (key, vars) => window.I18N.t(key, vars);
 
   const FORMATS = {
     px0: (v) => Math.round(v) + 'px',
@@ -41,6 +42,9 @@
     frameDefault: (frame, cfg) => cfg.padding + extra(frame.layout, cfg)
   });
   const SHARED_KNOBS = {
+    // Only in the cards of frames that change the photo itself (`fx`): those
+    // make a picture of their own without the paper around it.
+    frameless:              { kind: 'toggle', id: 'paper-margin', label: 'frame.paperMargin', flip: true },
     padding:                { kind: 'slider', min: 0, max: 200, step: 2, format: 'px0' },
     paddingTop:             edge((layout) => layout.topPaddingBoost || 0),
     paddingRight:           edge(),
@@ -60,10 +64,23 @@
     captionOverlayTextLift: { kind: 'slider', min: 0, max: 120, step: 2, format: 'px0', id: 'caption-overlay-lift', label: 'frame.captionOverlayLift',
                               frameDefault: 0, shown: (cfg) => !!cfg.captionForceOverlay }
   };
+  const marginOf = (cfg, side) => cfg[side] ?? SHARED_KNOBS[side].frameDefault(R.FRAMES[cfg.frame], cfg);
+
+  // The sides on which the frame's pattern has too little room: [side, needed].
+  // A frame may ask for more than it gives itself, that is no reason to warn.
+  function tightSides(cfg, defaults) {
+    const { minPadding = {} } = R.FRAMES[cfg.frame];
+    const own = { ...defaults(cfg.frame), aspect: cfg.aspect };
+    return EDGES
+      .map((side) => [side, Math.min(minPadding[side.slice(7).toLowerCase()] || 0, marginOf(own, side))])
+      .filter(([side, needed]) => marginOf(cfg, side) < needed);
+  }
+
   // Go into the element with this data-knobs, around what it already holds.
   const SHARED_GROUPS = {
-    geometry: { title: 'workshop.caliper.frameGeom', main: ['padding', 'radiusOverride'], more: EDGES, moreLabel: 'frame.eachSide' },
-    shadow:   { title: 'workshop.instrument.lighting', main: ['shadowBlur', 'shadowOffsetY', 'shadowOpacity'] },
+    margins:  { title: 'frame.margins', main: ['padding'], more: EDGES, moreLabel: 'frame.eachSide' },
+    corners:  { main: ['radiusOverride'] },
+    shadow:   { title: 'frame.shadow', main: ['shadowBlur', 'shadowOffsetY', 'shadowOpacity'] },
     caption:  { title: 'workshop.notebook.captionStripZone', main: ['captionHeight', 'captionOverlayTextLift'] }
   };
 
@@ -107,7 +124,7 @@
   // Painting only reads cfg. A slider can't always stand on the stored value
   // (0.45 on a 0.02 grid), so its position must never be written back.
   function paintKnob(k, cfg) {
-    const own = cfg[k.key];
+    const own = k.flip ? !cfg[k.key] : cfg[k.key];
     const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame], cfg) : k.frameDefault;
     const v = own ?? rest;
     if (k.shown) k.row.hidden = !k.shown(cfg);
@@ -188,15 +205,22 @@
   function createKnobs({ activeCfg, defaults, paintOthers, changed, hold }) {
     const knobs = [];
     const cards = [];   // one per frame: { card, schema }
+    // Moving one of the two sides moves the other. Not stored: a photo whose
+    // sides are equal starts with it on.
+    let together = true;
+    const areEqual = (cfg) => marginOf(cfg, 'paddingLeft') === marginOf(cfg, 'paddingRight');
 
     // The one place where the panel writes look fields.
     function write(values) {
       const cfg = activeCfg();
+      const sides = ['paddingLeft', 'paddingRight'].filter((k) => k in values);
+      if (together && sides.length === 1) values = { ...values, paddingLeft: values[sides[0]], paddingRight: values[sides[0]] };
       Object.assign(cfg, values);
       // The margin slider takes over from sides set one by one, otherwise it
       // would do nothing.
       if ('padding' in values) for (const k of EDGES) cfg[k] = null;
-      paintKnobs(cfg);
+      if ('padding' in values || sides.length === 2) together = areEqual(cfg);
+      paint(cfg);
       changed();
     }
     const setKnob = (key, value) => write({ [key]: value });
@@ -205,10 +229,20 @@
       write(Object.fromEntries(keys.map((k) => [k, rest[k]])));
     }
 
+    // For a cfg that was changed elsewhere, or of another photo.
     function paintKnobs(cfg) {
+      together = areEqual(cfg);
+      if (EDGES.some((k) => cfg[k] != null)) eachSide.open = true;
+      paint(cfg);
+    }
+    function paint(cfg) {
       const { cfg: schema } = R.FRAMES[cfg.frame];
       for (const c of cards) c.card.hidden = c.schema !== schema;
       for (const k of knobs) paintKnob(k, cfg);
+      togetherSwitch.setAttribute('aria-checked', together);
+      const tight = tightSides(cfg, defaults);
+      marginNote.hidden = !tight.length;
+      marginNote.textContent = T('frame.marginTight', { sides: tight.map(([side, needed]) => `${T('frame.' + side)} ${needed}px`).join(' · ') });
       paintOthers(cfg);
     }
 
@@ -216,7 +250,7 @@
       const k = buildKnob(key, spec);
       const { kind, control, picker, readout } = k;
       if (kind === 'slider') control.addEventListener('input', () => setKnob(key, Number(control.value)));
-      else if (kind === 'toggle') control.addEventListener('click', () => setKnob(key, control.getAttribute('aria-checked') !== 'true'));
+      else if (kind === 'toggle') control.addEventListener('click', () => setKnob(key, (control.getAttribute('aria-checked') === 'true') === !!spec.flip));
       else control.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-val]');
         if (btn) setKnob(key, btn.dataset.val);
@@ -227,21 +261,36 @@
       return k.row;
     }
     function fillGroup(host, schema, { title, main, more = [], moreLabel = 'frame.more' }) {
-      const reset = el('button', { type: 'button', class: 'knob-reset', 'data-i18n': 'frame.resetDefault' });
-      reset.addEventListener('click', () => resetKnobs([...main, ...more]));
       const rows = (keys) => keys.map((key) => addKnob(key, schema[key]));
-      host.prepend(el('div', { class: 'knob-head' }, el('span', { class: 'knob-title', 'data-i18n': title }), reset));
+      if (title) {
+        const reset = el('button', { type: 'button', class: 'knob-reset', 'data-i18n': 'frame.resetDefault' });
+        reset.addEventListener('click', () => resetKnobs([...main, ...more]));
+        host.prepend(el('div', { class: 'knob-head' }, el('span', { class: 'knob-title', 'data-i18n': title }), reset));
+      }
       host.append(...rows(main));
       if (more.length) host.append(el('details', { class: 'knob-more' }, el('summary', { 'data-i18n': moreLabel }), ...rows(more)));
       return host;
     }
 
     for (const [name, group] of Object.entries(SHARED_GROUPS)) fillGroup(document.querySelector(`[data-knobs="${name}"]`), SHARED_KNOBS, group);
-    for (const [name, { cfg: schema }] of Object.entries(R.FRAMES)) {
+    const marginCard = document.querySelector('[data-knobs="margins"]');
+    const eachSide = marginCard.querySelector('.knob-more');
+    const togetherSwitch = el('button', { type: 'button', role: 'switch', class: 'knob-switch', id: 'sides-together', 'aria-labelledby': 'sides-together-label' });
+    togetherSwitch.addEventListener('click', () => {
+      const cfg = activeCfg();
+      together = !together;
+      if (together && !areEqual(cfg)) setKnob('paddingLeft', marginOf(cfg, 'paddingLeft'));
+      else paint(cfg);
+    });
+    eachSide.firstChild.after(el('div', { class: 'knob knob--toggle' }, el('span', { class: 'knob-label', id: 'sides-together-label', 'data-i18n': 'frame.sidesTogether' }), togetherSwitch));
+    const marginNote = el('p', { class: 'field-note', role: 'status' });
+    marginCard.append(marginNote);
+
+    for (const [name, { cfg: schema, fx }] of Object.entries(R.FRAMES)) {
       if (!schema || cards.some((c) => c.schema === schema)) continue;   // some are registered under an old name too
       const keys = Object.keys(schema);
-      const card = fillGroup(el('section', { class: 'knob-card', 'data-frame': name }), schema, {
-        title: 'frame.styles.' + name, main: keys.filter((k) => schema[k].main), more: keys.filter((k) => !schema[k].main)
+      const card = fillGroup(el('section', { class: 'knob-card', 'data-frame': name }), { ...SHARED_KNOBS, ...schema }, {
+        title: 'frame.styles.' + name, main: [...(fx ? ['frameless'] : []), ...keys.filter((k) => schema[k].main)], more: keys.filter((k) => !schema[k].main)
       });
       cards.push({ card, schema });
     }

@@ -215,67 +215,65 @@
     <div class="panel-body" id="panel-body">
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-edit" data-page="edit" aria-labelledby="tab-edit">
         <section class="group group-frames">
-          <button class="compose-open" id="compose-trigger" type="button" aria-haspopup="dialog" data-i18n-aria-label="compose.openTitle" data-i18n-title="compose.openTitle">
+          <button class="crop-btn" id="crop-btn" type="button" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14h14M3 7h14v14"/></svg>
-            <span data-i18n="lookbar.compose">Compose</span>
-            <span class="compose-open-value" id="compose-value"></span>
+            <span data-i18n="frame.crop">Crop</span>
           </button>
-          <div class="seg seg-wrap" id="frame-seg" role="radiogroup" data-i18n-aria-label="picker.frame">
-            <button type="button" data-val="frosted-noir" class="active" role="radio" aria-checked="true" data-i18n="frame.styles.frosted-noir">Frosted · noir</button>
-            <button type="button" data-val="gallery-white" role="radio" aria-checked="false" data-i18n="frame.styles.gallery-white">Gallery</button>
-            <button type="button" data-val="instax" role="radio" aria-checked="false" data-i18n="frame.styles.instax">Instax</button>
-            <button type="button" data-val="torn" role="radio" aria-checked="false" data-i18n="frame.styles.torn">Torn</button>
-            <button type="button" data-val="film-35" role="radio" aria-checked="false" data-i18n="frame.styles.film-35">Film 35</button>
-            <button type="button" data-val="film-mf" role="radio" aria-checked="false" data-i18n="frame.styles.film-mf">Film MF</button>
-            <button type="button" data-val="slide-mount" role="radio" aria-checked="false" data-i18n="frame.styles.slide-mount">Slide mount</button>
-            <button type="button" data-val="halftone" role="radio" aria-checked="false" data-i18n="frame.styles.halftone">Halftone</button>
-          </div>
+          <!-- One tile per frame, built by app.js: the photo in that frame. -->
+          <div class="tiles" id="frame-strip" role="radiogroup" data-i18n-aria-label="picker.frame"></div>
         </section>
+        <p class="frameless-note" id="frameless-note" data-i18n="frame.noFrameNote" hidden></p>
         <div class="page-col">
-          <section class="group">
-            <h3 class="group-title" data-i18n="lookbar.aspect">Ratio</h3>
-            <div class="seg seg-wrap" id="aspect-seg" role="radiogroup" data-i18n-aria-label="picker.aspect">
-              <button type="button" data-val="9:16" class="active" role="radio" aria-checked="true">9<span class="seg-sep">:</span>16</button>
-              <button type="button" data-val="3:4"  role="radio" aria-checked="false">3<span class="seg-sep">:</span>4</button>
-              <button type="button" data-val="1:1"  role="radio" aria-checked="false">1<span class="seg-sep">:</span>1</button>
-              <button type="button" data-val="4:3"  role="radio" aria-checked="false">4<span class="seg-sep">:</span>3</button>
-              <button type="button" data-val="16:9" role="radio" aria-checked="false">16<span class="seg-sep">:</span>9</button>
-              <button type="button" data-val="custom" id="aspect-custom-btn" role="radio" aria-checked="false" data-i18n-title="frame.aspectCustomTitle"><span id="aspect-custom-label" data-i18n="frame.aspectCustom">Custom ⋯</span></button>
+          <section class="group" data-with-margin>
+            <h3 class="group-title" data-i18n="frame.aspect">Ratio</h3>
+            <div class="seg seg-wrap" id="aspect-seg" role="radiogroup" data-i18n-aria-label="frame.aspect">
+              <button type="button" data-val="9:16" role="radio">9<span class="seg-sep">:</span>16</button>
+              <button type="button" data-val="3:4"  role="radio">3<span class="seg-sep">:</span>4</button>
+              <button type="button" data-val="1:1"  role="radio">1<span class="seg-sep">:</span>1</button>
+              <button type="button" data-val="4:3"  role="radio">4<span class="seg-sep">:</span>3</button>
+              <button type="button" data-val="16:9" role="radio">16<span class="seg-sep">:</span>9</button>
+              <button type="button" data-val="custom" role="radio" data-i18n="frame.aspectCustom">Custom</button>
+            </div>
+            <div class="ratio-custom" id="ratio-custom" hidden>
+              <div class="seg" id="ratio-more" role="radiogroup" data-i18n-aria-label="frame.aspectCustomPresets">
+                <button type="button" data-val="3:2" role="radio">3<span class="seg-sep">:</span>2</button>
+                <button type="button" data-val="2:3" role="radio">2<span class="seg-sep">:</span>3</button>
+                <button type="button" data-val="2.35:1" role="radio">2.35<span class="seg-sep">:</span>1</button>
+                <button type="button" data-val="21:9" role="radio">21<span class="seg-sep">:</span>9</button>
+                <button type="button" data-val="5:4" role="radio">5<span class="seg-sep">:</span>4</button>
+              </div>
+              <div class="ratio-fields">
+                <label><span data-i18n="frame.aspectCustomWidth">Width</span><input id="ratio-w" type="number" min="0.1" max="100" step="any" inputmode="decimal"></label>
+                <span class="seg-sep" aria-hidden="true">:</span>
+                <label><span data-i18n="frame.aspectCustomHeight">Height</span><input id="ratio-h" type="number" min="0.1" max="100" step="any" inputmode="decimal"></label>
+              </div>
+              <p class="field-note" id="ratio-bad" role="alert" data-i18n="frame.aspectCustomError" hidden></p>
             </div>
           </section>
-          <label class="caliper-toggle-row" for="frameless-toggle">
-            <input id="frameless-toggle" type="checkbox" />
-            <span class="caliper-toggle-knob" aria-hidden="true"></span>
-            <span class="caliper-toggle-stack">
-              <span class="caliper-toggle-label" data-i18n="frame.frameless">Frameless · photo only</span>
-              <span class="caliper-toggle-hint" data-i18n="frame.framelessHint">export just the (styled) photo — no margins, caption, or decorations</span>
-            </span>
-          </label>
           <!-- One card per frame, built by ui/knobs.js from the frame's cfg. -->
           <div id="frame-knobs"></div>
-          <div class="custom-bg-block" id="custom-bg-block">
+          <div class="custom-bg" id="custom-bg-block">
             <label class="file-drop" id="custom-bg-drop">
               <input id="custom-bg-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" />
-              <div class="file-drop-inner">
-                <div class="file-drop-icon" aria-hidden="true">
+              <span class="file-drop-inner">
+                <span class="file-drop-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 17l4-4 3 3 5-7 6 8M3 21h18" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <div class="file-drop-copy">
-                  <strong data-i18n="frame.customBg">Custom bg image</strong>
-                  <span data-i18n="frame.customBgHint">JPEG / PNG · replaces the self-bg blur source</span>
-                </div>
-              </div>
+                </span>
+                <img id="custom-bg-preview" alt="" hidden />
+                <span class="file-drop-copy">
+                  <strong data-i18n="frame.customBg">Background image</strong>
+                  <span id="custom-bg-hint" data-i18n="frame.customBgHint"></span>
+                  <span id="custom-bg-name" hidden></span>
+                </span>
+              </span>
             </label>
-            <div class="custom-bg-readout" id="custom-bg-readout" hidden>
-              <img id="custom-bg-preview" alt="" />
-              <span class="custom-bg-name" id="custom-bg-name">—</span>
-              <button id="custom-bg-clear-btn" type="button" class="btn-ghost" data-i18n="frame.customBgClear">Remove</button>
-            </div>
+            <button id="custom-bg-clear-btn" type="button" class="btn" data-i18n="frame.customBgClear" hidden>Remove</button>
           </div>
         </div>
         <div class="page-col">
-          <section class="knob-card caliper" data-knobs="geometry"></section>
-          <section class="knob-card" data-knobs="shadow"></section>
+          <section class="knob-card" data-knobs="margins" data-with-margin></section>
+          <section class="knob-card" data-knobs="corners" data-with-margin></section>
+          <section class="knob-card" data-knobs="shadow" data-with-margin></section>
           <button id="reset-photo-btn" type="button" class="btn btn-wide" data-i18n="workshop.resetAll" data-i18n-title="workshop.resetAllTitle">Reset photo</button>
         </div>
       </section>
@@ -511,7 +509,7 @@
         </div>
       </section>
       <section class="panel-page" tabindex="-1" id="page-looks" data-page="looks" aria-labelledby="looks-title" hidden>
-        <div class="look-factory-grid" id="look-factory-grid" role="list"></div>
+        <div class="tiles" id="look-factory-grid" role="list"></div>
         <div class="look-actions">
           <button id="look-save-btn" type="button" class="btn" data-i18n="look.save">Save current look</button>
           <button id="look-share-btn" type="button" class="btn" data-i18n="look.share" data-i18n-title="look.shareTitle">Copy share link</button>

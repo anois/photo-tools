@@ -9,7 +9,8 @@ export const SELECTORS = {
   exportOne: '#export-one',
   exportAll: '#export-all',
   tab: (name) => `#tab-${name}`,
-  frameTile: (name) => `#frame-seg [data-val="${name}"]`,
+  frameTile: (name) => `#frame-strip [data-val="${name}"]`,
+  frames: '#frame-strip',
   lookTile: (n) => `#look-factory-grid > :nth-child(${n})`,
   undo: '[data-history="undo"]',
   modalClose: '#export-modal-close',
@@ -28,6 +29,7 @@ export const FIELDS = { make: '#exif-make', model: '#exif-model' };
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
+  ratio: '#ratio-custom',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
   menus: ['#more-menu', '#roll-menu'],
   dialogs: ['#changelog-modal', '#share-modal', '#s3-modal', '#aspect-modal', '#geo-modal']
@@ -36,6 +38,7 @@ export const PLACES = {
 export const HIDDEN = [
   '#frame-knobs [hidden] *',                       // of the frames not in use
   '#caption-overlay-lift', '#caption-overlay-lift-val',   // only with the caption on the photo
+  '#ratio-custom[hidden] *',                       // only for a ratio of your own
   '#custom-bg-clear-btn', '#signature-clear-btn'   // nothing to remove yet
 ];
 // Not on every screen: only upright phones have two heights, and phones have
@@ -156,7 +159,7 @@ export function adapt(win) {
     canTravel: (direction) => !$(`[data-history="${direction}"]`).disabled,
     shows: (n) => app('selectFile')(n),
     edits: {
-      frame: () => press('#frame-seg [data-val="torn"]'),
+      frame: () => self.chooseFrame('torn'),
       template: () => press('#template-seg [data-val="slate"]'),
       aspect: () => press('#aspect-seg [data-val="1:1"]'),
       margins: () => drag(KNOBS.margin, [90, 100, 110]),
@@ -166,8 +169,8 @@ export function adapt(win) {
       field: () => press('#show-fields input[type=checkbox]'),
       badge: () => press('#top-template-seg [data-val="wordmark"]'),
       resetOne: () => press(KNOBS.margin + '-val'),
-      resetGroup: () => press('[data-knobs="geometry"] .knob-reset'),
       edge: () => drag('#padding-top', [40, 20]),
+      resetGroup: () => press('[data-knobs="shadow"] .knob-reset'),
       exif: () => type(FIELDS.make, 'LEICA'),
       exifToAll: () => press('#exif-to-others'),
       look: () => press('#look-factory-grid > :nth-child(3)'),
@@ -178,7 +181,7 @@ export function adapt(win) {
       partner: async () => pick('#collage-slots input[type=file]', [file('partner.png', 'image/png', await png())]),
       clearPartner: () => press('#collage-slots button'),
       compose: async () => {
-        press('#compose-trigger');
+        press('#crop-btn');
         await wait(() => $('#compose-modal').open && !$('#compose-apply').disabled);
         drag('#compose-rot-slider', [3, 7.5]);
         press('#compose-apply');
@@ -186,12 +189,46 @@ export function adapt(win) {
       lookToAll: () => press('#look-to-others'),
       removeOne: () => press('#rail-remove'),
       reset: () => press('#reset-photo-btn'),
+      noFrame: () => self.chooseFrame('none'),
+      side: () => drag('#padding-left', [90, 40]),
+      ratio: () => type('#ratio-w', '2.35'),
       clearSeal: () => press('#signature-clear-btn'),
       clearBackground: () => press('#custom-bg-clear-btn'),
       add: async () => self.importFiles([file('late.png', 'image/png', await png())])
     },
 
     lastLook: () => press('#look-factory-grid > :last-child'),   // halftone
+
+    // ── the Edit page ──
+    chooseFrame: (name) => press(SELECTORS.frameTile(name)),
+    frames: () => [...win.document.querySelectorAll(SELECTORS.frames + ' [data-val]')].map((b) => b.dataset.val),
+    chosenFrame: () => $(SELECTORS.frames + ' .active').dataset.val,
+    // Does the frame draw the photo itself in another way?
+    changesPhoto: () => !!R().FRAMES[self.cfg().frame].fx,
+    marginWarning: () => { const note = $('[data-knobs="margins"] .field-note'); return note.hidden ? '' : note.textContent; },
+    toggleSides: () => press('#sides-together'),
+    ownRatio: () => press('#aspect-seg [data-val="custom"]'),
+    ratioFields: () => [$('#ratio-custom').hidden, $('#ratio-w').value, $('#ratio-h').value, $('#ratio-bad').hidden].join(),
+    // Runs something while the next picture is being drawn.
+    duringRender(run) {
+      const { renderPreview } = win.ClientRender;
+      win.ClientRender.renderPreview = (...args) => {
+        win.ClientRender.renderPreview = renderPreview;
+        const drawing = renderPreview(...args);
+        run();
+        return drawing;
+      };
+    },
+    // One entry per picture drawn from now on: [is it a tile, start, end].
+    logRenders() {
+      const { renderPreview } = win.ClientRender, log = [];
+      win.ClientRender.renderPreview = async (canvas, args) => {
+        const entry = [!!args.transient, win.performance.now(), Infinity];
+        log.push(entry);
+        try { return await renderPreview(canvas, args); } finally { entry[2] = win.performance.now(); }
+      };
+      return log;
+    },
 
     // Single gestures that were once recorded wrongly.
     type,

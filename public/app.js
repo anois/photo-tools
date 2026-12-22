@@ -145,8 +145,11 @@ const els = {
   fileInput: document.getElementById('file-input'),
   thumbRail: document.getElementById('thumb-rail'),
   aspectSeg: document.getElementById('aspect-seg'),
-  aspectCustomBtn: document.getElementById('aspect-custom-btn'),
-  aspectCustomLabel: document.getElementById('aspect-custom-label'),
+  ratioCustom: document.getElementById('ratio-custom'),
+  ratioMore: document.getElementById('ratio-more'),
+  ratioW: document.getElementById('ratio-w'),
+  ratioH: document.getElementById('ratio-h'),
+  ratioBad: document.getElementById('ratio-bad'),
   aspectModal: document.getElementById('aspect-modal'),
   aspectW: document.getElementById('aspect-w'),
   aspectH: document.getElementById('aspect-h'),
@@ -155,13 +158,15 @@ const els = {
   aspectClose: document.getElementById('aspect-close'),
   aspectError: document.getElementById('aspect-error'),
   aspectPresets: document.querySelectorAll('.aspect-preset'),
-  frameSeg: document.getElementById('frame-seg'),
+  cropBtn: document.getElementById('crop-btn'),
+  frameStrip: document.getElementById('frame-strip'),
+  frameKnobs: document.getElementById('frame-knobs'),
+  framelessNote: document.getElementById('frameless-note'),
   templateSeg: document.getElementById('template-seg'),
   format: document.getElementById('format'),
   quality: document.getElementById('quality'),
   captionOverlayToggle: document.getElementById('caption-overlay-toggle'),
   topTemplateSeg: document.getElementById('top-template-seg'),
-  framelessToggle: document.getElementById('frameless-toggle'),
   notationNoCaptionHint: document.getElementById('notation-nocaption-hint'),
   lookToOthersBtn: document.getElementById('look-to-others'),
   lookBtn: document.getElementById('look-btn'),
@@ -193,7 +198,7 @@ const els = {
   changelogBody: document.getElementById('changelog-body'),
   customBgBlock: document.getElementById('custom-bg-block'),
   customBgInput: document.getElementById('custom-bg-input'),
-  customBgReadout: document.getElementById('custom-bg-readout'),
+  customBgHint: document.getElementById('custom-bg-hint'),
   customBgPreview: document.getElementById('custom-bg-preview'),
   customBgName: document.getElementById('custom-bg-name'),
   customBgClearBtn: document.getElementById('custom-bg-clear-btn'),
@@ -254,7 +259,7 @@ const panel = window.createPanel({
     if (benchLive.isOn()) benchLive.exit();
     TESTSTRIP.refresh();
     showChosen();
-    paintLookShots();   // also stops a run for a page that is gone
+    paintTiles();   // also stops a run for a page that is gone
   },
   say: (key) => setStatus(key, 'long')
 });
@@ -270,9 +275,6 @@ function refreshLocaleSensitive() {
   TOAST.repaint();
   const cfg = activeCfg();
   paintKnobs(cfg);
-  // Aspect seg's Custom button label is either i18n'd ("自定义"/"⋯") or the
-  // active custom W:H literal — repaint it through the same sync path.
-  if (cfg.aspect) syncAspectSeg(cfg.aspect);
   // Empty rail and EXIF warning re-render from canonical state too.
   renderRail();
   const active = state.files[state.activeIdx];
@@ -451,6 +453,7 @@ function renderRail() {
   els.exportFile.textContent = state.files[state.activeIdx]?.file.name || '';
   els.exportAllBtn.textContent = T('export.all', { n });
   panel.guard();
+  refreshCropButton();
 }
 
 // ─── Client-side preview render ──────────────────────────────────────────
@@ -466,9 +469,29 @@ function previewRoom() {
   return { width: s.clientWidth - pad, height: s.clientHeight - pad };
 }
 
+// What the stage shows instead of the picture while something is held: the
+// photo itself, or the picture from before. A render that ends meanwhile must
+// not cover it, and none is started.
+let held = null;
+function showHeld(bitmap) {
+  held = bitmap;
+  if (!state.rendering) paintHeld();
+}
+function paintHeld() {
+  els.canvas.width = held.width;
+  els.canvas.height = held.height;
+  els.canvas.getContext('2d').drawImage(held, 0, 0);
+}
+function endHeld() {
+  if (!held) return;
+  held = null;
+  if (state.activeIdx >= 0) requestRender();
+}
+
+let pictureOf = null;   // the photo of the last render
 async function doRender() {
   const active = state.files[state.activeIdx];
-  if (!active || !state.logos) return;
+  if (!active || !state.logos || held) return;
   if (state.rendering) { state.pendingRender = true; return; }
   // Any external render repaints the canvas and destroys the strip pixels —
   // the strip state self-heals by exiting silently before the paint.
@@ -504,15 +527,23 @@ async function doRender() {
     setStatus('status.previewFail', 'err', { msg: err.message });
   } finally {
     state.rendering = false;
+    pictureOf = active;
     els.previewLoading.hidden = true;
-    if (state.pendingRender) {
+    if (held) {
+      state.pendingRender = false;   // letting go asks for a new one
+      paintHeld();
+    } else if (state.pendingRender) {
       state.pendingRender = false;
       requestRender();
     }
   }
 }
 
-let refreshComposeChip = () => {};   // set by the Compose block below
+function refreshCropButton() {
+  const { crop, rotation } = activeCfg();
+  els.cropBtn.disabled = state.activeIdx < 0;
+  els.cropBtn.classList.toggle('is-set', !!rotation || !!crop && (crop.w < 0.999 || crop.h < 0.999));
+}
 
 const HISTORY = window.createHistory({
   state, cloneCfg,
@@ -524,7 +555,7 @@ function requestRender() {
   // Every change of cfg ends here, also before the first photo, so this is
   // where the look button learns that the look was changed.
   syncLookValueDisplay();
-  refreshComposeChip();
+  refreshCropButton();
   HISTORY.noteSoon();
   if (state.activeIdx < 0 || !state.logos) return;
   // Test-strip build window: the ladder drives the real sliders (their
@@ -837,15 +868,7 @@ const benchProof = (() => {
     if (!bitmap || holding) return;
     holding = true;
     btn.classList.add('is-holding');
-    const c = els.canvas;
-    const ctx = c.getContext('2d');
-    ctx.save();
-    ctx.fillStyle = getComputedStyle(c).backgroundColor || '#101115';
-    ctx.fillRect(0, 0, c.width, c.height);
-    const s = Math.min(c.width / bitmap.width, c.height / bitmap.height);
-    const dw = bitmap.width * s, dh = bitmap.height * s;
-    ctx.drawImage(bitmap, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
-    ctx.restore();
+    showHeld(bitmap);
     stageLabel.show('', T('panel.before'));
   }
   function hide() {
@@ -853,7 +876,7 @@ const benchProof = (() => {
     holding = false;
     btn.classList.remove('is-holding');
     stageLabel.hide();
-    if (state.activeIdx >= 0) requestRender();
+    endHeld();
   }
 
   holdButton(btn, show, hide);
@@ -1068,10 +1091,13 @@ function paintSwitches(cfg) {
   const frame = R.FRAMES[cfg.frame];
   setSegActive(els.topTemplateSeg, cfg.topTemplate || 'none');
   els.captionOverlayToggle.checked = !!cfg.captionForceOverlay;
-  els.framelessToggle.checked = !!cfg.frameless;
-  // Dims the geometry and caption zones, which do nothing without a frame.
+  setSegActive(els.frameStrip, activeTile(cfg));
+  // Dims the caption zone, which does nothing without a frame.
   document.body.classList.toggle('is-frameless', !!cfg.frameless);
-  els.customBgBlock.hidden = frame.bg.type !== 'frosted';
+  for (const e of document.querySelectorAll('[data-with-margin]')) e.hidden = !!cfg.frameless;
+  els.framelessNote.hidden = !cfg.frameless;
+  els.frameKnobs.hidden = !!cfg.frameless && !frame.fx;
+  els.customBgBlock.hidden = !!cfg.frameless || frame.bg.type !== 'frosted';
   // Halftone has no caption, so the caption controls do nothing there.
   els.notationNoCaptionHint.hidden = !frame.noCaption;
   TESTSTRIP.refresh();
@@ -1090,8 +1116,7 @@ function syncControlsFromCfg(cfg) {
     cfg.frame = aliases[cfg.frame];
   }
   if (cfg.frame && !R.FRAMES[cfg.frame]) cfg.frame = DEFAULT_FRAME;
-  syncAspectSeg(cfg.aspect);
-  setSegActive(els.frameSeg, cfg.frame);
+  syncRatio(cfg.aspect);
   setSegActive(els.templateSeg, cfg.template);
   refreshTemplateCompatHint();
   paintKnobs(cfg);
@@ -1111,7 +1136,7 @@ let chosenRAF = 0;
 function showChosen() {
   chosenRAF ||= requestAnimationFrame(() => {
     chosenRAF = 0;
-    for (const item of document.querySelectorAll('#panel-body :is(.seg-wrap, .look-factory-grid) > .active')) {
+    for (const item of document.querySelectorAll('#panel-body :is(.seg-wrap, .tiles) > .active')) {
       const row = item.parentElement;
       const r = row.getBoundingClientRect(), i = item.getBoundingClientRect();
       if (i.left < r.left || i.right > r.right) row.scrollLeft += (i.left + i.right - r.left - r.right) / 2;
@@ -1123,9 +1148,11 @@ new ResizeObserver(showChosen).observe(document.getElementById('panel-body'));
 function syncCustomBgFromCfg(cfg) {
   const cb = cfg.customBg;
   const has = !!(cb && cb.data);
-  els.customBgReadout.hidden = !has;
-  els.customBgPreview.src = has ? cb.data : '';
-  els.customBgName.textContent = has ? (cb.name || 'image') : '—';
+  els.customBgBlock.classList.toggle('has-image', has);
+  els.customBgPreview.hidden = els.customBgName.hidden = els.customBgClearBtn.hidden = !has;
+  els.customBgHint.hidden = has;
+  if (has) els.customBgPreview.src = cb.data;
+  els.customBgName.textContent = has ? cb.name || '' : '';
 }
 
 // Layout → number of partner photos required.
@@ -1336,7 +1363,9 @@ function clearActivePreview() {
   const ctx = els.canvas.getContext('2d');
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
   benchProof.drop();
+  exitPeek();
   TESTSTRIP.refresh();
+  paintTiles();
   refreshExportButtons();
   if (panel.page() === 'export') panel.close();
 }
@@ -1506,6 +1535,106 @@ els.fileInput.addEventListener('change', async () => {
   els.fileInput.value = '';
 });
 
+// ─── Tiles: the photo itself wearing each frame and each look ────────────
+// They are drawn for the open page only, one after another, and must never
+// delay the photo on the stage: they wait until its picture is finished and
+// nothing was touched for a moment. Seal, background, crop and rotation stay
+// the photo's own, as when choosing the tile.
+const TILE_QUIET_MS = 300;
+const TILE_PAUSE_MS = 16;
+const tilePictures = new WeakMap();   // canvas → { dress(cfg): false if it can't, scale }
+let tileRun = 0;
+
+const hands = { mouse: false, fingers: 0, last: 0 };
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+  addEventListener(type, (e) => {
+    if (e.pointerType === 'touch') return;   // cancelled as soon as it scrolls
+    const down = e.buttons !== 0;
+    if (down || hands.mouse) hands.last = performance.now();
+    hands.mouse = down;
+  }, { capture: true, passive: true });
+}
+for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+  addEventListener(type, (e) => { hands.fingers = e.touches.length; hands.last = performance.now(); }, { capture: true, passive: true });
+}
+addEventListener('keydown', () => { hands.last = performance.now(); }, true);
+
+function tileMayStart() {
+  return pictureOf === state.files[state.activeIdx] && !state.rendering && !state.pendingRender && !renderRAF
+    && !benchDrag.settleTimer && !benchStrip.busy && !hands.mouse && !hands.fingers
+    && performance.now() - hands.last >= TILE_QUIET_MS;
+}
+
+function tilePicture(dress, scale) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'tile-shot';
+  canvas.setAttribute('aria-hidden', 'true');
+  tilePictures.set(canvas, { dress, scale });
+  return canvas;
+}
+// The sign stands in for the picture until there is one.
+function buildTile({ sign, signClass, label, dress, scale }) {
+  const tile = document.createElement('button');
+  tile.type = 'button';
+  tile.className = 'tile';
+  sign.classList.add('tile-sign', ...signClass.split(' '));
+  sign.setAttribute('aria-hidden', 'true');
+  const pic = document.createElement('span');
+  pic.className = 'tile-pic';
+  pic.append(tilePicture(dress, scale), sign);
+  const name = document.createElement('span');
+  name.className = 'tile-label';
+  name.dataset.i18n = label;
+  name.textContent = T(label);
+  tile.append(pic, name);
+  return tile;
+}
+
+async function paintTiles() {
+  const run = ++tileRun;
+  const active = state.files[state.activeIdx];
+  if (!active) {
+    for (const c of document.querySelectorAll('.tile-shot')) c.classList.remove('is-painted');
+    return;
+  }
+  const body = document.getElementById('panel-body');
+  const todo = [...body.querySelectorAll('.panel-page:not([hidden]) .tile-shot')];
+  if (!todo.length || !state.logos) return;
+  await active.exifReady;
+  const inView = (c) => {
+    const { left, right, top, bottom } = c.parentElement.getBoundingClientRect(), b = body.getBoundingClientRect();
+    return right > b.left && left < b.right && bottom > b.top && top < b.bottom;
+  };
+  for (;;) {
+    while (run === tileRun && !tileMayStart()) await new Promise((r) => setTimeout(r, 50));
+    if (run !== tileRun || !todo.length) return;
+    const canvas = todo.splice(Math.max(0, todo.findIndex(inView)), 1)[0];
+    const { dress, scale } = tilePictures.get(canvas);
+    const cfg = cloneCfg(active.cfg);
+    if (!dress(cfg)) continue;
+    const shot = document.createElement('canvas');
+    try {
+      await CR.renderPreview(shot, {
+        file: active.file,
+        partnerFiles: active.partnerFiles,
+        cfg: snapshotCfgForRender(cfg),
+        normExif: buildExifForFile(active),
+        logos: state.logos,
+        fontFaceCss: state.fontFaceCss,
+        customScale: scale,
+        transient: true
+      });
+    } catch (err) { console.warn('[tile]', err); continue; }
+    if (run !== tileRun) return;
+    canvas.width = shot.width;
+    canvas.height = shot.height;
+    canvas.getContext('2d').drawImage(shot, 0, 0);
+    canvas.classList.add('is-painted');
+    await new Promise((r) => setTimeout(r, TILE_PAUSE_MS));
+  }
+}
+document.addEventListener('phototools:photo-switched', () => { hands.last = performance.now(); paintTiles(); });
+
 // ─── Segmented controls ──────────────────────────────────────────────────
 // All event handlers write through to `activeCfg()` — that's either the active
 // file's cfg, or the draft cfg used before any photo is loaded.
@@ -1519,109 +1648,94 @@ function wireSeg(seg, key, onChange) {
     });
   });
 }
-// Aspect picker — like wireSeg, but the trailing "Custom" button opens a
-// dialog instead of writing its data-val into cfg, and the active-state sync
-// has to fall through to the custom button when cfg.aspect is a free-form
-// W:H token (e.g. "3:2") that none of the preset buttons match.
+// ─── Paper ratio ────────────────────────────────────────────────────────
+// The last button opens fields for any other ratio, a "W:H" token like the
+// rest. The one last used is kept on this device.
 const ASPECT_CUSTOM_LS = 'phototools.aspectCustom';
-function syncAspectSeg(aspect) {
-  let matched = false;
-  els.aspectSeg.querySelectorAll('button').forEach((b) => {
-    if (b.dataset.val === 'custom') return;
-    const on = b.dataset.val === aspect;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-checked', on ? 'true' : 'false');
-    if (on) matched = true;
-  });
-  if (els.aspectCustomBtn) {
-    const customActive = !matched;
-    els.aspectCustomBtn.classList.toggle('active', customActive);
-    els.aspectCustomBtn.setAttribute('aria-checked', customActive ? 'true' : 'false');
-    if (els.aspectCustomLabel) {
-      els.aspectCustomLabel.textContent = customActive ? aspect : (T('frame.aspectCustom') || '⋯');
-    }
-  }
+function ratioToken(w, h) {   // null unless between 1:10 and 10:1
+  const token = [w, h].map((n) => Math.round(Number(n) * 100) / 100).join(':');
+  return R.parseAspectRatio(token) ? token : null;
 }
-els.aspectSeg.querySelectorAll('button').forEach((btn) => {
-  if (btn.dataset.val === 'custom') {
-    btn.addEventListener('click', () => openAspectModal());
-  } else {
-    btn.addEventListener('click', () => {
-      activeCfg().aspect = btn.dataset.val;
-      syncAspectSeg(btn.dataset.val);
-      requestRender();
-    });
-  }
+function savedRatio() {
+  try {
+    const { w, h } = JSON.parse(localStorage.getItem(ASPECT_CUSTOM_LS));
+    const token = ratioToken(w, h);
+    if (token && !R.BASE_PRESETS[token]) return token;
+  } catch (_) {}
+  return '3:2';
+}
+function saveRatio(token) {
+  const [w, h] = token.split(':').map(Number);
+  try { localStorage.setItem(ASPECT_CUSTOM_LS, JSON.stringify({ w, h })); } catch (_) {}
+}
+function markRatio(token) {
+  setSegActive(els.aspectSeg, R.BASE_PRESETS[token] ? token : 'custom');
+  setSegActive(els.ratioMore, token);
+  els.ratioBad.hidden = true;
+}
+function syncRatio(token) {
+  markRatio(token);
+  els.ratioCustom.hidden = !!R.BASE_PRESETS[token];
+  [els.ratioW.value, els.ratioH.value] = token.split(':');
+}
+function writeRatio(token) {
+  activeCfg().aspect = token;
+  if (!R.BASE_PRESETS[token]) saveRatio(token);
+  requestRender();
+  paintTiles();
+}
+els.aspectSeg.addEventListener('click', (e) => {
+  const val = e.target.closest('button')?.dataset.val;
+  const open = !els.ratioCustom.hidden;
+  if (!val || val === 'custom' && open && !R.BASE_PRESETS[activeCfg().aspect]) return;
+  const token = val === 'custom' ? savedRatio() : val;
+  writeRatio(token);
+  syncRatio(token);
 });
+els.ratioMore.addEventListener('click', (e) => {
+  const token = e.target.closest('button')?.dataset.val;
+  if (!token) return;
+  writeRatio(token);
+  syncRatio(token);
+});
+for (const field of [els.ratioW, els.ratioH]) {
+  // The fields stay as typed and in place, even when 1:1 comes by on the way.
+  field.addEventListener('input', () => {
+    const { value: w } = els.ratioW, { value: h } = els.ratioH;
+    if (!w || !h) return;
+    const token = ratioToken(w, h);
+    els.ratioBad.hidden = !!token;
+    if (!token) return;
+    writeRatio(token);
+    markRatio(token);
+  });
+  field.addEventListener('change', () => { if (!field.value) syncRatio(activeCfg().aspect); });
+}
 
-// Pluggable apply callback — when set by openAspectModal({ onApply }), the
-// modal's confirm button routes through the callback instead of writing
-// to activeCfg().aspect. Used by Compose mode's crop-aspect chip bar to
-// reuse this exact modal for its own "Custom" entry. Reset to null after
-// every apply / cancel so we don't accidentally cross-wire later opens.
+// The ratio dialog, for the crop of the Compose dialog. onApply gets the token.
 let aspectModalOnApply = null;
 
-function openAspectModal(opts) {
-  const dlg = els.aspectModal;
-  if (!dlg) return;
-  aspectModalOnApply = (opts && typeof opts.onApply === 'function') ? opts.onApply : null;
-  // Pre-fill: caller can override via opts.initToken (e.g. Compose's current
-  // cropAspect when it's already a custom W:H); else if current aspect is
-  // a custom W:H, reuse it; else fall back to the last saved value; finally
-  // a hard default of 3:2.
-  let initW = 3, initH = 2;
-  const initTok = (opts && opts.initToken) || (aspectModalOnApply ? null : activeCfg().aspect);
-  const tokenParsed = initTok ? R.parseAspectRatio(initTok) : null;
-  if (tokenParsed && !R.BASE_PRESETS[initTok]) {
-    initW = tokenParsed.w; initH = tokenParsed.h;
-  } else {
-    try {
-      const saved = JSON.parse(localStorage.getItem(ASPECT_CUSTOM_LS) || 'null');
-      if (saved && saved.w > 0 && saved.h > 0) { initW = saved.w; initH = saved.h; }
-    } catch (_) {}
-  }
-  els.aspectW.value = String(initW);
-  els.aspectH.value = String(initH);
+function openAspectModal({ onApply, initToken }) {
+  aspectModalOnApply = onApply;
+  const token = initToken && R.parseAspectRatio(initToken) && !R.BASE_PRESETS[initToken] ? initToken : savedRatio();
+  [els.aspectW.value, els.aspectH.value] = token.split(':');
   els.aspectError.hidden = true;
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-  setTimeout(() => els.aspectW && els.aspectW.select(), 30);
+  els.aspectModal.showModal();
+  setTimeout(() => els.aspectW.select(), 30);
 }
 function closeAspectModal() {
-  const dlg = els.aspectModal;
-  if (!dlg) return;
-  if (typeof dlg.close === 'function') dlg.close();
-  else dlg.removeAttribute('open');
+  els.aspectModal.close();
   aspectModalOnApply = null;
 }
 function applyAspectModal() {
-  const w = Number(els.aspectW.value);
-  const h = Number(els.aspectH.value);
-  if (!(w > 0) || !(h > 0)) {
+  const token = ratioToken(els.aspectW.value, els.aspectH.value);
+  if (!token) {
     els.aspectError.textContent = T('frame.aspectCustomError');
     els.aspectError.hidden = false;
     return;
   }
-  // Round to 2 decimals so "2.353" stops echoing forever and the seg label
-  // stays readable. Anything inside [0.1, 10] passes the resolver's gate.
-  const wR = Math.round(w * 100) / 100;
-  const hR = Math.round(h * 100) / 100;
-  const token = wR + ':' + hR;
-  if (!R.parseAspectRatio(token)) {
-    els.aspectError.textContent = T('frame.aspectCustomError');
-    els.aspectError.hidden = false;
-    return;
-  }
-  try { localStorage.setItem(ASPECT_CUSTOM_LS, JSON.stringify({ w: wR, h: hR })); } catch (_) {}
-  // Callback path (Compose's crop-aspect chip "Custom") or default
-  // (writes to frame aspect on main UI).
-  if (aspectModalOnApply) {
-    aspectModalOnApply(token, wR, hR);
-  } else {
-    activeCfg().aspect = token;
-    syncAspectSeg(token);
-    requestRender();
-  }
+  saveRatio(token);
+  aspectModalOnApply(token, ...token.split(':').map(Number));
   closeAspectModal();
 }
 if (els.aspectApply) els.aspectApply.addEventListener('click', applyAspectModal);
@@ -1642,7 +1756,6 @@ els.aspectPresets.forEach((btn) => {
   });
 });
 
-wireSeg(els.frameSeg, 'frame', onFrameChange);
 wireSeg(els.templateSeg, 'template', refreshTemplateCompatHint);
 
 // Frame×template combos that render poorly. Soft hint, not a hard
@@ -1671,20 +1784,67 @@ function refreshTemplateCompatHint() {
   }
 }
 
+// ─── Frames ─────────────────────────────────────────────────────────────
 // A frame starts from its own defaults: its knobs, the shadow, the radius and
 // the edge margins (film-35's sprocket boost must kick in even if the previous
 // frame had paddingTop: 0). What stays says what the user wants to make, not
-// how this frame is tuned. Only the active photo is affected.
-const KEPT_ON_FRAME_CHANGE = ['aspect', 'template', 'padding', 'captionHeight', 'frameless'];
-function onFrameChange(frameName) {
-  const cfg = activeCfg();
-  const defaults = lookDefaults(frameName);
-  for (const k of LOOK_KEYS) if (!KEPT_ON_FRAME_CHANGE.includes(k)) cfg[k] = defaults[k];
-  paintKnobs(cfg);
-  refreshTemplateCompatHint();
-}
+// how this frame is tuned. Coming back to a frame gives back what was set there.
+const NO_FRAME = 'none';
+// Some frames are registered under an old name too.
+const FRAME_TILES = Object.keys(R.FRAMES).filter((name, i, all) => all.findIndex((n) => R.FRAMES[n] === R.FRAMES[name]) === i);
+const KEPT_ON_FRAME_CHANGE = ['frame', 'aspect', 'template', 'padding', 'captionHeight', 'frameless'];
+const frameMemory = new WeakMap();   // photo, or `state` without one → { frame: its values }
 
-els.framelessToggle.addEventListener('change', () => setKnob('frameless', els.framelessToggle.checked));
+const tileOfFrame = (frame) => FRAME_TILES.find((n) => R.FRAMES[n] === R.FRAMES[frame]);
+const memoryOwner = () => state.files[state.activeIdx] || state;
+const frameValues = (cfg) => Object.fromEntries(LOOK_KEYS.filter((k) => !KEPT_ON_FRAME_CHANGE.includes(k)).map((k) => [k, cfg[k]]));
+
+// A frame with `fx` makes a picture of its own from the photo, so it is a frame
+// also without paper around it.
+function activeTile(cfg) {
+  return cfg.frameless && !R.FRAMES[cfg.frame].fx ? NO_FRAME : tileOfFrame(cfg.frame);
+}
+// What choosing a tile writes. Its picture is drawn from the same values.
+function cfgForFrame(name) {
+  const cfg = activeCfg();
+  if (name === activeTile(cfg)) return {};
+  const now = tileOfFrame(cfg.frame);
+  const frameless = name === NO_FRAME;
+  const next = !frameless ? name : R.FRAMES[now].fx ? DEFAULT_FRAME : now;
+  if (next === now) return { frameless };
+  return { frameless, frame: next, ...(frameMemory.get(memoryOwner())?.[next] || frameValues(lookDefaults(next))) };
+}
+function chooseFrame(name) {
+  const cfg = activeCfg();
+  const values = cfgForFrame(name);
+  if (values.frame) {
+    const owner = memoryOwner();
+    frameMemory.set(owner, { ...frameMemory.get(owner), [tileOfFrame(cfg.frame)]: frameValues(cfg) });
+  }
+  if ('frameless' in values) {
+    Object.assign(cfg, values);
+    paintKnobs(cfg);
+    refreshTemplateCompatHint();
+    requestRender();
+    paintTiles();
+  }
+  showChosen();
+}
+els.frameStrip.append(...[NO_FRAME, ...FRAME_TILES].map((name) => {
+  const { bg } = R.FRAMES[name] || {};
+  const sign = document.createElement('span');
+  if (bg) sign.style.setProperty('--c', bg.color || 'linear-gradient(135deg, #3d4a52, #17191c)');
+  const tile = buildTile({
+    sign, signClass: bg ? 'tile-frame' : 'tile-frame is-none', scale: 0.1,
+    label: bg ? 'frame.styles.' + name : 'frame.noFrame',
+    dress(cfg) { Object.assign(cfg, cfgForFrame(name)); return true; }
+  });
+  tile.dataset.val = name;
+  tile.setAttribute('role', 'radio');
+  tile.addEventListener('click', () => chooseFrame(name));
+  return tile;
+}));
+
 els.captionOverlayToggle.addEventListener('change', () => setKnob('captionForceOverlay', els.captionOverlayToggle.checked));
 els.topTemplateSeg.addEventListener('click', (e) => {
   const btn = e.target.closest('button');
@@ -2191,6 +2351,7 @@ function moveSelection(delta) {
 // What a step is called: '撤销了：边距'. The first group that covers every
 // changed field names it.
 const HISTORY_NAMES = [
+  ['noFrame', ['frameless']],
   ['exif', ['exifOverride']],
   ['seal', ['customLogo']],
   ['background', ['customBg', 'bgBlur', 'bgBrightness', 'bgSaturation', 'bgDarken', 'bgGrain']],
@@ -2201,13 +2362,15 @@ const HISTORY_NAMES = [
   ['radius', ['radiusOverride']],
   ['shadow', ['shadowBlur', 'shadowOffsetY', 'shadowOpacity']],
   ['caption', ['template', 'showFields', 'captionHeight', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']],
-  ['knob', R.collectFrameCfgKeys()]
+  ['knob', R.collectFrameCfgKeys()],
+  ['frame', ['frameless', 'frame', ...R.collectFrameCfgKeys(), 'shadowBlur', 'shadowOffsetY', 'shadowOpacity', 'radiusOverride',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']]
 ];
 function historyLabel({ added, removed, photos, keys }) {
   if (added.length) return T('history.steps.import', { n: added.length });
   if (removed.length) return T('history.steps.remove', { name: removed[0].file.name });
   const group = HISTORY_NAMES.find(([, fields]) => keys.every((k) => fields.includes(k)));
-  const name = keys.includes('look') ? 'look' : group ? group[0] : keys.includes('frame') ? 'frame' : 'several';
+  const name = keys.includes('look') ? 'look' : group ? group[0] : 'several';
   const label = T('history.steps.' + name);
   return photos.length > 1 ? T('history.steps.many', { what: label, n: photos.length }) : label;
 }
@@ -2243,6 +2406,7 @@ function travel(direction) {   // 'undo' | 'redo'
   }
   refreshExportButtons();
   requestRender();
+  paintTiles();
   setStatus(direction === 'undo' ? 'status.undone' : 'status.redone', null, { what: historyLabel(step.diff) });
 }
 for (const b of document.querySelectorAll('[data-history]')) b.addEventListener('click', () => travel(b.dataset.history));
@@ -2300,11 +2464,9 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ─── Peek at original — shared between mobile long-press + desktop Space ──
-// Surface-native idioms (rule 13): mobile holds the canvas to peek;
-// desktop holds the spacebar (Photoshop / Lightroom convention). Both
-// drive the same paint-the-source-bitmap-onto-the-canvas routine, and so
-// does the button below the panel. Idempotent: re-entering while already peeking is a no-op,
-// re-exiting while not peeking is a no-op.
+// Mobile holds the canvas to peek; desktop holds the spacebar (Photoshop /
+// Lightroom convention). Both show the photo as it came, and so does the
+// button below the panel. Entering twice or leaving twice does nothing.
 let __peekActive = false;
 async function enterPeek() {
   if (__peekActive) return;
@@ -2314,16 +2476,8 @@ async function enterPeek() {
   __peekActive = true;
   try {
     const bm = await CR.loadBitmap(f.file, 1440);
-    if (!__peekActive) return;          // released during decode
-    const c = els.canvas;
-    const ctx = c.getContext('2d');
-    ctx.save();
-    ctx.fillStyle = getComputedStyle(c).backgroundColor || '#101115';
-    ctx.fillRect(0, 0, c.width, c.height);
-    const s = Math.min(c.width / bm.width, c.height / bm.height);
-    const dw = bm.width * s, dh = bm.height * s;
-    ctx.drawImage(bm, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
-    ctx.restore();
+    if (!__peekActive || f !== state.files[state.activeIdx]) return;   // released during decode
+    showHeld(bm);
   } catch (_) {
     __peekActive = false;
   }
@@ -2331,8 +2485,9 @@ async function enterPeek() {
 function exitPeek() {
   if (!__peekActive) return;
   __peekActive = false;
-  if (state.activeIdx >= 0) requestRender();
+  endHeld();
 }
+document.addEventListener('phototools:photo-switched', exitPeek);
 
 // ─── Canvas touch gestures: pinch-zoom + swipe + long-press peek ────────
 // Three coordinated gestures on the preview canvas, multiplexed by touch
@@ -3190,7 +3345,7 @@ els.lookBtn.addEventListener('click', () => { if (panel.page() === 'looks') pane
 function highlightActiveLook() {
   const look = activeLook();
   if (els.lookFactoryGrid) {
-    els.lookFactoryGrid.querySelectorAll('.look-tile').forEach((t) => {
+    els.lookFactoryGrid.querySelectorAll('.tile').forEach((t) => {
       t.classList.toggle('active', !!look && !!look.isFactory && t.dataset.id === look.id);
     });
   }
@@ -3216,7 +3371,7 @@ function applyPresetByName(preset, look) {
   syncSignatureFromCfg(target);
   setLookActive({ ...look, baseline: captureLookBaseline(target) });
   requestRender();
-  if (preset.customLogo) paintLookShots();   // the seal shows in every tile
+  if (preset.customLogo) paintTiles();   // the seal shows in every tile
   // A getter: the message follows a change of language, and so must the name.
   setStatus('status.presetApplied', null, { get name() { return lookName(look); } });
   return true;
@@ -3232,60 +3387,15 @@ function resetActivePhoto() {
   Object.assign(cfg, lookDefaults(cfg.frame), { customLogo, customBg });
   if (active) { active.partnerFiles = []; active.look = null; }
   else state.draftLook = null;
+  frameMemory.delete(active || state);
   syncControlsFromCfg(cfg);
   populateExifInputs(active && active.normalized);
   requestRender();
+  paintTiles();
   setStatus('status.photoReset');
 }
 
-// ── Look previews: the active photo wearing each look ─────────────────
-// Every tile holds a canvas; they are painted one after another whenever the
-// looks page opens (or changes underneath), at drag resolution. Seal, custom
-// background, crop and rotation stay the photo's own, as when applying.
-const LOOK_SHOT_SCALE = 0.2;
-const lookShots = new WeakMap();   // canvas → preset
-let lookShotRun = 0;
-function lookShot(preset) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'look-shot';
-  canvas.setAttribute('aria-hidden', 'true');
-  lookShots.set(canvas, preset);
-  return canvas;
-}
-async function paintLookShots() {
-  const run = ++lookShotRun;
-  if (panel.page() !== 'looks') return;
-  const page = document.getElementById('page-looks');
-  const active = state.files[state.activeIdx];
-  const ready = !!active && !!state.logos;
-  page.classList.toggle('has-shots', ready);
-  if (!ready) return;
-  await active.exifReady;
-  const normExif = buildExifForFile(active);
-  for (const canvas of page.querySelectorAll('.look-shot')) {
-    if (run !== lookShotRun) return;
-    const cfg = cloneCfg(active.cfg);
-    if (!applyPresetToCfg(lookShots.get(canvas), cfg)) continue;
-    const shot = document.createElement('canvas');
-    try {
-      await CR.renderPreview(shot, {
-        file: active.file,
-        partnerFiles: active.partnerFiles,
-        cfg: snapshotCfgForRender(cfg),
-        normExif,
-        logos: state.logos,
-        fontFaceCss: state.fontFaceCss,
-        customScale: LOOK_SHOT_SCALE,
-        transient: true
-      });
-    } catch (err) { console.warn('[look preview]', err); continue; }
-    if (run !== lookShotRun) return;
-    canvas.width = shot.width;
-    canvas.height = shot.height;
-    canvas.getContext('2d').drawImage(shot, 0, 0);
-  }
-}
-document.addEventListener('phototools:photo-switched', paintLookShots);
+const lookPicture = (preset) => ({ dress: (cfg) => applyPresetToCfg(preset, cfg), scale: 0.2 });
 
 // ── Render: factory grid (curated seeds) ──────────────────────────────
 function renderLookFactoryGrid() {
@@ -3293,21 +3403,11 @@ function renderLookFactoryGrid() {
   if (!root) return;
   root.innerHTML = '';
   for (const f of FACTORY_PRESETS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'look-tile';
+    const sign = document.createElement('span');
+    sign.textContent = f.iconEmoji;
+    const btn = buildTile({ sign, signClass: 'tile-emoji', label: f.nameKey, ...lookPicture(f.preset) });
     btn.dataset.id = f.id;
     btn.setAttribute('role', 'listitem');
-    const shot = lookShot(f.preset);
-    const emoji = document.createElement('span');
-    emoji.className = 'look-tile-emoji';
-    emoji.textContent = f.iconEmoji;
-    emoji.setAttribute('aria-hidden', 'true');
-    const label = document.createElement('span');
-    label.className = 'look-tile-label';
-    label.dataset.i18n = f.nameKey;
-    label.textContent = T(f.nameKey);
-    btn.append(shot, emoji, label);
     btn.addEventListener('click', () => {
       applyPresetByName(f.preset, { nameKey: f.nameKey, isFactory: true, id: f.id });
     });
@@ -3375,13 +3475,14 @@ function renderLookUserList() {
       setStatus('status.presetDeleted', null, { name });
     });
 
-    use.append(lookShot(preset), text);
+    const { dress, scale } = lookPicture(preset);
+    use.append(tilePicture(dress, scale), text);
     row.append(use, shareAction, delAction);
     use.addEventListener('click', () => applyPresetByName(preset, { label: name }));
     root.appendChild(row);
   }
   highlightActiveLook();
-  paintLookShots();
+  paintTiles();
 }
 
 renderLookFactoryGrid();
@@ -3497,7 +3598,7 @@ renderRail();
 bundlePromise.then(() => {
   setStatus('status.ready');
   if (state.activeIdx >= 0) requestRender();
-  paintLookShots();
+  paintTiles();
 }).catch((err) => {
   setStatus('status.bundleFail', 'err', { msg: err.message });
   console.error(err);
@@ -4739,8 +4840,6 @@ function stageRoom(stage) {
 
   // ── elements ────────────────────────────────────────────────────────
   const el = {
-    trigger: document.getElementById('compose-trigger'),
-    chipValue: document.getElementById('compose-value'),
     closeBtn: document.getElementById('compose-close'),
     resetAll: document.getElementById('compose-reset-all'),
     apply: document.getElementById('compose-apply'),
@@ -4799,35 +4898,6 @@ function stageRoom(stage) {
     benchRotDeg: document.getElementById('bench-rot-deg'),
     benchRotSnap: document.getElementById('bench-rot-snap')
   };
-
-  // ── trigger gating: button is disabled when no photo is loaded ─────
-  function refreshTriggerEnabled() {
-    if (!el.trigger) return;
-    const has = state.activeIdx >= 0 && state.files[state.activeIdx];
-    el.trigger.disabled = !has;
-    el.trigger.dataset.empty = has ? 'false' : 'true';
-    // Surface a one-line summary in the chip value: "Crop · Rot 90° · Pad"
-    if (has) {
-      const c = state.files[state.activeIdx].cfg;
-      const parts = [];
-      if (c.crop && (c.crop.w < 0.999 || c.crop.h < 0.999)) parts.push(T('compose.tag.crop'));
-      if (c.rotation && Math.abs(c.rotation) > 0.5) parts.push(T('compose.tag.rot') + ' ' + Math.round(c.rotation) + '°');
-      if (c.paddingTop != null || c.paddingRight != null || c.paddingBottom != null || c.paddingLeft != null) parts.push(T('compose.tag.pad'));
-      el.chipValue.textContent = parts.join(' · ');
-    } else {
-      el.chipValue.textContent = '';
-    }
-  }
-  refreshComposeChip = refreshTriggerEnabled;
-  // Photo-switch / rail-mutate triggers a chip refresh. MutationObserver on
-  // the rail is cheap and avoids invasive edits to selectFile() — the rail
-  // mutates on add/remove/select via class toggles, which the observer sees.
-  const rail = document.getElementById('thumb-rail');
-  if (rail) {
-    const obs = new MutationObserver(refreshTriggerEnabled);
-    obs.observe(rail, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-active'] });
-  }
-  document.addEventListener('DOMContentLoaded', refreshTriggerEnabled);
 
   // ── working-cfg helpers ─────────────────────────────────────────────
   // Subset of cfg fields the Compose mode reads / writes. Other fields
@@ -6268,7 +6338,9 @@ function stageRoom(stage) {
   function closeCompose(commit) {
     if (commit) {
       commitWorkingToActive();
+      syncControlsFromCfg(activeCfg());
       requestRender();
+      paintTiles();
     }
     COMPOSE.open = false;
     if (COMPOSE.ghostUrl) { URL.revokeObjectURL(COMPOSE.ghostUrl); COMPOSE.ghostUrl = null; }
@@ -6277,7 +6349,7 @@ function stageRoom(stage) {
   }
 
   // ── Bindings ────────────────────────────────────────────────────────
-  if (el.trigger) el.trigger.addEventListener('click', () => openCompose());
+  els.cropBtn.addEventListener('click', () => openCompose());
   if (el.closeBtn) el.closeBtn.addEventListener('click', () => closeCompose(false));
   if (el.cancel) el.cancel.addEventListener('click', () => closeCompose(false));
   if (el.apply) el.apply.addEventListener('click', () => closeCompose(true));
@@ -6358,9 +6430,6 @@ function stageRoom(stage) {
   if (typeof ResizeObserver !== 'undefined' && el.stage) {
     new ResizeObserver(() => { if (COMPOSE.open) requestComposeRender(); }).observe(el.stage);
   }
-
-  // Initial enable check
-  setTimeout(refreshTriggerEnabled, 100);
 })();
 
 // ── SEAL_PLACE — direct-manipulation seal placement (#seal-modal, 1.11.0) ──

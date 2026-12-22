@@ -245,7 +245,7 @@ The most common failure mode is CORS misconfiguration on the bucket (browser fet
 2. Add a `<script src="frames/<slug>.js">` tag to `public/index.html`, immediately after the existing frame scripts and before `exifio.js`.
 3. Add the same path to the list in `worker.js` and to `VERSIONED` in `service-worker.js`, then run `npm run set-version <next version>`.
 4. Add `<script src="public/frames/<slug>.js">` to `smoke.html` so the regression page can render fixtures using the new frame.
-5. Add a `<button data-val="<slug>">` to `<div id="frame-seg">` in `public/index.html` and a `frame.styles.<slug>` entry to both locales in `public/i18n.js`. Knobs declared in the frame's `cfg` get their controls by themselves (see the top of `public/ui/knobs.js`); they only need `frame.<key>` labels.
+5. Add a `frame.styles.<slug>` entry to both locales in `public/i18n.js`. The tile in the Edit tab is built from the registry, and shows the user's own photo. Knobs declared in the frame's `cfg` get their controls by themselves (see the top of `public/ui/knobs.js`); they only need `frame.<key>` labels.
 
 ### Add a caption template
 
@@ -260,7 +260,7 @@ For a one-off / experimental ratio, end users can use the **Custom** button in `
 To promote a ratio into the seg as a first-class preset with tuned layout constants:
 
 1. Extend `BASE_PRESETS` in `public/shared/render.js` with hand-tuned `bottomCaptionH` / `fgYOffset` / `bottomPaddingBias` for that ratio.
-2. Add a `<button data-val="W:H">` to `#aspect-seg` in `public/index.html`, **before** the trailing `id="aspect-custom-btn"` button.
+2. Add a `<button data-val="W:H">` to `#aspect-seg` in `public/index.html`, before the Custom button.
 
 ### Add a brand logo
 

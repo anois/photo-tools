@@ -63,6 +63,7 @@ export default async function layout(ctx) {
   await session('gestures', phone, gestures);
   await session('zoom', phone, zoom);
   await session('before', wide, before);
+  await session('tiles', phone, tiles, 30);
   await session('back', phone, back);
   await session('drop', wide, (t) => drop(t, dir));
 }
@@ -98,8 +99,8 @@ async function lab({ P, HIDDEN, insets }) {
   const box = (e) => e.getBoundingClientRect();
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const name = (e) => e.id ? '#' + e.id : (e.closest('[id]')?.id || '') + ' ' + (e.dataset.val || e.dataset.loc || e.dataset.action || e.dataset.history || e.className || e.tagName);
-  // A check box or a file field is used through its label.
-  const face = (e) => e.matches('[type=checkbox], [type=radio], [type=file]') ? e.closest('label') : e;
+  // A check box, a file or a color field is used through its label.
+  const face = (e) => e.matches('[type=checkbox], [type=radio], [type=file], [type=color]') ? e.closest('label') : e;
   const reach = (e) => { const b = box(face(e)); return b.width > 0 && b.height > 0 && getComputedStyle(face(e)).visibility === 'visible' && getComputedStyle(face(e)).opacity > 0; };
   // Not what is folded away, and not links in running text.
   const list = (root) => [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [role=option]')]
@@ -228,6 +229,7 @@ async function lab({ P, HIDDEN, insets }) {
 async function states(screen, controls, { page, check }) {
   const touch = screen.width !== 1440;
   const upright = screen.width < 560;   // the panel has two heights there
+  const strict = !touch || screen.width === 768;   // no rows that scroll sideways
   const seen = new Set();
   const pages = [
     ...TABS.flatMap((p) => upright ? [[p, 'low'], [p, 'high']] : [[p]]),
@@ -257,7 +259,7 @@ async function states(screen, controls, { page, check }) {
     }
     for (const language of LANGUAGES) {
       await page.eval(`__app.language('${language}'); L.rest()`);
-      const wide = await page.eval(`L.tooWide(${screen.width === 1440 || screen.width === 768})`);
+      const wide = await page.eval(`L.tooWide(${strict})`);
       check(`${state}: nothing is too wide in ${language}`, !wide, wide);
     }
     const wrong = await page.eval(`L.unfold(); L.unusable(${touch})`);
@@ -277,6 +279,17 @@ async function states(screen, controls, { page, check }) {
     }
   }
   controls.set(label(screen), [...seen]);
+
+  // What Edit shows only for a ratio of your own, or without a frame.
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('high'); __app.ownRatio(); L.rest()`);
+  const ratio = await page.eval(`L.unusable(${touch}, '${P.ratio}') || L.tooWide(${strict})`);
+  check('the fields for another ratio can be used', !ratio && await page.eval(`L.box('${P.ratio}').height > 0`), ratio);
+  for (const frame of ['halftone', 'none']) {
+    await page.eval(`__app.chooseFrame('${frame}'); L.rest()`);
+    const wrong = await page.eval(`L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
+    check(`${frame}: every control can be reached`, !wrong, wrong);
+  }
+  await page.eval(`__app.chooseFrame('frosted-noir'); L.rest()`);
 
   // A long message, and pictures of any shape.
   await page.eval(`__app.openPage('collage'); __app.say('caption.compat.narrow', 'long'); L.rest()`);
@@ -444,18 +457,18 @@ async function gestures({ page, check, spot, tap }) {
   await page.eval(`__app.panelHeight('low'); __app.lastLook(); L.rest()`);
   const out = [await page.eval(`L.chosen('#look-factory-grid')`)];
   await page.eval(`__app.openPage('edit'); L.rest()`);
-  out.push(await page.eval(`L.chosen('#frame-seg')`));
+  out.push(await page.eval(`L.chosen('${S.frames}')`));
   await page.eval(`__app.shows(1)`);
-  out.push(await page.eval(`L.rest().then(() => L.chosen('#frame-seg'))`));
+  out.push(await page.eval(`L.rest().then(() => L.chosen('${S.frames}'))`));
   await page.eval(`__app.shows(0)`);
-  out.push(await page.eval(`L.rest().then(() => L.chosen('#frame-seg'))`));
+  out.push(await page.eval(`L.rest().then(() => L.chosen('${S.frames}'))`));
   check('the chosen item of a row is in view', !out.join(''), out.join(' | '));
   await page.eval(`__app.say('caption.compat.narrow', 'long'); __app.openMenuAt('${P.menus[0]}'); L.rest()`);
   const hit = await page.eval(`L.unusable(true, '${P.menus[0]}')`);
   check('a message does not cover a menu', !hit, hit);
   await page.eval(`__app.closeMenu(); L.rest()`);
 
-  await page.eval(`__app.panelHeight('high'); L.rest()`);
+  await page.eval(`__app.chooseFrame('instax'); __app.panelHeight('high'); L.rest()`);
   const blur = await spot(KNOBS.blur);
   await page.drag([0.4, 0.5, 0.6].map((f) => ({ x: blur.x + blur.w * (f - 0.5), y: blur.y })));
   await page.waitFor('!__app.dimmed()', 'the panel after the drag', 3000);
@@ -529,6 +542,43 @@ async function before({ page, check, spot }) {
   await keep('held');
   check('and keeps the picture as it is now', await same('held', 'now'));
   await mouse('mouseReleased');
+
+  // A picture that is finished meanwhile, or was being drawn already.
+  await mouse('mousePressed');
+  await page.eval(`__app.set('padding', 20); L.rest()`);
+  await keep('held');
+  check('a new picture does not cover the held one', await same('held', 'now'));
+  await mouse('mouseReleased');
+  await page.eval(`L.rest()`);
+  await keep('new');
+  check('and is there after letting go', !await same('new', 'now'));
+  await page.eval(`__app.duringRender(() => __app.hold('${P.before}')); __app.set('padding', 90); L.rest()`);
+  await keep('held');
+  check('nor does one that was being drawn', await same('held', 'now'));
+  await page.eval(`__app.release('${P.before}'); L.rest()`);
+  await keep('late');
+  check('which comes back too', !await same('late', 'now') && !await same('late', 'new'));
+}
+
+// The pictures in the tiles wait for the photo and for the hand.
+async function tiles({ page, check, key }) {
+  await page.eval(`window.log = __app.logRenders(); __app.openPage('edit'); L.rest()`);
+  const all = (n) => page.waitFor(`log.filter(([tile, , end]) => tile && end < Infinity).length >= ${n}`, `${n} tiles`, 20000);
+  const count = await page.eval('__app.frames().length');
+  await all(3);
+  // In the middle of it, one photo after another.
+  for (let i = 0; i < 3; i++) { await page.eval('log.length = 0; window.pressed = performance.now(); 0'); await key('j'); await sleep(150); }
+  await all(count);
+  const [main, first] = await page.eval('[log.find(([tile]) => !tile)[2] - pressed, log.find(([tile]) => tile)[1] - pressed]');
+  check('no tile is drawn before the photo is there', main < first && first >= 300, `photo after ${Math.round(main)} ms, first tile after ${Math.round(first)}`);
+  const { x, y } = await page.eval(`L.box('${P.body}')`);
+  await page.eval(`log.length = 0; __app.shows(0)`);
+  await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + 100, y: y + 30 }] });
+  await sleep(900);
+  const held = await page.eval('log.filter(([tile]) => tile).length');
+  await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  check('nor while a finger is down', !held, `${held} drawn`);
+  await all(count);
 }
 
 async function back({ page, check, tap }) {

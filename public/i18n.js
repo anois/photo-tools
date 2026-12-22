@@ -29,6 +29,7 @@
           remove: '移除「{name}」',
           look: '风格',
           frame: '相框',
+          noFrame: '无边框',
           exif: '拍摄信息',
           seal: '印章',
           background: '背景',
@@ -48,9 +49,7 @@
       lang: { label: '语言' },
       lookbar: {
         look: '风格',
-        template: '模板',
-        aspect: '比例',
-        compose: '裁剪'
+        template: '模板'
       },
       look: {
         title: '风格',
@@ -67,8 +66,7 @@
       },
       picker: {
         frame: '相框',
-        template: '文字模板',
-        aspect: '比例'
+        template: '文字模板'
       },
       panel: {
         title: '编辑面板',
@@ -110,12 +108,6 @@
           btn: '把刚调过的滑块分成 4 档，并排比较',
           hint: '点一条采用，再按「试几档」退出'
         },
-        instrument: {
-          lighting: '阴影'
-        },
-        caliper: {
-          frameGeom: '边距和圆角'
-        },
         notebook: {
           field: '项目',
           auto: '自动识别',
@@ -145,6 +137,8 @@
         importTitle: '导入照片',
       },
       frame: {
+        crop: '裁剪',
+        aspect: '比例',
         aspectCustom: '自定义',
         aspectCustomTitle: '自定义画幅比例',
         aspectCustomWidth: '宽',
@@ -152,9 +146,12 @@
         aspectCustomApply: '应用',
         aspectCustomCancel: '取消',
         aspectCustomPresets: '常用比例',
-        aspectCustomError: '请输入 0.1 ~ 10 之间的有效比例',
-        padding: '边距',
+        aspectCustomError: '宽高比要在 1:10 到 10:1 之间',
+        margins: '边距',
+        padding: '四边',
         eachSide: '分别调整四边',
+        sidesTogether: '左右一起调',
+        marginTight: '边距太小，会挤到这个相框的图案。建议至少：{sides}',
         paddingTop: '上',
         paddingRight: '右',
         paddingBottom: '下',
@@ -206,8 +203,9 @@
         htShape: '网点形状',
         htShapeOpt: { cross: '十字线', round: '圆点', line: '线条', diamond: '菱形' },
         htCustomColor: '自定义颜色',
-        frameless: '无边框 · 仅照片',
-        framelessHint: '只导出照片，没有边距、水印和装饰',
+        noFrame: '无边框',
+        noFrameNote: '无边框时只导出照片，比例、边距、圆角、阴影和水印不起作用',
+        paperMargin: '带纸边',
         toggleOn: '开',
         toggleOff: '关',
         // 1.12.1 darkroom discipline — untouched knobs stay quiet: the
@@ -218,9 +216,10 @@
         captionOverlay: '水印嵌入图片',
         captionOverlayHint: '盖在照片底部渐变条上（35mm 真实底片观感）',
         captionOverlayLift: '水印离底部距离',
-        shadowBlur: '模糊半径',
-        shadowOffset: '纵向偏移',
-        shadowOpacity: '不透明度',
+        shadow: '阴影',
+        shadowBlur: '模糊',
+        shadowOffset: '下移',
+        shadowOpacity: '浓度',
         applyAll: '用到其他全部照片',
         applyAllTitle: '把这张照片的风格复制到其他全部照片，拍摄信息和裁剪不变',
         styles: {
@@ -232,13 +231,6 @@
           'film-mf': '银盐印品',
           'slide-mount': '幻灯片',
           halftone: '半调网屏'
-        },
-        families: {
-          editorial: '编辑',
-          gallery: '画廊',
-          instant: '即影',
-          film: '胶片',
-          print: '印刷'
         }
       },
       preset: {
@@ -551,7 +543,6 @@
         dismiss: '关闭'
       },
       compose: {
-        openTitle: '构图 · 直接拖拽调整裁剪、旋转与四边距',
         title: '直接操控',
         crumbName: '构图',
         crumbSub: '· Compose',
@@ -586,8 +577,7 @@
         hud: {
           pad: '边距', crop: '裁剪', rot: '旋转', pan: '平移',
           min: '最小', below: '低于推荐',
-        },
-        tag: { crop: '裁', rot: '旋', pad: '距' }
+        }
       },
       sealPlace: {
         title: '放置印记',
@@ -623,6 +613,7 @@
           remove: 'removal of "{name}"',
           look: 'look',
           frame: 'frame',
+          noFrame: 'no frame',
           exif: 'photo info',
           seal: 'seal',
           background: 'background',
@@ -642,9 +633,7 @@
       lang: { label: 'Language' },
       lookbar: {
         look: 'Looks',
-        template: 'Template',
-        aspect: 'Ratio',
-        compose: 'Crop'
+        template: 'Template'
       },
       look: {
         title: 'Looks',
@@ -661,8 +650,7 @@
       },
       picker: {
         frame: 'Frame',
-        template: 'Caption template',
-        aspect: 'Ratio'
+        template: 'Caption template'
       },
       panel: {
         title: 'Edit panel',
@@ -704,12 +692,6 @@
           btn: 'Shows four values of the slider you just used, side by side',
           hint: 'Press a stripe to take it, “Try values” to leave'
         },
-        instrument: {
-          lighting: 'Shadow'
-        },
-        caliper: {
-          frameGeom: 'Margins and corners'
-        },
         notebook: {
           field: 'Field',
           auto: 'Detected',
@@ -739,6 +721,8 @@
         importTitle: 'Import photos',
       },
       frame: {
+        crop: 'Crop',
+        aspect: 'Ratio',
         aspectCustom: 'Custom',
         aspectCustomTitle: 'Custom aspect ratio',
         aspectCustomWidth: 'Width',
@@ -746,9 +730,12 @@
         aspectCustomApply: 'Apply',
         aspectCustomCancel: 'Cancel',
         aspectCustomPresets: 'Presets',
-        aspectCustomError: 'Enter a valid ratio between 0.1 and 10',
-        padding: 'Padding',
+        aspectCustomError: 'The ratio must be between 1:10 and 10:1',
+        margins: 'Margins',
+        padding: 'All sides',
         eachSide: 'Each side',
+        sidesTogether: 'Left and right together',
+        marginTight: 'Too narrow for the pattern of this frame. Better at least: {sides}',
         paddingTop: 'Top',
         paddingRight: 'Right',
         paddingBottom: 'Bottom',
@@ -800,20 +787,22 @@
         htShape: 'Dot shape',
         htShapeOpt: { cross: 'Cross', round: 'Round', line: 'Line', diamond: 'Diamond' },
         htCustomColor: 'Custom color',
-        frameless: 'Frameless · photo only',
-        framelessHint: 'Exports the photo alone: no margins, caption or decorations',
+        noFrame: 'No frame',
+        noFrameNote: 'Without a frame only the photo is exported; ratio, margins, corners, shadow and caption have no effect',
+        paperMargin: 'Paper margin',
         toggleOn: 'ON',
         toggleOff: 'OFF',
         // 1.12.1 darkroom discipline — untouched knobs read as a dim dash.
         defaultReadout: '—',
         resetDefault: 'Reset',
-        radius: 'Corner radius',
+        radius: 'Corners',
         captionOverlay: 'Caption inside photo',
         captionOverlayHint: 'stamp on photo bottom (35mm authentic look)',
         captionOverlayLift: 'Lift from bottom',
-        shadowBlur: 'Blur radius',
-        shadowOffset: 'Y offset',
-        shadowOpacity: 'Opacity',
+        shadow: 'Shadow',
+        shadowBlur: 'Blur',
+        shadowOffset: 'Offset',
+        shadowOpacity: 'Strength',
         applyAll: 'Use on all other photos',
         applyAllTitle: 'Copies this look to all other photos; photo info and crop stay',
         styles: {
@@ -825,13 +814,6 @@
           'film-mf': 'Silver print',
           'slide-mount': 'Slide mount',
           halftone: 'Halftone'
-        },
-        families: {
-          editorial: 'Editorial',
-          gallery: 'Gallery',
-          instant: 'Instant',
-          film: 'Film',
-          print: 'Print'
         }
       },
       preset: {
@@ -1144,7 +1126,6 @@
         dismiss: 'Dismiss'
       },
       compose: {
-        openTitle: 'Compose — drag crop / rotation / per-edge padding directly',
         title: 'Direct manipulation',
         crumbName: 'Compose',
         crumbSub: '',
@@ -1179,8 +1160,7 @@
         hud: {
           pad: 'PAD', crop: 'CROP', rot: 'ROT', pan: 'PAN',
           min: 'min', below: 'below min',
-        },
-        tag: { crop: 'crop', rot: 'rot', pad: 'pad' }
+        }
       },
       sealPlace: {
         title: 'Place your seal',

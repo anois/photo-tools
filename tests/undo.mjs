@@ -151,6 +151,77 @@ async function gestures() {
     await undo();
     return app.cfg().padding === 90 ? null : 'the two changes became one step';
   });
+  await check('a frame takes back "no frame" in one step', async () => {
+    app.chooseFrame('none'); await pause(60);
+    if (!app.cfg().frameless || app.chosenFrame() !== 'none') return 'no frame was not chosen';
+    let there = false;
+    const wrong = await oneStep(() => { app.chooseFrame('torn'); there = !app.cfg().frameless && app.cfg().frame === 'torn'; });
+    return wrong || (there ? null : 'the frame is not there');
+  });
+  await check('pressing the chosen frame changes nothing', async () => {
+    app.edits.reset(); await pause(20);
+    for (const name of app.frames()) {
+      app.chooseFrame(name); await pause(20);
+      const before = JSON.stringify(app.cfg());
+      app.chooseFrame(name); await pause(20);
+      if (app.chosenFrame() !== name) return name + ' is not shown as chosen';
+      if (JSON.stringify(app.cfg()) !== before) return name + ' was set again';
+      if (app.marginWarning()) return name + ' warns about its own margins';
+    }
+    return null;
+  });
+  await check('a frame keeps its settings while another is on', async () => {
+    app.chooseFrame('torn'); await pause(20);
+    app.edits.knob(); app.edits.edge(); await pause(20);
+    const before = JSON.stringify(app.cfg());
+    app.chooseFrame('film-35'); await pause(20);
+    if (app.cfg().tornJitter !== null || app.cfg().paddingTop !== null) return 'the next frame does not start from its own defaults';
+    app.chooseFrame('torn'); await pause(20);
+    return JSON.stringify(app.cfg()) === before ? null : 'they are gone';
+  });
+  await check('and loses them with a reset', async () => {
+    app.chooseFrame('torn'); app.edits.knob(); await pause(20);
+    app.chooseFrame('film-35'); app.edits.reset(); await pause(20);
+    app.chooseFrame('torn'); await pause(20);
+    return app.cfg().tornJitter === null ? null : 'they came back';
+  });
+  await check('halftone without paper is a frame, with its settings', async () => {
+    app.lastLook(); await pause(20);
+    if (!app.cfg().frameless || app.chosenFrame() !== 'halftone') return 'another tile is chosen';
+    app.openPage('edit');
+    if (!document.querySelector('#ht-cell').offsetWidth) return 'its settings are hidden';
+    await drag('#ht-cell', [8, 12]); await pause(20);
+    if (!app.cfg().frameless) return 'a setting brought the paper back';
+    app.chooseFrame('none'); await pause(20);
+    return !app.cfg().frameless || app.changesPhoto() ? 'no frame still has the dots' : null;
+  });
+  await check('left and right move together until told otherwise', async () => {
+    const sides = () => [app.cfg().paddingLeft, app.cfg().paddingRight].join();
+    app.edits.reset(); app.chooseFrame('film-35'); await pause(20);
+    await drag('#padding-left', [30]);
+    if (sides() !== '30,30') return 'the right side is ' + sides();
+    app.toggleSides();
+    await drag('#padding-right', [50]);
+    if (sides() !== '30,50') return 'switched off: ' + sides();
+    app.toggleSides();
+    if (sides() !== '30,30') return 'switched on again: ' + sides();
+    await drag('#padding-top', [100]);
+    if (app.marginWarning()) return 'warns although there is room';
+    await drag('#padding-top', [20]);
+    if (!/70/.test(app.marginWarning())) return 'no warning above the film holes';
+    await drag(KNOBS.margin, [80]);
+    return sides() === ',' && !app.marginWarning() ? null : 'the margin of all sides does not clear them';
+  });
+  await check('any other ratio can be typed', async () => {
+    app.edits.aspect(); app.ownRatio(); await pause(20);
+    if (app.cfg().aspect === '1:1' || app.ratioFields().startsWith('true')) return 'the fields did not open';
+    app.input('#ratio-w', '4'); app.input('#ratio-h', '3');
+    if (app.cfg().aspect !== '4:3' || app.ratioFields() !== 'false,4,3,true') return `4:3 gives ${app.cfg().aspect}, ${app.ratioFields()}`;
+    app.input('#ratio-h', '90');
+    if (app.cfg().aspect !== '4:3' || !app.ratioFields().endsWith('false')) return 'an impossible ratio got no answer';
+    app.input('#ratio-h', '7'); await pause(20);
+    return app.cfg().aspect === '4:7' && app.ratioFields() === 'false,4,7,true' ? null : app.cfg().aspect;
+  });
   // The button in a message takes back what the message is about, or is not there.
   const { seal, background, collage, partner, look, reset, clearSeal, clearBackground, clearPartner } = app.edits;
   for (const [what, setUp, run] of [
