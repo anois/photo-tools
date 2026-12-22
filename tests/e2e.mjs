@@ -1,0 +1,200 @@
+// Uses the app like a person: real clicks and taps, real files, real
+// downloads, at four screen sizes.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { sleep } from './lib/chrome.mjs';
+import { SELECTORS as S, VENDOR } from './lib/adapter.mjs';
+import { tempDir } from './lib/env.mjs';
+import { unzip } from './lib/unzip.mjs';
+
+const SCREENS = [
+  { name: 'desktop 1440x900', width: 1440, height: 900 },
+  { name: 'tablet 768x1024', width: 768, height: 1024, touch: true },
+  { name: 'phone 390x844', width: 390, height: 844, touch: true },
+  { name: 'phone landscape 844x390', width: 844, height: 390, touch: true }
+];
+
+// IMG_0001.jpg exists twice, as with two memory cards. `tags` is what exifr
+// must read back from every export.
+const PHOTOS = [
+  { file: 'card-1/IMG_0001.jpg', size: [1200, 800, 20], orientation: 6, tags: { Make: 'FUJIFILM', Model: 'X-T5', LensModel: 'XF23mmF1.4 R LM WR', FNumber: 1.4, ISO: 400, FocalLength: 23 } },
+  { file: 'card-1/IMG_0002.jpg', size: [800, 1200, 140], orientation: 1, tags: { Make: 'SONY', Model: 'ILCE-7M4', LensModel: 'FE 35mm F1.8', FNumber: 8, ISO: 100, FocalLength: 35 }, gps: [-33.8568, 151.2153] },
+  { file: 'card-2/IMG_0001.jpg', size: [900, 900, 260], orientation: 1, tags: { Make: 'Canon', Model: 'EOS R5', LensModel: 'RF50mm F1.2 L USM', FNumber: 2, ISO: 800, FocalLength: 50 } }
+];
+const TYPED_GPS = [39.9042, -116.4074];
+
+export default async function e2e(ctx) {
+  const vendor = (f) => path.join(ctx.headDir, f);
+  const exifr = createRequire(import.meta.url)(vendor(VENDOR.exifr));
+  const readExif = (bytes) => exifr.parse(Buffer.from(bytes), { translateValues: false, gps: true });
+
+  const dir = tempDir('e2e');
+  const url = await ctx.serve({ files: dir });
+  const lab = await ctx.browser.newPage();   // makes the photos, compares pixels
+  await lab.goto(url);
+  const files = [];
+  for (const p of PHOTOS) {
+    const file = path.join(dir, p.file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, withExif(vendor(VENDOR.piexif), await lab.eval(`T.photo(${p.size})`), p));
+    files.push(file);
+  }
+  const source = await readExif(fs.readFileSync(files[0]));
+  if (source.Make !== 'FUJIFILM' || source.Orientation !== 6) throw new Error('test photos have no EXIF');
+
+  for (const [i, screen] of SCREENS.entries()) {
+    if (!ctx.wants(screen.name)) continue;
+    const check = (what, ...rest) => ctx.check(`${screen.name}: ${what}`, ...rest);
+    const downloads = path.join(dir, `downloads-${i}`);
+    fs.mkdirSync(downloads);
+    // The service worker is on for the first screen only; the check is slow.
+    const page = await ctx.browser.newPage({ ...screen, downloads, sw: i === 0 });
+    try { await run({ page, check, downloads, url, files, lab, readExif, sw: i === 0 }); }
+    catch (err) { check('run finished', false, err.stack.split('\n').slice(0, 3).join(' ')); }
+    const errors = [...new Set(page.errors)];
+    check('no console errors', !errors.length, errors.slice(0, 3).join(' | ').slice(0, 400));
+    if (ctx.opt.verbose) await page.screenshot(path.join(ctx.out, screen.name.replace(/ /g, '-') + '.png'));
+    await page.close();
+
+    async function run({ page, check, downloads, url, files, lab, readExif, sw }) {
+      await page.goto(`${url}/head/index.html`);
+      if (sw) {
+        await page.eval('window.__sameDocument = true');
+        await page.waitFor('!!navigator.serviceWorker.controller', 'the service worker to take over');
+        await sleep(500);
+        check('first visit does not reload itself', await page.eval('window.__sameDocument === true'),
+          'photos imported in the first seconds would be lost');
+      }
+      await page.eval(`import('/t/adapter.mjs').then((m) => m.adapt(window).ready()).then((a) => { window.__app = a; })`);
+
+      // ── empty state ──
+      await usable(S.importBtn, 'import button');
+      await noOverflow('before import');
+
+      // ── import ──
+      await page.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
+      const chooser = page.once('Page.fileChooserOpened', 3000).catch(() => null);
+      await press(S.importBtn);
+      const opened = await chooser;
+      check('import button opens the file dialog', !!opened);
+      if (opened) await page.cdp('DOM.setFileInputFiles', { files, backendNodeId: opened.backendNodeId });
+      else throw new Error('cannot import');
+      await page.waitFor(`__app.photoCount() === ${files.length} && __app.painted()`, 'the imported photos');
+      await noOverflow('after import');
+      await usable(S.importBtn, 'import button after import');
+      await usable(S.exportBtn, 'export button');
+      await usable(S.batchBtn, 'batch export button');
+
+      // ── edit the first photo ──
+      await press(S.frameChip);
+      await press(S.frameTile('torn'));
+      await page.waitFor('__app.painted()');
+      check('picking a frame changes the photo', await page.eval(`__app.cfg().frame`) === 'torn');
+      await page.eval(`__app.setExif('latitude', ${TYPED_GPS[0]}); __app.setExif('longitude', ${TYPED_GPS[1]})`);
+      await sleep(400);   // picker closing animation
+
+      // ── single export ──
+      await press(S.exportBtn);
+      const single = await downloaded(/\.jpe?g$/);
+      check('single export keeps the EXIF', ...await exifOk(fs.readFileSync(single), PHOTOS[0], TYPED_GPS));
+
+      // ── batch export ──
+      await page.waitFor('!__app.exportBusy()', 'the export buttons');
+      await press(S.batchBtn);
+      const zip = await unzip(fs.readFileSync(await downloaded(/\.zip$/)));
+      check('the ZIP holds every photo', zip.size === files.length && !zip.has('_errors.txt'), [...zip.keys()].join(', '));
+      const byModel = new Map();
+      for (const [name, bytes] of zip) if (/\.jpe?g$/.test(name)) byModel.set((await readExif(bytes))?.Model, bytes);
+      for (const p of PHOTOS) {
+        const bytes = byModel.get(p.tags.Model);
+        check(`batch export keeps the EXIF of ${p.file}`, ...(bytes ? await exifOk(bytes, p, p === PHOTOS[0] ? TYPED_GPS : p.gps) : [false, 'not in the ZIP']));
+      }
+      if (byModel.has(PHOTOS[0].tags.Model)) {
+        fs.writeFileSync(path.join(downloads, 'batch.jpg'), byModel.get(PHOTOS[0].tags.Model));
+        const at = (f) => JSON.stringify('/files/' + path.relative(dir, f));
+        const r = await lab.eval(`T.compareUrls(${at(single)}, ${at(path.join(downloads, 'batch.jpg'))}, { max: 64, mean: 0.05 })`);
+        check('single and batch export look the same', !r.png, `max ${r.max}  mean ${r.mean}  ${r.size}`);
+        if (r.png) ctx.savePng(`${screen.name} single vs batch`, r.png);
+      }
+      await press(S.modalClose);
+
+      // Where the centre of a control is, and whether a click there reaches it.
+      function spot(sel) {
+        return page.eval(`(() => {
+          const e = document.querySelector(${JSON.stringify(sel)});
+          if (!e) return { why: 'does not exist' };
+          const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+          const at = Math.round(b.width) + 'x' + Math.round(b.height) + ' at ' + Math.round(b.x) + ',' + Math.round(b.y);
+          if (!b.width || !b.height) return { why: 'is hidden' };
+          if (b.left < 0 || b.top < 0 || b.right > ${screen.width} + 0.5 || b.bottom > ${screen.height} + 0.5) return { why: 'is off screen: ' + at };
+          const h = document.elementFromPoint(x, y);
+          if (!h || !e.contains(h)) return { why: 'is covered by ' + (h ? h.tagName + '.' + h.className : 'nothing') + ': ' + at };
+          return { x, y, disabled: !!e.disabled };
+        })()`);
+      }
+      async function usable(sel, what) {
+        const s = await spot(sel);
+        check(`${what} is on screen and clickable`, !s.why && !s.disabled, s.why || (s.disabled ? 'is disabled' : ''));
+      }
+      // Clicks once the control is reachable and has stopped moving. A control
+      // that never is gets a scripted click, so later steps still run.
+      async function press(sel) {
+        await page.eval(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'nearest' })`);
+        let last;
+        for (let n = 0; n < 40; n++) {
+          const s = await spot(sel);
+          if (!s.why && !s.disabled && last && last.x === s.x && last.y === s.y) return page.tap(s.x, s.y);
+          last = s;
+          await sleep(50);
+        }
+        check(`can press ${sel}`, false, last.why || 'is disabled');
+        await page.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
+      }
+      async function noOverflow(when) {
+        const w = await page.eval('document.scrollingElement.scrollWidth');
+        check(`no sideways scrolling ${when}`, w <= screen.width, `content is ${w} px wide`);
+      }
+      async function downloaded(pattern) {
+        // Chrome first creates an empty file, then renames the .crdownload over it.
+        for (let t = 0; t < 30000; t += 100) {
+          const names = fs.readdirSync(downloads);
+          const f = names.find((n) => pattern.test(n));
+          if (f && fs.statSync(path.join(downloads, f)).size && !names.some((n) => n.endsWith('.crdownload'))) return path.join(downloads, f);
+          await sleep(100);
+        }
+        throw new Error(`nothing downloaded that matches ${pattern}`);
+      }
+      async function exifOk(bytes, photo, gps) {
+        const got = await readExif(bytes) || {};
+        const want = { ...photo.tags, Orientation: 1 };
+        if (gps) [want.latitude, want.longitude] = gps;
+        const bad = Object.keys(want).filter((k) => typeof want[k] === 'number' ? !(Math.abs(got[k] - want[k]) < 1e-4) : got[k] !== want[k]);
+        if (!gps && got.latitude != null) bad.push('latitude');
+        return [!bad.length, bad.map((k) => `${k} ${got[k]}≠${want[k]}`).join(', ')];
+      }
+    }
+  }
+}
+
+// Uses the vendored piexif, which expects a browser global.
+function withExif(lib, dataUrl, { tags, orientation, gps }) {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(lib, 'utf8'), { window, atob, btoa });
+  const { piexif } = window;
+  const { ImageIFD: I, ExifIFD: E, GPSIFD: G, GPSHelper } = piexif;
+  const exif = {
+    '0th': { [I.Make]: tags.Make, [I.Model]: tags.Model, [I.Orientation]: orientation },
+    Exif: {
+      [E.LensModel]: tags.LensModel, [E.FNumber]: [Math.round(tags.FNumber * 10), 10], [E.ISOSpeedRatings]: tags.ISO,
+      [E.FocalLength]: [tags.FocalLength, 1], [E.ExposureTime]: [1, 250], [E.DateTimeOriginal]: '2024:05:17 08:09:10'
+    },
+    GPS: gps ? {
+      [G.GPSLatitudeRef]: gps[0] < 0 ? 'S' : 'N', [G.GPSLatitude]: GPSHelper.degToDmsRational(Math.abs(gps[0])),
+      [G.GPSLongitudeRef]: gps[1] < 0 ? 'W' : 'E', [G.GPSLongitude]: GPSHelper.degToDmsRational(Math.abs(gps[1]))
+    } : {}
+  };
+  const jpeg = Buffer.from(dataUrl.split(',')[1], 'base64').toString('latin1');
+  return Buffer.from(piexif.insert(piexif.dump(exif), jpeg), 'latin1');
+}
