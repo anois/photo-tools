@@ -1,0 +1,432 @@
+// The layout at nine screens: the photo is never covered or blurred, every
+// control can be reached and hit, and fingers, keys, the Back button and
+// dropped files do what they should.
+import fs from 'node:fs';
+import path from 'node:path';
+import { sleep } from './lib/chrome.mjs';
+import { SELECTORS as S, KNOBS, FIELDS, PLACES as P, HIDDEN, NOT_EVERYWHERE } from './lib/adapter.mjs';
+import { tempDir } from './lib/env.mjs';
+
+// The last three are phones with the bars of their browser showing. `insets`
+// (top, right, bottom, left) stand for a notch and a home indicator.
+const SCREENS = [
+  { width: 1440, height: 900 },
+  { width: 768, height: 1024 },
+  { width: 390, height: 844 },
+  { width: 390, height: 844, insets: [47, 0, 34, 0] },
+  { width: 844, height: 390 },
+  { width: 844, height: 390, insets: [0, 47, 21, 47] },
+  { width: 390, height: 664 },
+  { width: 375, height: 553 },
+  { width: 844, height: 330, insets: [0, 47, 21, 47] }
+];
+const TABS = ['edit', 'caption', 'stickers', 'collage'];
+const LANGUAGES = ['en', 'zh-CN'];
+const label = (s) => `${s.width}x${s.height}${s.insets ? ' with insets' : ''}`;
+
+export default async function layout(ctx) {
+  const url = `${await ctx.serve()}/head/index.html`;
+  const dir = tempDir('layout');
+  const controls = new Map();   // screen -> what can be used there
+
+  // `run` gets the page and `check`; anything it throws fails the check.
+  async function session(name, screen, run, photos = 2) {
+    if (!ctx.wants(name)) return;
+    const check = (what, ...rest) => ctx.check(`${name}: ${what}`, ...rest);
+    const page = await ctx.browser.newPage({ ...screen, touch: screen.width !== 1440 });
+    try {
+      await page.goto(url);
+      await page.eval(`(${lab})(${JSON.stringify({ P, HIDDEN: [...HIDDEN, ...NOT_EVERYWHERE], insets: screen.insets })})`);
+      await page.eval(`L.photos(${photos})`);
+      await run({ page, check, ...tools(page) });
+    } catch (err) { check('run finished', false, err.stack.split('\n').slice(0, 3).join(' ')); }
+    check('no errors in the page', !page.errors.length, page.errors.slice(0, 3).join(' | ').slice(0, 400));
+    await page.close();
+  }
+
+  const queue = [...SCREENS];
+  const lane = async () => { for (let s; (s = queue.shift());) await session(label(s), s, (t) => states(s, controls, t)); };
+  await Promise.all([lane(), lane(), lane()]);
+
+  const [first, ...others] = controls;
+  if (first) for (const [name, ids] of others) {
+    const known = (id) => !NOT_EVERYWHERE.includes(id);
+    const odd = [...first[1].filter((id) => !ids.includes(id)), ...ids.filter((id) => !first[1].includes(id))].filter(known);
+    ctx.check(`${name}: has the same controls as ${first[0]}`, !odd.length, odd.join(', '));
+  }
+
+  const phone = SCREENS[2], wide = SCREENS[0];
+  await session('typing', phone, typing);
+  await session('typing in landscape', SCREENS[4], typingLandscape);
+  await session('keys', wide, keys);
+  await session('gestures', phone, gestures);
+  await session('back', phone, back);
+  await session('drop', wide, (t) => drop(t, dir));
+}
+
+function tools(page) {
+  // Where the centre of a control is, after bringing it into view.
+  const spot = (sel) => page.eval(`(() => {
+    const e = document.querySelector(${JSON.stringify(sel)});
+    e.scrollIntoView({ block: 'center', inline: 'center' });
+    const b = e.getBoundingClientRect();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width };
+  })()`);
+  async function tap(sel) {
+    const { x, y } = await spot(sel);
+    await page.tap(x, y);
+    await sleep(60);
+  }
+  async function key(key, { ctrl = false } = {}) {
+    const code = key.length === 1 ? 'Key' + key.toUpperCase() : key;
+    const windowsVirtualKeyCode = { Tab: 9, ArrowRight: 39, ArrowLeft: 37, Delete: 46, Escape: 27 }[key] || key.toUpperCase().charCodeAt(0);
+    for (const type of ['rawKeyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers: ctrl ? 2 : 0 });
+    await sleep(60);
+  }
+  return { spot, tap, key };
+}
+
+// Runs once in every page; `L` holds what the checks measure with.
+async function lab({ P, HIDDEN, insets }) {
+  const app = window.__app = await (await import('/t/adapter.mjs')).adapt(window).ready();
+  if (insets) ['top', 'right', 'bottom', 'left'].forEach((side, i) => document.documentElement.style.setProperty('--safe-' + side, insets[i] + 'px'));
+  const [top, right, bottom, left] = insets || [0, 0, 0, 0];
+  const $ = (sel) => document.querySelector(sel);
+  const box = (e) => e.getBoundingClientRect();
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const name = (e) => e.id ? '#' + e.id : (e.closest('[id]')?.id || '') + ' ' + (e.dataset.val || e.dataset.layout || e.dataset.loc || e.dataset.action || e.dataset.history || e.className || e.tagName);
+  // A check box or a file field is used through its label.
+  const face = (e) => e.matches('[type=checkbox], [type=radio], [type=file]') ? e.closest('label') : e;
+  const reach = (e) => { const b = box(face(e)); return b.width > 0 && b.height > 0 && getComputedStyle(face(e)).visibility === 'visible' && getComputedStyle(face(e)).opacity > 0; };
+  // Not what is folded away, and not links in running text.
+  const list = (root) => [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [role=option]')]
+    .filter((e) => !e.matches('details:not([open]) > :not(summary) *, details:not([open]) > :not(summary), p a, li a'));
+  // What the open page must offer: the tabs and the three buttons below them,
+  // or the export buttons; and always the bars.
+  function current() {
+    const { page, high } = app.panelState();
+    const isTab = !!$('#tab-' + page);
+    const away = ['.panel-page[hidden]', '.panel-head[hidden]', !isTab && P.tabs, !(isTab && high) && P.foot, page !== 'export' && P.actions].filter(Boolean).join();
+    return [P.topBar, P.roll, P.panel].flatMap((sel) => list($(sel))).filter((e) => !e.closest(away));
+  }
+
+  window.L = {
+    // One landscape, one portrait and so on. Drawn once: encoding can take a
+    // second each in headless Chrome.
+    async photos(count) {
+      L.pictures ||= await Promise.all([[600, 400, 'tan'], [400, 600, 'teal']].map(([w, h, color]) => {
+        const c = new OffscreenCanvas(w, h), g = c.getContext('2d');
+        g.fillStyle = color;
+        g.fillRect(0, 0, w, h);
+        return c.convertToBlob({ type: 'image/jpeg' });
+      }));
+      const files = Array.from({ length: count }, (_, i) => {
+        const n = app.photoCount() + i;
+        return new File([L.pictures[n % 2]], `photo-${n}.jpg`, { type: 'image/jpeg', lastModified: n });
+      });
+      const want = app.photoCount() + count;
+      await app.importFiles(files);
+      while (app.photoCount() < want) await pause(20);
+      await L.rest();
+    },
+    // Nothing moves and nothing is being drawn.
+    async rest() {
+      await pause(30);
+      await Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+      await app.settled();
+      await pause(30);
+    },
+    ids: () => current().filter(reach).map(name),
+    unfold() { for (const d of $(P.panel).querySelectorAll('details')) d.open = true; },
+    // What hides the photo, or null.
+    photo() {
+      const stage = $(P.stage), photo = $(P.photo), b = box(photo), s = box(stage);
+      if (b.width < 60 || b.height < 60) return `the photo is only ${b.width}x${b.height}`;
+      if (b.left < s.left - 0.5 || b.top < s.top - 0.5 || b.right > s.right + 0.5 || b.bottom > s.bottom + 0.5) return 'the photo sticks out of the stage';
+      for (const sel of [P.panel, P.roll, P.topBar]) {
+        const o = box($(sel));
+        if (o.width && o.height && o.left < s.right - 0.5 && o.right > s.left + 0.5 && o.top < s.bottom - 0.5 && o.bottom > s.top + 0.5) return sel + ' overlaps the stage';
+      }
+      for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
+        const at = document.elementFromPoint(b.x + b.width * (i + 0.5) / 24, b.y + b.height * (j + 0.5) / 24);
+        if (!stage.contains(at)) return `covered by ${at ? name(at) : 'nothing'} at ${i},${j}`;
+      }
+      for (let e = photo; e; e = e.parentElement) {
+        const c = getComputedStyle(e);
+        if (c.filter !== 'none' || c.opacity < 1) return `${name(e)} has filter ${c.filter}, opacity ${c.opacity}`;
+      }
+      for (const e of document.body.querySelectorAll('*')) {
+        const o = box(e);
+        if (o.width && o.height && o.left < b.right && o.right > b.left && o.top < b.bottom && o.bottom > b.top && getComputedStyle(e).backdropFilter !== 'none') return `${name(e)} blurs what is behind it`;
+      }
+      return null;
+    },
+    // Controls of `root` (or of the state) that cannot be hit or are too small.
+    // Dialogs may have parts that wait for something, so there only what shows counts.
+    unusable(touch, root) {
+      const wrong = [];
+      for (const e of root ? list($(root)).filter(reach) : current()) {
+        if (!reach(e)) {
+          if (!HIDDEN.some((sel) => e.matches(sel))) wrong.push(name(e) + ' is hidden');
+          continue;
+        }
+        const f = face(e);
+        f.scrollIntoView({ block: 'center', inline: 'center' });
+        const b = box(f), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        const size = `${Math.round(b.width)}x${Math.round(b.height)} at ${Math.round(b.x)},${Math.round(b.y)}`;
+        if (x < left || y < top || x > innerWidth - right || y > innerHeight - bottom || b.left < left - 0.5 || b.right > innerWidth - right + 0.5) wrong.push(`${name(e)} is outside: ${size}`);
+        else if (!f.contains(document.elementFromPoint(x, y))) wrong.push(`${name(e)} is covered by ${name(document.elementFromPoint(x, y))}: ${size}`);
+        else if (touch && (b.width < 43.5 || b.height < 43.5)) wrong.push(`${name(e)} is small: ${size}`);
+      }
+      return wrong.slice(0, 8).join(' | ');
+    },
+    // Without scrolling to them.
+    offScreen: (sel) => [...document.querySelectorAll(sel)].filter((e) => {
+      const b = box(e);
+      return !b.width || b.left < left || b.top < top || b.right > innerWidth - right + 0.5 || b.bottom > innerHeight - bottom + 0.5
+        || !e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    }).map(name).join(', '),
+    // Content wider than its place. Rows made for scrolling sideways are fine on phones.
+    tooWide(strict) {
+      const page = document.scrollingElement;
+      const wrong = [];
+      if (page.scrollWidth > innerWidth || page.scrollHeight > innerHeight || scrollX || scrollY) wrong.push(`the page scrolls: ${page.scrollWidth}x${page.scrollHeight}`);
+      if ($(P.body).scrollWidth > $(P.body).clientWidth) wrong.push(`the panel scrolls sideways by ${$(P.body).scrollWidth - $(P.body).clientWidth}`);
+      if (strict) for (const e of $(P.panel).querySelectorAll('*')) {
+        if (e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !e.matches('input, select, canvas') && getComputedStyle(e).textOverflow !== 'ellipsis') wrong.push(`${name(e)} ${e.scrollWidth} > ${e.clientWidth}`);
+      }
+      return wrong.slice(0, 5).join(' | ');
+    },
+    box: (sel) => { const { x, y, width, height, right, bottom } = box($(sel)); return { x, y, width, height, right, bottom }; },
+    stops: () => [...document.querySelectorAll('button, a[href], input, select, summary, [tabindex]')].filter((e) => e.tabIndex >= 0 && !e.disabled && e.checkVisibility({ visibilityProperty: true })).length
+  };
+}
+
+// Every page of the panel on one screen.
+async function states(screen, controls, { page, check }) {
+  const touch = screen.width !== 1440;
+  const upright = screen.width < 560;   // the panel has two heights there
+  const seen = new Set();
+  const pages = [
+    ...TABS.flatMap((p) => upright ? [[p, 'low'], [p, 'high']] : [[p]]),
+    ...(upright ? [['looks', 'low'], ['looks', 'high']] : [['looks']]),
+    ['export']
+  ];
+  check('an import opens the looks', await page.eval('__app.pageOpen()') === 'looks');
+
+  for (const [name, height] of pages) {
+    const state = height ? `${name}, ${height}` : name;
+    if (height) await page.eval(`__app.panelHeight('${height}')`);
+    await page.eval(`__app.openPage('${name}'); L.rest()`);
+    const hidden = await page.eval('L.photo()');
+    check(`${state}: the photo is in full view`, !hidden, hidden || '');
+    if (upright) {
+      const { height: h } = await page.eval(`L.box('${P.stage}')`);
+      check(`${state}: the photo has 40% of the screen`, h >= 0.4 * screen.height - 1, `${Math.round(h)} of ${screen.height}`);
+    }
+    const main = name === 'export' ? P.actions : TABS.includes(name) && height !== 'low' ? P.foot : null;
+    if (main) {
+      const off = await page.eval(`L.offScreen('${main}')`);
+      check(`${state}: the main commands need no scrolling`, !off, off);
+    }
+    if (name === 'edit' && screen.width === 768) {
+      const [content, room] = await page.eval(`(({ scrollHeight, clientHeight }) => [scrollHeight, clientHeight])(document.querySelector('${P.body}'))`);
+      check(`${state}: is at most two screens of the panel`, content <= 2 * room, `${content} in ${room}`);
+    }
+    for (const language of LANGUAGES) {
+      await page.eval(`__app.language('${language}'); L.rest()`);
+      const wide = await page.eval(`L.tooWide(${screen.width === 1440 || screen.width === 768})`);
+      check(`${state}: nothing is too wide in ${language}`, !wide, wide);
+    }
+    const wrong = await page.eval(`L.unfold(); L.unusable(${touch})`);
+    check(`${state}: every control can be reached`, !wrong, wrong);
+    for (const id of await page.eval('L.ids()')) seen.add(id);
+  }
+  // The menus and dialogs, by hand: what opens them is tested elsewhere.
+  if (touch) {
+    for (const [sel, open, close] of [
+      ...P.menus.map((m) => [m, `__app.openMenuAt('${m}')`, '__app.closeMenu()']),
+      ...P.dialogs.map((d) => [d, `document.querySelector('${d}').showModal()`, `document.querySelector('${d}').close()`])
+    ]) {
+      await page.eval(`${open}; L.rest()`);
+      const wrong = await page.eval(`L.unusable(true, '${sel}')`);
+      check(`${sel}: every control can be reached`, !wrong, wrong);
+      await page.eval(`${close}; L.rest()`);
+    }
+  }
+  controls.set(label(screen), [...seen]);
+
+  // Leaving a page gives back what was there before.
+  const at = () => page.eval(`(() => [L.box('${P.stage}').height, document.querySelector('${P.body}').scrollTop, __app.pageOpen()].join())()`);
+  for (const height of upright ? ['low', 'high'] : ['low']) {
+    await page.eval(`__app.panelHeight('${height}'); __app.openPage('caption'); document.querySelector('${P.body}').scrollTop = 60; L.rest()`);
+    const before = await at();
+    await page.eval(`__app.openPage('export'); L.rest()`);
+    if (upright && height === 'low') check('export needs the high panel', await at() !== before);
+    await page.eval(`document.querySelector('${P.close}').click(); L.rest()`);
+    check(`closing a page gives the old one back${upright ? ', ' + height : ''}`, await at() === before, `${before} → ${await at()}`);
+  }
+
+  // While a slider is held, only the picture and its value are left.
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('high'); document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' }); L.rest()`);
+  const b = await page.eval(`L.box('${KNOBS.margin}')`);
+  const y = b.y + b.height / 2;
+  await page.drag([0.4, 0.45, 0.5, 0.55, 0.6].map((f) => ({ x: b.x + b.width * f, y })), { end: 'hold' });
+  await page.waitFor('__app.dimmed()', 'the panel to clear for the photo', 3000);
+  await sleep(300);
+  const covered = await page.eval('L.photo()');
+  check('the photo stays in full view while a slider is held', !covered, covered || '');
+  await page.release();
+  await page.eval('L.rest()');
+}
+
+// The keyboard takes 336 of 844 px. Headless Chrome has none, so the same
+// function is called by hand.
+async function typing({ page, check }) {
+  await page.eval(`__app.openPage('caption'); L.rest()`);
+  const before = await page.eval(`L.box('${P.stage}')`);
+  const inView = (sel) => page.eval(`(() => { const r = document.querySelector('${sel}').closest('label').getBoundingClientRect(), b = L.box('${P.body}'); return r.top >= b.y - 1 && r.bottom <= b.bottom + 1 && b.bottom <= 508; })()`);
+  await page.eval(`document.querySelector('${FIELDS.make}').focus(); __app.typing(508, 0); L.rest()`);
+  check('the field in use is above the keyboard', await inView(FIELDS.make));
+  check('and so is the next one', await inView(FIELDS.model));
+  check('the photo is still there', (await page.eval(`L.box('${P.stage}')`)).height > 150);
+  await page.eval(`document.querySelector('${FIELDS.model}').focus(); L.rest()`);
+  check('going to the next field brings it into view', await inView(FIELDS.model));
+  await page.eval(`__app.typing(null); L.rest()`);
+  check('afterwards everything is as before', JSON.stringify(await page.eval(`L.box('${P.stage}')`)) === JSON.stringify(before));
+}
+async function typingLandscape({ page, check }) {
+  await page.eval(`__app.openPage('caption'); document.querySelector('${FIELDS.model}').focus(); __app.typing(200, 0); L.rest()`);
+  const { y, bottom } = await page.eval(`L.box('${FIELDS.model}')`);
+  check('the field in use is above the keyboard', y >= 0 && bottom <= 200, `${y} to ${bottom}`);
+}
+
+async function keys({ page, check, tap, key }) {
+  const shown = () => page.eval('__app.shown()');
+  const frame = () => page.eval('__app.cfg().frame');
+  const focus = () => page.eval(`(({ dataset, id, tagName }) => dataset.val || id || tagName)(document.activeElement)`);
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  await tap(S.frameTile('torn'));
+  check('a click picks a frame', await frame() === 'torn');
+  await key('ArrowRight');
+  check('after a click the arrow keys change the photo', await shown() === 1 && await focus() === 'torn');
+  await key('ArrowLeft');
+  check('and leave the frame alone', await shown() === 0 && await frame() === 'torn');
+  await key('Tab');
+  await page.eval(`document.querySelector('${S.frameTile('torn')}').focus()`);
+  await key('ArrowRight');
+  const next = await focus();
+  check('after Tab they move inside the group', await shown() === 0 && await frame() === 'torn' && next !== 'torn', next);
+  const few = await page.eval('L.stops()');
+  await page.eval('L.photos(28)');
+  await key('Tab');
+  check('more photos make no more Tab stops', await page.eval('L.stops()') === few, `${few} → ${await page.eval('L.stops()')}`);
+  await page.eval(`document.querySelector('${P.rollItem(4)}').focus()`);
+  await key('Delete');
+  check('Delete in the roll removes a photo', await page.eval('__app.photoCount()') === 29);
+  check('and the focus stays in the roll', await page.eval(`document.querySelector('${P.roll}').contains(document.activeElement)`), await focus());
+  await key('e', { ctrl: true });
+  check('Ctrl E opens the export', await page.eval('__app.pageOpen()') === 'export');
+  await key('Escape');
+  check('Esc goes back', await page.eval('__app.pageOpen()') === 'edit');
+  // A menu that belongs to another photo than the one shown.
+  await page.eval(`__app.shows(0)`);
+  const other = await page.eval(`__app.everything().roll[3]`);
+  await page.eval(`__app.openMenu(3); __app.menuRemove(); L.rest()`);
+  check('a right click acts on the photo under it', await page.eval(`!__app.everything().roll.includes('${other}') && __app.photoCount() === 28 && __app.shown() === 0`));
+}
+
+async function gestures({ page, check, spot, tap }) {
+  const high = async () => (await page.eval(`L.box('${P.stage}')`)).height < 500;
+  const top = () => page.eval(`document.querySelector('${P.body}').scrollTop`);
+  const swipe = async (x, y, dy) => { await page.drag(Array.from({ length: 11 }, (_, i) => ({ x, y: y + dy * i / 10 }))); await sleep(200); await page.eval('L.rest()'); };
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('low'); L.rest()`);
+  await tap(S.frameTile('instax'));
+  check('a frame can be tapped in the low panel', await page.eval('__app.cfg().frame') === 'instax');
+  await tap(P.size);
+  await page.eval('L.rest()');
+  check('the arrow makes the panel high', await high());
+  await tap(S.tab('edit'));
+  await page.eval('L.rest()');
+  check('a tap on the open tab makes it low', !await high());
+  await tap(S.tab('caption'));
+  await page.eval('L.rest()');
+  await tap('#template-seg [data-val="slate"]');
+  check('a template can be tapped', await page.eval('__app.cfg().template') === 'slate');
+
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('high'); L.rest()`);
+  const body = await page.eval(`L.box('${P.body}')`);
+  await page.eval(`document.querySelector('${P.body}').scrollTop = 300`);
+  await swipe(body.x + 8, body.y + 40, 90);
+  check('pulling down in the middle of a page scrolls it', await high() && await top() < 300, String(await top()));
+  await page.eval(`document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' }); L.rest()`);
+  const from = await top(), slider = await page.eval(`L.box('${KNOBS.margin}')`);
+  await swipe(slider.x + slider.width * 0.8, slider.y + slider.height / 2, -90);
+  check('a swipe over a slider scrolls the page', await top() > from + 40, `${from} → ${await top()}`);
+  await page.eval(`document.querySelector('${P.body}').scrollTop = 0`);
+  await swipe(body.x + 8, body.y + 20, 120);
+  check('pulling down at the top lowers the panel', !await high());
+
+  await page.eval(`__app.panelHeight('high'); L.rest()`);
+  const blur = await spot(KNOBS.blur);
+  await page.drag([0.4, 0.5, 0.6].map((f) => ({ x: blur.x + blur.w * (f - 0.5), y: blur.y })));
+  await page.waitFor('!__app.dimmed()', 'the panel after the drag', 3000);
+  await page.eval('L.rest()');
+  const off = await page.eval(`L.offScreen('${P.strip}')`);
+  check('the strip is one press away from a slider', !off, off);
+  await tap(P.strip);
+  await page.waitFor('__app.stripOpen()', 'the strip', 3000).catch(() => {});
+  check('a press starts it', await page.eval('__app.stripOpen()'));
+  await tap(P.strip);
+  await sleep(300);
+  check('a second one ends it', !await page.eval('__app.stripOpen()'));
+}
+
+async function back({ page, check, tap }) {
+  const goBack = async () => { await page.eval('history.back()'); await sleep(200); await page.eval('L.rest()'); };
+  const photos = () => page.eval('__app.photoCount()');
+  await tap(S.exportBtn);
+  await goBack();
+  check('Back closes the export page and keeps the photos', await page.eval('__app.pageOpen()') !== 'export' && await photos() === 2);
+  await tap(S.tab('edit'));
+  await page.eval(`document.querySelector('#changelog-modal').showModal()`);
+  await goBack();
+  check('Back closes a dialog', !await page.eval(`document.querySelector('#changelog-modal').open`) && await photos() === 2);
+  await page.eval(`location.hash = 'x'; L.rest()`);
+  check('a link with a hash is no Back', !await page.eval('__app.toast().shown') && await photos() === 2);
+  await page.eval(`history.back()`);
+  await tap(S.tab('collage'));
+  await page.eval(`__app.panelHeight('low')`);
+  await goBack();
+  check('with nothing open it warns first', await page.eval('__app.toast().shown') && await photos() === 2);
+  const asked = page.once('Page.javascriptDialogOpening', 3000);
+  page.eval('history.back()').catch(() => {});
+  const dialog = await asked.catch(() => null);
+  check('and leaves the second time', dialog?.type === 'beforeunload', JSON.stringify(dialog));
+  if (dialog) await page.cdp('Page.handleJavaScriptDialog', { accept: false });
+}
+
+// Real files over real elements: what is not caught makes the browser leave.
+async function drop({ page, check, spot }, dir) {
+  const save = async (name, type) => {
+    const data = await page.eval(`(() => { const c = document.createElement('canvas'); c.width = c.height = ${name.length * 20}; c.getContext('2d').fillRect(0, 0, 50, 50); return c.toDataURL('${type}'); })()`);
+    fs.writeFileSync(path.join(dir, name), Buffer.from(data.split(',')[1], 'base64'));
+    return path.join(dir, name);
+  };
+  async function dropOn(sel, file) {
+    const { x, y } = await spot(sel);
+    const data = { items: [], files: [file], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await page.cdp('Input.dispatchDragEvent', { type, x, y, data });
+    await sleep(400);
+    await page.eval('L.rest()');
+  }
+  await page.eval(`__app.openPage('stickers'); L.rest()`);
+  await dropOn(P.sealField, await save('seal.png', 'image/png'));
+  check('an image dropped on the sticker field is used there', await page.eval('!!__app.cfg().customLogo && __app.photoCount() === 2'));
+  let count = 2;
+  for (const [sel, name] of [[P.panel, 'on-panel.jpg'], [P.roll, 'on-roll.jpg'], [P.topBar, 'on-top-bar.jpg'], [P.stage, 'on-stage.jpg']]) {
+    await dropOn(sel, await save(name, 'image/jpeg'));
+    count++;
+    check(`a photo dropped on ${sel} is imported`, await page.eval('window.__app?.photoCount()') === count);
+  }
+}

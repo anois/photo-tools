@@ -1,7 +1,7 @@
 // Regression tests. No dependencies beyond Node >= 18, git and Google Chrome.
 //
 //   npm test                         everything, two suites at a time
-//   node tests/run.mjs golden        one suite (golden | parity | compat | undo | e2e)
+//   node tests/run.mjs golden        one suite (golden | parity | compat | undo | e2e | layout)
 //     --head <what>                  what to test            (default: worktree)
 //     --base <what>                  golden: compare against (default: main, or $BASE_REF)
 //                                    <what>: git ref, worktree, or path of a checkout
@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util';
 import { launch } from './lib/chrome.mjs';
 import { appCopy, cleanup, ROOT, serve, tempDir } from './lib/env.mjs';
 
-const SUITES = ['golden', 'parity', 'e2e', 'compat', 'undo'];
+const SUITES = ['golden', 'parity', 'e2e', 'compat', 'undo', 'layout'];
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {

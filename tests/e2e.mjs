@@ -100,9 +100,7 @@ export default async function e2e(ctx) {
       else throw new Error('cannot import');
       await page.waitFor(`__app.photoCount() === ${files.length} && __app.painted()`, 'the imported photos');
       await noOverflow('after import');
-      await usable(S.importBtn, 'import button after import');
-      await usable(S.exportBtn, 'export button');
-      await usable(S.batchBtn, 'batch export button');
+      for (const sel of [S.importBtn, S.lookBtn, S.exportBtn]) await usable(sel, `${sel} after import`);
 
       // ── messages ──
       await page.eval('__app.remove(0)');
@@ -122,19 +120,33 @@ export default async function e2e(ctx) {
         message[1] === message[2] ? 'nothing is drawn' : 'the dialog covers or dims it');
       await page.eval('__app.showDialog(false)');
 
+      // ── a look, chosen on the page that an import opens ──
+      const plain = await page.eval('JSON.stringify(__app.everything())');
+      await press(S.lookTile(3));
+      await page.waitFor(`__app.cfg().frame === 'film-35' && __app.painted()`, 'the chosen look');
+      check('a look is chosen right after the import', true);
+
       // ── edit the first photo ──
-      await openTab('edit');
-      await press(S.frameChip);
+      await press(S.lookBtn);
+      for (const name of ['edit', 'caption', 'stickers', 'collage']) await usable(S.tab(name), `tab ${name}`);
+      await press(S.tab('edit'));
       await press(S.frameTile('torn'));
       await page.waitFor('__app.painted()');
       check('picking a frame changes the photo', await page.eval(`__app.cfg().frame`) === 'torn');
+      await press(S.undo);
+      await page.waitFor(`__app.cfg().frame === 'film-35' && __app.painted()`, 'the frame before');
+      await press(S.undo);
+      await page.waitFor('__app.painted()');
+      check('two undos take back the frame and the look', await page.eval('JSON.stringify(__app.everything())') === plain);
+      await press(S.frameTile('torn'));
+      await page.waitFor(`__app.cfg().frame === 'torn' && __app.painted()`, 'the frame');
       await page.eval(`__app.setExif('latitude', ${TYPED_GPS[0]}); __app.setExif('longitude', ${TYPED_GPS[1]})`);
-      await sleep(400);   // picker closing animation
 
       // ── a finger on a slider ──
       if (screen.touch) {
-        await page.eval('__app.showMargins(true)');
-        await page.eval(`document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' })`);
+        await page.eval(`__app.panelHeight('high')`);
+        const center = () => page.eval(`document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' })`);
+        await center();
         const read = () => page.eval(`({ cfg: JSON.stringify(__app.cfg()), margin: __app.cfg().padding, at: +document.querySelector('${KNOBS.margin}').value, undo: __app.canTravel('undo'), everything: JSON.stringify(__app.everything()) })`);
         const { x, y, w, thumb } = await page.eval(`(() => {
           const s = document.querySelector('${KNOBS.margin}'), b = s.getBoundingClientRect(), t = 22;
@@ -153,6 +165,7 @@ export default async function e2e(ctx) {
           }
         }
         // No step was added: one undo takes back what was done before the swipes.
+        await center();
         const start = await read();
         await page.tap(x + w * 0.85, y);
         await page.waitFor(`__app.cfg().padding !== ${start.margin}`, 'the tap on the slider', 3000).catch(() => {});
@@ -170,19 +183,20 @@ export default async function e2e(ctx) {
         await page.eval(`__app.travel('undo')`);
         check('the swipes added no undo step', (await read()).cfg !== start.cfg);
         await page.eval(`__app.travel('redo'); __app.settled()`);
-        await page.eval('__app.showMargins(false)');
+        await page.eval(`__app.panelHeight('low')`);
       }
 
       // ── single export ──
-      await page.eval(`__app.openPage('export')`);
       await press(S.exportBtn);
+      await usable(S.exportOne, 'export one');
+      await usable(S.exportAll, 'export all');
+      await press(S.exportOne);
       const single = await saved(/\.jpe?g$/, 'single export');
       check('single export keeps the EXIF', ...await exifOk(fs.readFileSync(single), PHOTOS[0], TYPED_GPS));
 
       // ── batch export ──
       await page.waitFor('!__app.exportBusy()', 'the export buttons');
-      await page.eval(`__app.openPage('export')`);
-      await press(S.batchBtn);
+      await press(S.exportAll);
       const zip = await unzip(fs.readFileSync(await saved(/\.zip$/, 'batch export')));
       check('the ZIP holds every photo', zip.size === files.length && !zip.has('_errors.txt'), [...zip.keys()].join(', '));
       const byModel = new Map();
@@ -238,9 +252,6 @@ export default async function e2e(ctx) {
         await page.eval(`Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))`);
         const clip = await page.eval(`(({ x, y, width, height }) => ({ x: x + height / 2, y, width: width - height, height, scale: 1 }))(document.querySelector('${sel}').getBoundingClientRect())`);
         return (await page.cdp('Page.captureScreenshot', { clip })).data;
-      }
-      async function openTab(name) {
-        if (S.tab(name)) await press(S.tab(name));
       }
       async function noOverflow(when) {
         const w = await page.eval('document.scrollingElement.scrollWidth');

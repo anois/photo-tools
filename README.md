@@ -6,7 +6,7 @@
 
 **Camera-real finishing aesthetics for your photos.**
 
-Pick a seed · fork it in the workshop · share by URL. 100% in the browser.
+Pick a seed · change anything beside the photo · share by URL. 100% in the browser.
 
 <p>
 <a href="https://anois.github.io/photo-tools/"><img src="https://img.shields.io/badge/launch_app-anois.github.io%2Fphoto--tools-e5493a?style=for-the-badge" alt="Launch app" /></a>
@@ -23,11 +23,11 @@ Pick a seed · fork it in the workshop · share by URL. 100% in the browser.
 
 ---
 
-photo-tools is a photo-finishing engine that lives entirely in your browser. Drop in a photo (JPEG / PNG / HEIC), pick one of eight finishing aesthetics — silver darkroom print, mounted Kodachrome slide, 35mm negative with sprocket holes, torn paper edge, frosted-glass card, gallery passe-partout, instant print, two-ink halftone — then either keep the seed as-is or open the workshop and rewrite every render parameter yourself. A "look" is just a JSON snapshot, so you save your own, share by `#p=...` URL, and back-load via a personal S3 / R2 / OSS bucket if you want. Nothing leaves your device unless you ask it to.
+photo-tools is a photo-finishing engine that lives entirely in your browser. Drop in a photo (JPEG / PNG / HEIC), pick one of eight finishing aesthetics — silver darkroom print, mounted Kodachrome slide, 35mm negative with sprocket holes, torn paper edge, frosted-glass card, gallery passe-partout, instant print, two-ink halftone — then either keep the seed as-is or rewrite every render parameter yourself in the panel beside the photo. A "look" is just a JSON snapshot, so you save your own, share by `#p=...` URL, and back-load via a personal S3 / R2 / OSS bucket if you want. Nothing leaves your device unless you ask it to.
 
 ## 8 finishing aesthetics, one engine
 
-These are not skins. Each one is a tuned starting point — every render parameter (frame · template · padding · radius · caption placement · top-badge · grain · shadow · …) is reachable from the workshop and capturable into your own LOOK.
+These are not skins. Each one is a tuned starting point — every render parameter (frame · template · padding · radius · caption placement · top-badge · grain · shadow · …) is reachable from the panel and capturable into your own LOOK.
 
 <table>
   <tr>
@@ -51,8 +51,8 @@ These are not skins. Each one is a tuned starting point — every render paramet
 ## The 30-second loop
 
 1. **Drop a photo onto the canvas.** EXIF gets parsed automatically; HEIC transcodes in the browser via a lazy-loaded libheif wasm shim, so iPhone shots work without conversion.
-2. **Pick a LOOK** from the picker, previewed on your own photo (or paste a `#p=` share-code from a friend). Six tuned seeds ship with the app; user-saved presets list right below. Every step can be undone with ⌘Z, including removing a photo or applying a look to the whole roll.
-3. **Export.** Single photo → JPEG / PNG; batch → ZIP via a web-worker pool. EXIF round-trips intact (Make / Model / focal / aperture / shutter / ISO / lens / date / GPS).
+2. **Pick a LOOK.** The looks page opens by itself and previews each one on your own photo; you can also paste a `#p=` share-code from a friend. Six tuned seeds ship with the app; user-saved presets list right below. Every step can be undone with ⌘Z, including removing a photo or applying a look to the whole roll.
+3. **Export.** One page for quality, format and photo info. Single photo → JPEG / PNG; batch → ZIP via a web-worker pool. EXIF round-trips intact (Make / Model / focal / aperture / shutter / ISO / lens / date / GPS).
 
 <table>
   <tr>
@@ -65,11 +65,11 @@ These are not skins. Each one is a tuned starting point — every render paramet
   </tr>
 </table>
 
-## Workshop — seeds, not skins
+## The panel — seeds, not skins
 
-The product model is **engine + community look library**, not "fixed frames + a few sliders". When a seed isn't quite your photo's vibe, the workshop opens with every knob the engine exposes: corner radius, caption-inside-photo with sub-pixel lift, torn-paper jitter/density/edge, vintage-print age scalar, top-of-frame badge picker, custom background image, drop-shadow tuple, and a freely-placed seal/signature you drag anywhere on the composition (onto the photo or into the frame margin) with rotation, horizontal flip and blend modes. Every change becomes a new LOOK you can save, share by URL, or apply to the whole rail.
+The product model is **engine + community look library**, not "fixed frames + a few sliders". When a seed isn't quite your photo's vibe, every knob the engine exposes is right beside the photo (below it on an upright phone), in four tabs — Edit, Caption, Stickers, Collage — and never covers it: corner radius, caption-inside-photo with sub-pixel lift, torn-paper jitter/density/edge, vintage-print age scalar, top-of-frame badge picker, custom background image, drop-shadow tuple, and a freely-placed seal/signature you drag anywhere on the composition (onto the photo or into the frame margin) with rotation, horizontal flip and blend modes. Every change becomes a new LOOK you can save, share by URL, or apply to the whole rail.
 
-And adjusting is proofing, darkroom-style: grip any knob and the workshop itself dims away so the photo takes the light — the value floats over the canvas and the drag renders at 60fps. Hold ◐ to flip back to how the photo looked when you opened the bench; press ◫ to sweep the last knob into a four-stop test strip on a single sheet and tap the band you like.
+And adjusting is proofing, darkroom-style: grip any knob and the panel dims away so the photo takes the light — the value floats over the canvas and the drag renders at 60fps. Hold ◐ to flip back to how the photo looked when you opened it; press ◫ to sweep the last knob into a four-stop test strip on a single sheet and tap the band you like.
 
 <table>
   <tr>
@@ -124,7 +124,7 @@ A LOOK is a base64url-encoded JSON snapshot. Copy `#p=<code>`, send it as a chat
 | **Composition** | Collage 2 / 3 / 4 cells · **Compose mode** with crop + arbitrary-angle rotation + per-edge padding · **frameless mode** (export just the styled photo — no margins / caption / decorations) · aspect-ratio chips (Free / Frame / 1:1 / 3:4 / 4:3 / 9:16 / 16:9 / Custom W:H) · render-time only, source untouched · GPS auto-parse + manual + map picker (Leaflet + AutoNavi, GCJ-02 ↔ WGS-84) |
 | **Cloud** | Direct-from-browser SigV4 against your bucket (AWS S3 / Cloudflare R2 / Aliyun OSS) · `#s3=<code>` share-link · upload / gallery / lightbox / bulk download |
 | **Platform** | Installable PWA · offline shell · Chinese / English UI · brand logos for Fujifilm · Sony · Leica · Nikon · Canon · Apple · Xiaomi · OPPO · Vivo · DJI · … |
-| **Surface** | Desktop and mobile speak their own gesture grammar — sidebar + keyboard shortcuts on desktop, bottom sheets + thumb-zone CTA + swipe on mobile |
+| **Surface** | The photo is never covered: panel beside it on desktop and in landscape, below it on upright phones and tablets · keyboard shortcuts · swipe between photos, sliders that stay put while you scroll · Back closes pages and warns before photos are lost |
 
 ## Run it locally
 
@@ -147,7 +147,7 @@ No transpilation, no bundler, no backend process — `serve` only serves static 
 
 - **Human-initiated PRs are not part of the workflow.** Please don't open one — it won't be merged. The single committer identity for this repo is the Claude Code maintenance pipeline.
 - **Input channel = [GitHub Issues](https://github.com/anois/photo-tools/issues/new).** Plain prose is fine; describe what you'd like in a few lines. Reasonable issues get pulled periodically, handed to a Claude Code session that implements + tests + writes the CHANGELOG bullet + opens the PR + (after the maintainer's local acceptance) merges + auto-deploys.
-- **Auditable**: every shipped change shows up in [`public/CHANGELOG.md`](public/CHANGELOG.md). The ✦ pill in the topbar surfaces it inside the app, with an accent dot whenever there's a version you haven't seen yet. Commit history is the audit trail; PR descriptions document why each shipped.
+- **Auditable**: every shipped change shows up in [`public/CHANGELOG.md`](public/CHANGELOG.md). “What's new” in the ⋯ menu shows it inside the app, with a dot whenever there's a version you haven't seen yet. Commit history is the audit trail; PR descriptions document why each shipped.
 
 ## License
 

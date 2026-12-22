@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json" />
 <link rel="stylesheet" href="styles.css?v=2.0.0" />
 </head>
-<body>
+<body data-roll="off" data-panel="low" data-page="edit">
 
 <svg class="grain" aria-hidden="true">
   <filter id="noise">
@@ -28,186 +28,60 @@
 
 <!-- TOP BAR -->
 <header class="topbar">
-  <div class="brand">
-    <span class="brand-dot" aria-hidden="true"></span>
-    <h1 class="brand-name">photo-tools</h1>
-    <span class="brand-sub" data-i18n="brand.sub">frame · caption · ship</span>
+  <div class="topbar-left">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1 class="brand-name">photo-tools</h1>
+    </div>
+    <button id="import-btn" class="topbar-btn topbar-import" type="button" data-i18n-aria-label="source.importTitle" data-i18n-title="source.importTitle">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span data-i18n="topbar.import">Import</span>
+    </button>
+    <button id="s3-trigger" type="button" class="topbar-btn" data-i18n-aria-label="s3.cloudEntry" data-i18n-title="s3.cloudEntry" aria-label="Cloud gallery">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-9.78-1.3A3.5 3.5 0 0 0 7 18z"/></svg>
+    </button>
   </div>
-  <div class="topbar-meta">
-    <div class="history-pair">
-      <button type="button" class="topbar-pill" data-history="undo" disabled data-i18n-aria-label="history.undo" data-i18n-title="history.undoTitle" aria-label="Undo">
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
-      </button>
-      <button type="button" class="topbar-pill" data-history="redo" disabled data-i18n-aria-label="history.redo" data-i18n-title="history.redoTitle" aria-label="Redo">
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
-      </button>
-    </div>
-    <span class="meta-item"><em id="count-current">00</em><span class="meta-sep">/</span><em id="count-total">00</em><span class="meta-label" data-i18n="topbar.photos">photos</span></span>
-    <button id="cmdk-trigger" type="button" class="cmdk-trigger" data-i18n-aria-label="cmdk.open" aria-label="Open command palette">
-      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>
-      <span data-i18n="cmdk.search">search</span>
-      <kbd>⌘K</kbd>
+  <button id="look-btn" class="look-btn" type="button">
+    <span id="look-btn-name" data-i18n="lookbar.look">Looks</span>
+    <span class="look-btn-dot" id="look-btn-dot" hidden></span>
+  </button>
+  <div class="topbar-right">
+    <button type="button" class="topbar-btn" data-history="undo" disabled data-i18n-aria-label="history.undo" data-i18n-title="history.undoTitle" aria-label="Undo">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
     </button>
-    <div class="lang-seg" id="lang-seg" role="radiogroup" data-i18n-aria-label="lang.label">
-      <button type="button" data-loc="zh-CN" role="radio" aria-checked="true" data-i18n="lang.zh">中</button>
-      <button type="button" data-loc="en" role="radio" aria-checked="false" data-i18n="lang.en">EN</button>
-    </div>
-    <button id="workshop-pill-mobile" type="button" class="topbar-pill workshop-pill-mobile" data-i18n-aria-label="workshop.open" data-i18n-title="workshop.open" aria-label="Open workshop">
-      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a3.5 3.5 0 0 0-4.95 4.95l-6.36 6.36a1.5 1.5 0 1 0 2.12 2.12l6.36-6.36a3.5 3.5 0 0 0 4.95-4.95l-2.12 2.12-1.41-1.41 2.12-2.12z"/></svg>
+    <button type="button" class="topbar-btn" data-history="redo" disabled data-i18n-aria-label="history.redo" data-i18n-title="history.redoTitle" aria-label="Redo">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
     </button>
-    <button id="changelog-btn" type="button" class="topbar-pill" data-i18n-aria-label="changelog.button" data-i18n-title="changelog.button" aria-label="What's new">
-      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h7"/></svg>
-      <span class="topbar-pill-badge" id="changelog-badge" hidden></span>
+    <button id="more-btn" class="topbar-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-aria-label="more.title" data-i18n-title="more.title">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
+      <span class="topbar-dot" id="more-dot" hidden></span>
     </button>
-    <button id="s3-trigger" type="button" class="topbar-pill" data-i18n-aria-label="s3.cloudEntry" data-i18n-title="s3.cloudEntry" aria-label="Cloud gallery">
-      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-9.78-1.3A3.5 3.5 0 0 0 7 18z"/></svg>
-      <span class="topbar-pill-badge" id="s3-trigger-badge" hidden></span>
-    </button>
-    <a class="topbar-pill" href="https://github.com/anois/photo-tools" target="_blank" rel="noopener" data-i18n-aria-label="topbar.github" data-i18n-title="topbar.github">
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
-    </a>
   </div>
 </header>
 
-<!-- WORKSPACE: 3-column grid · left look bar / canvas / right filmstrip. -->
 <main class="workspace">
 
-  <!-- LEFT LOOK BAR — vertical chip rail, pinned to canvas left edge -->
-  <!-- Lights-down proofing C (1.14.0) — bench HUD: param name + live value
-       floating over the canvas while a workshop knob is held. Reuses the
-       .compose-hud class family (position:fixed, z-99 — same precedent as
-       .seal-hud). Sits outside the workshop overlay so it never dims. -->
-  <div class="compose-hud bench-hud" id="bench-hud" aria-hidden="true">
-    <div class="compose-hud-card">
-      <div class="compose-hud-key" id="bench-hud-key"></div>
-      <div class="compose-hud-val"><span id="bench-hud-val"></span></div>
-    </div>
-  </div>
-
-  <aside class="lookbar" id="lookbar" aria-label="Look bar">
-    <div class="lookbar-import-group">
-      <button id="import-btn" class="lookbar-import" type="button" data-i18n-aria-label="source.importTitle" data-i18n-title="source.importTitle">
-        <span class="lookbar-import-glyph" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
-        </span>
-        <span class="lookbar-import-label" data-i18n="topbar.import">Import</span>
+  <!-- ROLL: a column beside the stage, a strip above it on upright phones -->
+  <aside class="pane pane-rail" data-i18n-aria-label="rail.ariaPane">
+    <div class="rail-items" id="thumb-rail" role="listbox" data-i18n-aria-label="rail.ariaList"></div>
+    <div class="rail-tools">
+      <span class="rail-pos" id="rail-pos"></span>
+      <button type="button" class="rail-btn" id="rail-remove" data-i18n-aria-label="rail.removeOne" data-i18n-title="rail.removeOne">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
       </button>
-      <button id="import-cloud-btn" class="lookbar-import lookbar-import-cloud" type="button" data-i18n-aria-label="topbar.importCloudTitle" data-i18n-title="topbar.importCloudTitle">
-        <span class="lookbar-import-glyph" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17h10a4 4 0 0 0 0-8 5 5 0 0 0-9.78-1.3A3.5 3.5 0 0 0 7 17z"/><path d="M12 12v6m0 0l-2.5-2.5M12 18l2.5-2.5"/></svg>
-        </span>
-        <span class="lookbar-import-label" data-i18n="topbar.importCloud">From Cloud</span>
+      <button type="button" class="rail-btn" id="rail-more" aria-haspopup="menu" aria-expanded="false" data-i18n-aria-label="rail.more" data-i18n-title="rail.more">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
       </button>
     </div>
-
-    <!-- LOOK section — first-class meta-primitive, sits above the 4 fine-tune
-         lookchips. Reads as the "answer" to "what overall look am I going for?";
-         the chips below are then the fine-tune knobs against that look. -->
-    <button class="lookbar-look" data-picker="look" type="button" aria-haspopup="dialog">
-      <span class="lookbar-look-mark" aria-hidden="true">✦</span>
-      <span class="lookbar-look-text">
-        <span class="lookbar-look-key" data-i18n="lookbar.look">Look</span>
-        <span class="lookbar-look-value" id="lookbar-look-value" data-i18n="look.empty">(none)</span>
-      </span>
-      <span class="lookbar-look-status" id="lookbar-look-status" hidden aria-hidden="true"></span>
-      <span class="lookbar-look-caret" aria-hidden="true"><svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></span>
+    <button id="export-btn" class="export-btn" type="button" disabled data-i18n-title="export.openTitle">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4l4 4M5 14v6h14v-6"/></svg>
+      <span data-i18n="export.exportCurrent">Export</span>
     </button>
-
-    <div class="chip-group">
-      <button class="lookchip" data-picker="frame" type="button" aria-haspopup="dialog">
-        <span class="lookchip-icon" id="lookchip-frame-swatch" data-frame="frosted-noir"></span>
-        <span class="lookchip-text">
-          <span class="lookchip-key" data-i18n="lookbar.frame">Frame</span>
-          <span class="lookchip-value" id="lookchip-frame-value">Frosted</span>
-        </span>
-        <span class="lookchip-caret" aria-hidden="true"><svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></span>
-      </button>
-      <button class="lookchip" data-picker="template" type="button" aria-haspopup="dialog">
-        <span class="lookchip-text">
-          <span class="lookchip-key" data-i18n="lookbar.template">Template</span>
-          <span class="lookchip-value" id="lookchip-template-value">Minimal</span>
-        </span>
-        <span class="lookchip-caret" aria-hidden="true"><svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></span>
-      </button>
-      <button class="lookchip" data-picker="aspect" type="button" aria-haspopup="dialog">
-        <span class="lookchip-text">
-          <span class="lookchip-key" data-i18n="lookbar.aspect">Aspect</span>
-          <span class="lookchip-value" id="lookchip-aspect-value">9:16</span>
-        </span>
-        <span class="lookchip-caret" aria-hidden="true"><svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></span>
-      </button>
-      <button class="lookchip" data-picker="quality" type="button" aria-haspopup="dialog">
-        <span class="lookchip-text">
-          <span class="lookchip-key" data-i18n="lookbar.quality">Quality</span>
-          <span class="lookchip-value" id="lookchip-quality-value">Std</span>
-        </span>
-        <span class="lookchip-caret" aria-hidden="true"><svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></span>
-      </button>
-    </div>
-
-    <!-- COMPOSE — 6th independent block, parallel to LOOK + the 4 fine-tune
-         lookchips. Opens a full-bleed direct-manipulation surface that unifies
-         crop / rotation / per-edge padding. The dialog (`#compose-modal` further
-         down) reuses the live preview pipeline and overlays a ghost layer so
-         the user sees the full source with the framed-out parts at low alpha. -->
-    <button class="lookbar-compose" id="compose-trigger" type="button" aria-haspopup="dialog" data-i18n-aria-label="compose.openTitle" data-i18n-title="compose.openTitle">
-      <span class="lookbar-compose-mark" aria-hidden="true">
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
-          <path d="M2 5V2.5h2.5"/><path d="M11.5 2H14v2.5"/>
-          <path d="M14 11v2.5h-2.5"/><path d="M4.5 14H2v-2.5"/>
-          <circle cx="8" cy="8" r="0.6" fill="currentColor" stroke="none"/>
-        </svg>
-      </span>
-      <span class="lookbar-compose-text">
-        <span class="lookbar-compose-key" data-i18n="lookbar.compose">Compose</span>
-        <span class="lookbar-compose-value" id="lookbar-compose-value" data-i18n="compose.empty">—</span>
-      </span>
-      <span class="lookbar-compose-caret" aria-hidden="true">›</span>
-    </button>
-
-    <button id="workshop-trigger" class="lookbar-workshop" type="button" data-i18n-aria-label="workshop.open" data-i18n-title="workshop.open" aria-label="Open workshop">
-      <span class="lookbar-workshop-glyph" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.6 4.6 0 0 0-6.4 6.4l-5 5a1.4 1.4 0 0 0 2 2l5-5a4.6 4.6 0 0 0 6.4-6.4l-2.7 2.7-2-.4-.4-2z"/></svg>
-      </span>
-      <span class="lookbar-workshop-text">
-        <span class="lookbar-workshop-title" data-i18n="workshop.title">Workshop</span>
-        <span class="lookbar-workshop-hint" data-i18n="workshop.hint">crop · exif · sign · tile · lib</span>
-      </span>
-      <span class="lookbar-workshop-caret" aria-hidden="true">↗</span>
-    </button>
-
-    <div class="lookbar-spacer"></div>
-
-    <div class="export-group">
-      <button id="export-btn" class="export-btn" type="button" disabled>
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4v12m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-        <span data-i18n="export.exportCurrent">Export</span>
-        <kbd>⌘E</kbd>
-      </button>
-      <button id="batch-btn" class="export-btn export-btn-secondary" type="button" disabled data-i18n-title="export.batchZip" aria-label="Batch · ZIP">
-        <span class="export-batch-label" data-i18n="export.batchShort">ZIP</span>
-        <kbd>⌘⇧E</kbd>
-      </button>
-    </div>
   </aside>
 
-  <!-- CANVAS -->
-  <section class="pane pane-canvas" id="canvas-pane" data-i18n-aria-label="canvas.emptyTitle">
-    <div class="canvas-vignette" aria-hidden="true"></div>
-    <div class="canvas-drop-hint" id="drop-hint" aria-hidden="true">
-      <div class="drop-hint-box">
-        <svg viewBox="0 0 24 24" width="32" height="32"><path d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" fill="none" stroke="currentColor" stroke-width="1.25"/></svg>
-        <p data-i18n="canvas.dropHint">Drop photos to import</p>
-      </div>
-    </div>
+  <!-- STAGE -->
+  <section class="pane pane-canvas" id="canvas-pane" data-i18n-aria-label="canvas.pane">
     <div class="canvas-stage" id="canvas-stage">
-      <div class="canvas-frame-badge" id="canvas-frame-badge" hidden>
-        <span class="canvas-badge-swatch lookchip-icon" id="canvas-badge-swatch" data-frame="frosted-noir"></span>
-        <em id="canvas-badge-frame">Frosted</em>
-        <span class="canvas-badge-sep">·</span>
-        <span id="canvas-badge-template">Minimal</span>
-        <span class="canvas-badge-rot" id="canvas-badge-rot" hidden>· <em id="canvas-badge-rot-val">90°</em></span>
-      </div>
       <canvas id="preview-canvas" data-i18n-aria-label="canvas.emptyTitle"></canvas>
       <div id="preview-loading" class="preview-loading" hidden>
         <span class="pulse-dot" aria-hidden="true"></span>
@@ -228,15 +102,16 @@
         <span class="empty-sub empty-sub-touch" data-i18n="canvas.emptySub">Tap here to choose</span>
         <span class="empty-sub empty-sub-drop" data-i18n="canvas.emptySubDrop">Click to choose, or drop them here</span>
       </button>
+      <div class="canvas-drop-hint" id="drop-hint" aria-hidden="true">
+        <div class="drop-hint-box">
+          <svg viewBox="0 0 24 24" width="32" height="32"><path d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" fill="none" stroke="currentColor" stroke-width="1.25"/></svg>
+          <p data-i18n="canvas.dropHint">Drop photos to import</p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <!-- CLOUD GALLERY PANE — occupies the same grid column as the canvas
-       pane. Sibling-toggled: only one of (canvas-pane, cloud-gallery-pane)
-       is visible at a time. Triggered by the lookbar "From Cloud" hero
-       (sibling-level to local Import). Holds the entire bucket-browsing
-       UX — grid + lightbox + upload + load-selected — none of which
-       belongs in a config modal. -->
+  <!-- CLOUD GALLERY — takes the place of the stage while it is open. -->
   <section id="cloud-gallery-pane" class="pane cloud-gallery-pane" hidden data-i18n-aria-label="gallery.title">
     <header class="gallery-head">
       <button id="gallery-back" class="gallery-back" type="button" data-i18n-title="gallery.back" aria-label="Back">
@@ -298,399 +173,83 @@
     </div>
   </section>
 
-  <!-- RIGHT FILMSTRIP -->
-  <aside class="pane pane-rail" data-i18n-aria-label="rail.ariaPane">
-    <div class="rail-head">
-      <span class="rail-head-label" data-i18n="rail.head">Roll</span>
-      <span class="rail-head-count" id="rail-count">00</span>
-    </div>
-    <ol class="rail-items" id="thumb-rail" role="listbox" data-i18n-aria-label="rail.ariaList" tabindex="0"></ol>
-    <div class="rail-tools">
-      <span class="rail-pos" id="rail-pos"></span>
-      <button type="button" class="rail-remove" id="rail-remove" data-i18n-aria-label="rail.removeOne" data-i18n-title="rail.removeOne">
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+  <!-- PANEL: beside the stage, or below it. It never covers the photo. -->
+  <aside class="panel" id="panel" data-i18n-aria-label="panel.title">
+    <nav class="panel-tabs" id="panel-tabs">
+      <div role="tablist" data-i18n-aria-label="panel.title">
+        <button type="button" role="tab" id="tab-edit" data-page="edit" aria-controls="page-edit" aria-selected="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          <span data-i18n="panel.edit">Edit</span>
+        </button>
+        <button type="button" role="tab" id="tab-caption" data-page="caption" aria-controls="page-caption" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4zM8 14h8M8 10.5h3"/></svg>
+          <span data-i18n="panel.caption">Caption</span>
+        </button>
+        <button type="button" role="tab" id="tab-stickers" data-page="stickers" aria-controls="page-stickers" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v9l-6 7H5zM19 13h-6v7"/></svg>
+          <span data-i18n="panel.stickers">Stickers</span>
+        </button>
+        <button type="button" role="tab" id="tab-collage" data-page="collage" aria-controls="page-collage" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7v16H4zM15 4h5v7h-5zM15 15h5v5h-5z"/></svg>
+          <span data-i18n="panel.collage">Collage</span>
+        </button>
+      </div>
+      <button type="button" class="panel-size" id="panel-size" aria-controls="panel-body" aria-expanded="false" data-i18n-aria-label="panel.size" data-i18n-title="panel.size">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
       </button>
-    </div>
-    <div class="rail-foot">
-      <span><kbd>↑</kbd><kbd>↓</kbd></span>
-      <span data-i18n="rail.navigate">navigate</span>
-    </div>
-  </aside>
-
-</main>
-
-<!-- HIDDEN INPUTS — file inputs the lookbar Import button + custom-bg uploader trigger. -->
-<input id="file-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple hidden />
-
-<!-- ============================================================ -->
-<!-- PICKER OVERLAY · 4 互斥 picker contents, anchored above lookbar. -->
-<!-- ============================================================ -->
-<div class="picker-overlay" id="picker-overlay" data-open="false" aria-hidden="true">
-
-  <!-- FRAME picker -->
-  <div class="picker" id="picker-frame" role="dialog" data-i18n-aria-label="picker.frame" hidden>
-    <div class="picker-header">
-      <h3 class="picker-title" data-i18n="picker.frame">Frame</h3>
-      <span class="picker-subtitle"><em>8</em><span data-i18n="picker.frameSub"> styles · 5 families</span></span>
-    </div>
-
-    <div class="picker-body">
-      <div class="frame-family-group" data-family="editorial">
-        <div class="picker-family-head"><span data-i18n="frame.families.editorial">Editorial</span></div>
-        <div class="frame-tile-grid" id="frame-seg-editorial"></div>
-      </div>
-      <div class="frame-family-group" data-family="gallery">
-        <div class="picker-family-head"><span data-i18n="frame.families.gallery">Gallery</span></div>
-        <div class="frame-tile-grid" id="frame-seg-gallery"></div>
-      </div>
-      <div class="frame-family-group" data-family="instant">
-        <div class="picker-family-head"><span data-i18n="frame.families.instant">Instant</span></div>
-        <div class="frame-tile-grid" id="frame-seg-instant"></div>
-      </div>
-      <div class="frame-family-group" data-family="film">
-        <div class="picker-family-head"><span data-i18n="frame.families.film">Film</span></div>
-        <div class="frame-tile-grid" id="frame-seg-film"></div>
-      </div>
-      <div class="frame-family-group" data-family="print">
-        <div class="picker-family-head"><span data-i18n="frame.families.print">Print</span></div>
-        <div class="frame-tile-grid" id="frame-seg-print"></div>
-      </div>
-    </div>
-
-    <!-- Hidden seg buttons — kept for app.js compatibility. wireSeg(els.frameSeg)
-         iterates these; tile-grid clicks above forward to them programmatically.
-         Rule of thumb: tile = visual surface; seg button = data plumbing. -->
-    <div class="seg" id="frame-seg" role="radiogroup" hidden>
-      <button data-val="frosted-noir" data-family="editorial" class="active" role="radio" aria-checked="true" data-i18n="frame.styles.frosted-noir">Frosted · noir</button>
-      <button data-val="gallery-white" data-family="gallery" role="radio" aria-checked="false" data-i18n="frame.styles.gallery-white">Gallery</button>
-      <button data-val="instax" data-family="instant" role="radio" aria-checked="false" data-i18n="frame.styles.instax">Instax</button>
-      <button data-val="torn" data-family="instant" role="radio" aria-checked="false" data-i18n="frame.styles.torn">Torn</button>
-      <button data-val="film-35" data-family="film" role="radio" aria-checked="false" data-i18n="frame.styles.film-35">Film 35</button>
-      <button data-val="film-mf" data-family="film" role="radio" aria-checked="false" data-i18n="frame.styles.film-mf">Film MF</button>
-      <button data-val="slide-mount" data-family="film" role="radio" aria-checked="false" data-i18n="frame.styles.slide-mount">Slide mount</button>
-      <button data-val="halftone" data-family="print" role="radio" aria-checked="false" data-i18n="frame.styles.halftone">Halftone</button>
-    </div>
-    <div class="seg" id="frame-family-seg" hidden>
-      <button data-family="editorial" class="active"></button>
-      <button data-family="gallery"></button>
-      <button data-family="instant"></button>
-      <button data-family="film"></button>
-      <button data-family="print"></button>
-    </div>
-  </div>
-
-  <!-- TEMPLATE picker -->
-  <div class="picker" id="picker-template" role="dialog" data-i18n-aria-label="picker.template" hidden>
-    <div class="picker-header">
-      <h3 class="picker-title" data-i18n="picker.template">Caption template</h3>
-      <span class="picker-subtitle"><em>11</em><span data-i18n="picker.templateSub"> layouts · 4 grammars</span></span>
-    </div>
-    <div class="picker-body">
-      <div class="tmpl-family-group" data-family="spec">
-        <div class="picker-family-head"><span data-i18n="caption.families.spec">Spec</span></div>
-        <div class="tmpl-tile-grid" id="tmpl-seg-spec"></div>
-      </div>
-      <div class="tmpl-family-group" data-family="brand">
-        <div class="picker-family-head"><span data-i18n="caption.families.brand">Brand</span></div>
-        <div class="tmpl-tile-grid" id="tmpl-seg-brand"></div>
-      </div>
-      <div class="tmpl-family-group" data-family="editorial">
-        <div class="picker-family-head"><span data-i18n="caption.families.editorial">Editorial</span></div>
-        <div class="tmpl-tile-grid" id="tmpl-seg-editorial"></div>
-      </div>
-      <div class="tmpl-family-group" data-family="stamp">
-        <div class="picker-family-head"><span data-i18n="caption.families.stamp">Stamp</span></div>
-        <div class="tmpl-tile-grid" id="tmpl-seg-stamp"></div>
-      </div>
-
-      <div class="hint-row" id="template-compat-hint" hidden>
-        <span class="hint-icon" aria-hidden="true">ⓘ</span>
-        <span class="hint-text" id="template-compat-hint-text"></span>
-      </div>
-
-      <div class="picker-section">
-        <div class="picker-section-head" data-i18n="caption.showFields">Show fields</div>
-        <div class="chips" id="show-fields">
-          <label class="chip"><input type="checkbox" data-key="brand" checked><span data-i18n="caption.fields.brand">Brand</span></label>
-          <label class="chip"><input type="checkbox" data-key="model" checked><span data-i18n="caption.fields.model">Model</span></label>
-          <label class="chip"><input type="checkbox" data-key="focal" checked><span data-i18n="caption.fields.focal">Focal</span></label>
-          <label class="chip"><input type="checkbox" data-key="aperture" checked><span data-i18n="caption.fields.aperture">Aperture</span></label>
-          <label class="chip"><input type="checkbox" data-key="shutter" checked><span data-i18n="caption.fields.shutter">Shutter</span></label>
-          <label class="chip"><input type="checkbox" data-key="iso" checked><span data-i18n="caption.fields.iso">ISO</span></label>
-          <label class="chip"><input type="checkbox" data-key="lens"><span data-i18n="caption.fields.lens">Lens</span></label>
-          <label class="chip"><input type="checkbox" data-key="date"><span data-i18n="caption.fields.date">Date</span></label>
-          <label class="chip"><input type="checkbox" data-key="author" checked><span data-i18n="caption.fields.author">Author</span></label>
-          <label class="chip"><input type="checkbox" data-key="flash"><span data-i18n="caption.fields.flash">Flash</span></label>
-          <label class="chip"><input type="checkbox" data-key="gps"><span data-i18n="caption.fields.gps">GPS</span></label>
-        </div>
-      </div>
-    </div>
-
-    <!-- Hidden seg buttons — see frame seg note above. -->
-    <div class="seg" id="template-seg" role="radiogroup" hidden>
-      <button data-val="minimal-text" data-family="spec" class="active" role="radio" aria-checked="true" data-i18n="caption.templates.minimal-text">Minimal</button>
-      <button data-val="tech-stack" data-family="spec" role="radio" aria-checked="false" data-i18n="caption.templates.tech-stack">Tech stack</button>
-      <button data-val="spec-grid" data-family="spec" role="radio" aria-checked="false" data-i18n="caption.templates.spec-grid">Spec grid</button>
-      <button data-val="spec-rail" data-family="spec" role="radio" aria-checked="false" data-i18n="caption.templates.spec-rail">Spec rail</button>
-      <button data-val="brand-logo" data-family="brand" role="radio" aria-checked="false" data-i18n="caption.templates.brand-logo">Brand logo</button>
-      <button data-val="brand-right" data-family="brand" role="radio" aria-checked="false" data-i18n="caption.templates.brand-right">Brand right</button>
-      <button data-val="wordmark" data-family="editorial" role="radio" aria-checked="false" data-i18n="caption.templates.wordmark">Wordmark</button>
-      <button data-val="headline" data-family="editorial" role="radio" aria-checked="false" data-i18n="caption.templates.headline">Headline</button>
-      <button data-val="date-lens" data-family="stamp" role="radio" aria-checked="false" data-i18n="caption.templates.date-lens">Date · lens</button>
-      <button data-val="slate" data-family="stamp" role="radio" aria-checked="false" data-i18n="caption.templates.slate">Slate</button>
-      <button data-val="passport" data-family="stamp" role="radio" aria-checked="false" data-i18n="caption.templates.passport">Passport</button>
-    </div>
-    <div class="seg" id="template-family-seg" hidden>
-      <button data-family="spec" class="active"></button>
-      <button data-family="brand"></button>
-      <button data-family="editorial"></button>
-      <button data-family="stamp"></button>
-    </div>
-  </div>
-
-  <!-- ASPECT picker -->
-  <div class="picker picker-narrow" id="picker-aspect" role="dialog" data-i18n-aria-label="picker.aspect" hidden>
-    <div class="picker-header">
-      <h3 class="picker-title" data-i18n="picker.aspect">Aspect ratio</h3>
-      <span class="picker-subtitle" data-i18n="picker.aspectSub">5 presets + custom</span>
-    </div>
-    <div class="picker-body">
-      <div class="seg seg-aspect" id="aspect-seg" role="radiogroup">
-        <button data-val="9:16" class="active" role="radio" aria-checked="true">9<span class="seg-sep">:</span>16</button>
-        <button data-val="3:4"  role="radio" aria-checked="false">3<span class="seg-sep">:</span>4</button>
-        <button data-val="1:1"  role="radio" aria-checked="false">1<span class="seg-sep">:</span>1</button>
-        <button data-val="4:3"  role="radio" aria-checked="false">4<span class="seg-sep">:</span>3</button>
-        <button data-val="16:9" role="radio" aria-checked="false">16<span class="seg-sep">:</span>9</button>
-        <button data-val="custom" id="aspect-custom-btn" role="radio" aria-checked="false" data-i18n-title="frame.aspectCustomTitle"><span id="aspect-custom-label" data-i18n="frame.aspectCustom">Custom ⋯</span></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- QUALITY + FORMAT picker -->
-  <div class="picker picker-narrow" id="picker-quality" role="dialog" data-i18n-aria-label="picker.quality" hidden>
-    <div class="picker-header">
-      <h3 class="picker-title" data-i18n="picker.quality">Export</h3>
-      <span class="picker-subtitle" data-i18n="picker.qualitySub">quality + format</span>
-    </div>
-    <div class="picker-body">
-      <div class="picker-section">
-        <div class="picker-section-head" data-i18n="export.quality">Quality</div>
-        <div class="quality-list" id="quality-list">
-          <button class="quality-row active" type="button" data-quality="standard">
-            <span class="quality-name" data-i18n="export.qualities.standard">Standard</span>
-            <span class="quality-spec">1× · 1440px</span>
-            <span class="quality-help" data-i18n="export.qualityHelp.standard">Web sharing & messaging.</span>
+    </nav>
+    <header class="panel-head" data-for="looks" hidden>
+      <h2 id="looks-title" data-i18n="look.title">Looks</h2>
+      <button type="button" class="panel-close" data-i18n-aria-label="panel.close" data-i18n-title="panel.close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <header class="panel-head" data-for="export" hidden>
+      <h2 id="export-title" data-i18n="export.exportCurrent">Export</h2>
+      <span class="panel-head-file" id="export-file"></span>
+      <button type="button" class="panel-close" data-i18n-aria-label="panel.close" data-i18n-title="panel.close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="panel-body" id="panel-body">
+      <section class="panel-page" tabindex="-1" role="tabpanel" id="page-edit" data-page="edit" aria-labelledby="tab-edit">
+        <section class="group group-frames">
+          <button class="compose-open" id="compose-trigger" type="button" aria-haspopup="dialog" data-i18n-aria-label="compose.openTitle" data-i18n-title="compose.openTitle">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14h14M3 7h14v14"/></svg>
+            <span data-i18n="lookbar.compose">Compose</span>
+            <span class="compose-open-value" id="compose-value"></span>
           </button>
-          <button class="quality-row" type="button" data-quality="high">
-            <span class="quality-name" data-i18n="export.qualities.high">High</span>
-            <span class="quality-spec">2× · 2880px</span>
-            <span class="quality-help" data-i18n="export.qualityHelp.high">Print & large displays.</span>
-          </button>
-          <button class="quality-row" type="button" data-quality="original">
-            <span class="quality-name" data-i18n="export.qualities.original">Original</span>
-            <span class="quality-spec" data-i18n="export.qualityNative">native</span>
-            <span class="quality-help" data-i18n="export.qualityHelp.original">Source-resolution. iOS Safari may cap at 4096px.</span>
-          </button>
-        </div>
-      </div>
-      <div class="picker-section">
-        <div class="picker-section-head" data-i18n="export.format">Format</div>
-        <div class="seg seg-format" id="format-seg" role="radiogroup">
-          <button data-val="jpeg" class="active" role="radio" aria-checked="true">JPEG</button>
-          <button data-val="png" role="radio" aria-checked="false">PNG</button>
-        </div>
-      </div>
-      <div class="picker-section">
-        <div class="picker-section-head" data-i18n="export.metadata.head">Photo info</div>
-        <div class="seg seg-format" id="metadata-seg" role="radiogroup" data-i18n-aria-label="export.metadata.head">
-          <button data-val="keep" type="button" role="radio" data-i18n="export.metadata.keep">Keep all</button>
-          <button data-val="noGps" type="button" role="radio" data-i18n="export.metadata.noGps">No location</button>
-          <button data-val="none" type="button" role="radio" data-i18n="export.metadata.none">Remove all</button>
-        </div>
-        <p class="metadata-help" id="metadata-help"></p>
-      </div>
-    </div>
-
-    <!-- Hidden native selects for app.js compatibility. -->
-    <select id="quality" hidden>
-      <option value="standard">Standard</option>
-      <option value="high">High</option>
-      <option value="original">Original</option>
-    </select>
-    <select id="format" hidden>
-      <option value="jpeg">JPEG</option>
-      <option value="png">PNG</option>
-    </select>
-  </div>
-
-  <!-- LOOK picker — Looks library: factory seeds + user presets + actions.
-       Replaces the workshop · Library tab to put presets at one click instead
-       of three (lookbar → workshop → lib tab). The DIY engine direction
-       (CLAUDE.md Project declaration) wants Looks at first-class depth. -->
-  <div class="picker picker-look" id="picker-look" role="dialog" data-i18n-aria-label="look.picker" hidden>
-    <div class="picker-header">
-      <h3 class="picker-title" data-i18n="look.title">Looks</h3>
-      <span class="picker-subtitle" data-i18n="look.subtitle">apply a starting point · twist · save your own</span>
-    </div>
-    <div class="picker-body">
-      <div class="picker-section">
-        <div class="picker-section-head"><span data-i18n="look.factoryHead">✦ Curated</span> <span class="picker-section-count" id="look-factory-count">7</span></div>
-        <div class="look-factory-grid" id="look-factory-grid" role="list"></div>
-      </div>
-
-      <div class="picker-section">
-        <div class="picker-section-head"><span data-i18n="look.userHead">My presets</span> <span class="picker-section-count" id="look-user-count">0</span></div>
-        <div class="look-user-list" id="look-user-list" role="list"></div>
-        <p class="look-user-empty" id="look-user-empty" data-i18n="look.userEmpty">No saved presets yet · save the current look below.</p>
-      </div>
-    </div>
-
-    <div class="picker-footer look-footer">
-      <button id="look-save-btn" type="button" class="btn-ghost look-action look-action-primary">
-        <span aria-hidden="true">✚</span>
-        <span data-i18n="look.save">Save current as new preset</span>
-      </button>
-      <div class="look-footer-secondary">
-        <button id="look-share-btn" type="button" class="btn-ghost look-action" data-i18n-title="look.shareTitle">
-          <span aria-hidden="true">↗</span>
-          <span data-i18n="look.share">Copy share link</span>
-        </button>
-        <button id="look-paste-btn" type="button" class="btn-ghost look-action" data-i18n-title="look.pasteTitle">
-          <span aria-hidden="true">⎘</span>
-          <span data-i18n="look.paste">Paste share code</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-</div><!-- /.picker-overlay -->
-
-<!-- ============================================================ -->
-<!-- WORKSHOP DRAWER · 4 互斥 tabs for everything off the hot path. -->
-<!-- ============================================================ -->
-<div class="workshop-overlay" id="workshop-overlay" data-open="false" aria-hidden="true">
-  <!-- ════════════════════════════════════════════════════════════════════
-       WORKSHOP · rev.1 (1.8.0)
-       5 sections (A · Edges / B · Instrument / C · Shadow / D · Caption /
-       E · Mark) replacing the 4-tab (Tweak / EXIF / Sign / Tile) IA.
-       See docs/workshop-redesign-rev1.html. Vertical letter rail on the
-       left; scrolling content on the right; sticky footer at the bottom
-       with "Apply to all" + "Reset". Zero cfg / render pipeline changes —
-       every input id preserved so existing event listeners keep working.
-       ════════════════════════════════════════════════════════════════════ -->
-  <!-- ═════════════════════════════════════════════════════════════════════
-       WORKSHOP · rev.2 「The Bench」 (1.9.0+)
-       4 tools (Instrument / Caliper / Notation / Seal) on a darkroom workbench.
-       Tool dock left (desktop) / horizontal pill bar (mobile).
-       Identity strip at top is a read-only "photo's current state" stamp.
-       See docs/workshop-redesign-rev1.html + .claude plan steady-gliding-graham.
-       Every <input id="..."> preserved from rev.1; existing event listeners
-       carry over without changes.
-       ═════════════════════════════════════════════════════════════════════ -->
-  <aside class="workshop workshop--bench" id="workshop" role="dialog" data-i18n-aria-label="workshop.title" aria-modal="true">
-
-    <!-- ── Identity strip · always visible · filename + close ──
-         1.10.3 — second row (FRAME · ASPECT · TEMPLATE · N MODIFIED) removed;
-         Lookbar already shows frame/aspect/template via the four lookchips,
-         and the footer carries the "N modified" count. Identity strip now
-         only carries the *one* signal nothing else does: which file is
-         being edited. -->
-    <div class="bench-identity">
-      <div class="bench-identity-row bench-identity-row--filename">
-        <span class="bench-identity-icon" aria-hidden="true">▤</span>
-        <span class="bench-identity-filename" id="bench-identity-filename">—</span>
-        <!-- The topbar pair is out of reach here: clicking outside closes the
-             workshop, and on phones the sheet covers it. -->
-        <button type="button" class="bench-idbtn" data-history="undo" disabled data-i18n-aria-label="history.undo" data-i18n-title="history.undoTitle" aria-label="Undo">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
-        </button>
-        <button type="button" class="bench-idbtn" data-history="redo" disabled data-i18n-aria-label="history.redo" data-i18n-title="history.redoTitle" aria-label="Redo">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
-        </button>
-        <!-- 灯下看样 D (1.15.0) · ◐ proof — hold to compare the canvas
-             against the render captured when the workshop opened;
-             double-click re-pins the proof to the current render. -->
-        <button id="bench-proof-btn" type="button" class="bench-idbtn" disabled
-                data-i18n-aria-label="workshop.proof.btn" data-i18n-title="workshop.proof.btn" aria-label="Hold to compare">◐</button>
-        <!-- ◫ test strip (1.16.0) — sweep the last-touched knob into 4
-             bands on one sheet; tap a band to adopt. -->
-        <button id="bench-strip-btn" type="button" class="bench-idbtn" disabled
-                data-i18n-aria-label="workshop.strip.btn" data-i18n-title="workshop.strip.btn" aria-label="Test strip">◫</button>
-        <button id="workshop-close" type="button" class="modal-x" data-i18n-aria-label="workshop.close" aria-label="Close">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="bench-body">
-
-      <!-- ── Tool dock · 5 tools ── -->
-      <!-- Vertical on desktop (left rail); horizontal pill bar on mobile
-           (CSS media query swaps direction). Each tool button has:
-              · glyph: ASCII material-evocative icon
-              · name: i18n'd tool name
-              · dot:  shown when that tool's section is modified
-           Arrange split from Seal in 1.10.1 — collage is "multi-photo
-           arrangement", semantically distinct from signature stamping. -->
-      <nav class="bench-dock" aria-label="Workshop tools" role="tablist">
-        <button type="button" class="bench-tool-btn active" data-tool="instrument" role="tab" aria-selected="true" aria-controls="bench-tool-instrument">
-          <span class="bench-tool-glyph" aria-hidden="true">◉</span>
-          <span class="bench-tool-name" data-i18n="workshop.tool.instrument">Instrument</span>
-          <span class="bench-tool-dot" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="bench-tool-btn" data-tool="caliper" role="tab" aria-selected="false" aria-controls="bench-tool-caliper">
-          <span class="bench-tool-glyph" aria-hidden="true">┃</span>
-          <span class="bench-tool-name" data-i18n="workshop.tool.caliper">Caliper</span>
-          <span class="bench-tool-dot" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="bench-tool-btn" data-tool="notation" role="tab" aria-selected="false" aria-controls="bench-tool-notation">
-          <span class="bench-tool-glyph" aria-hidden="true">✎</span>
-          <span class="bench-tool-name" data-i18n="workshop.tool.notation">Notation</span>
-          <span class="bench-tool-dot" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="bench-tool-btn" data-tool="arrange" role="tab" aria-selected="false" aria-controls="bench-tool-arrange">
-          <span class="bench-tool-glyph" aria-hidden="true">▦</span>
-          <span class="bench-tool-name" data-i18n="workshop.tool.arrange">Arrange</span>
-          <span class="bench-tool-dot" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="bench-tool-btn" data-tool="seal" role="tab" aria-selected="false" aria-controls="bench-tool-seal">
-          <span class="bench-tool-glyph" aria-hidden="true">❖</span>
-          <span class="bench-tool-name" data-i18n="workshop.tool.seal">Seal</span>
-          <span class="bench-tool-dot" aria-hidden="true"></span>
-        </button>
-      </nav>
-
-      <!-- ── Stage · one tool panel visible at a time ── -->
-      <div class="bench-stage" id="bench-stage">
-
-        <!-- ═════════════════════ ◉ INSTRUMENT · 仪器 ═════════════════════ -->
-        <!-- Default-active tool: the top badge, the settings of the active
-             frame, the shadow. -->
-        <section class="bench-tool-panel" data-tool="instrument" id="bench-tool-instrument" data-active="true" role="tabpanel">
-          <header class="bench-tool-panel-head">
-            <span class="bench-tool-panel-eyebrow">◉ INSTRUMENT</span>
-            <span class="bench-tool-panel-title" data-i18n="workshop.tool.instrumentTitle">仪器 · follows the active frame</span>
-          </header>
-          <p class="bench-tool-panel-hint" data-i18n="workshop.tool.instrumentHint">每张相框是一台仪器 · 切换相框看到对应的物质化面板</p>
-
-          <!-- ─── Universal top-of-frame badge picker ───
-               cfg.topTemplate · independent of bottom caption · stamps brand
-               identity into the frame's top padding. Not inside a frame's
-               card, because it applies to every frame. -->
-          <div class="bench-top-badge">
-            <span class="bench-top-badge-label" data-i18n="workshop.topBadgeRow">Top badge ▸</span>
-            <div class="bench-top-badge-seg" id="top-template-seg" role="radiogroup">
-              <button type="button" class="bench-top-badge-chip active" data-val="none" role="radio" aria-checked="true" data-i18n="topTemplate.none">None</button>
-              <button type="button" class="bench-top-badge-chip" data-val="brand-model" role="radio" aria-checked="false" data-i18n="topTemplate.brandModel">Brand · Model</button>
-              <button type="button" class="bench-top-badge-chip" data-val="brand-only" role="radio" aria-checked="false" data-i18n="topTemplate.brandOnly">Brand</button>
-              <button type="button" class="bench-top-badge-chip" data-val="wordmark" role="radio" aria-checked="false" data-i18n="topTemplate.wordmark">Wordmark</button>
-            </div>
+          <div class="seg seg-wrap" id="frame-seg" role="radiogroup" data-i18n-aria-label="picker.frame">
+            <button type="button" data-val="frosted-noir" class="active" role="radio" aria-checked="true" data-i18n="frame.styles.frosted-noir">Frosted · noir</button>
+            <button type="button" data-val="gallery-white" role="radio" aria-checked="false" data-i18n="frame.styles.gallery-white">Gallery</button>
+            <button type="button" data-val="instax" role="radio" aria-checked="false" data-i18n="frame.styles.instax">Instax</button>
+            <button type="button" data-val="torn" role="radio" aria-checked="false" data-i18n="frame.styles.torn">Torn</button>
+            <button type="button" data-val="film-35" role="radio" aria-checked="false" data-i18n="frame.styles.film-35">Film 35</button>
+            <button type="button" data-val="film-mf" role="radio" aria-checked="false" data-i18n="frame.styles.film-mf">Film MF</button>
+            <button type="button" data-val="slide-mount" role="radio" aria-checked="false" data-i18n="frame.styles.slide-mount">Slide mount</button>
+            <button type="button" data-val="halftone" role="radio" aria-checked="false" data-i18n="frame.styles.halftone">Halftone</button>
           </div>
-
+        </section>
+        <div class="page-col">
+          <section class="group">
+            <h3 class="group-title" data-i18n="lookbar.aspect">Ratio</h3>
+            <div class="seg seg-wrap" id="aspect-seg" role="radiogroup" data-i18n-aria-label="picker.aspect">
+              <button type="button" data-val="9:16" class="active" role="radio" aria-checked="true">9<span class="seg-sep">:</span>16</button>
+              <button type="button" data-val="3:4"  role="radio" aria-checked="false">3<span class="seg-sep">:</span>4</button>
+              <button type="button" data-val="1:1"  role="radio" aria-checked="false">1<span class="seg-sep">:</span>1</button>
+              <button type="button" data-val="4:3"  role="radio" aria-checked="false">4<span class="seg-sep">:</span>3</button>
+              <button type="button" data-val="16:9" role="radio" aria-checked="false">16<span class="seg-sep">:</span>9</button>
+              <button type="button" data-val="custom" id="aspect-custom-btn" role="radio" aria-checked="false" data-i18n-title="frame.aspectCustomTitle"><span id="aspect-custom-label" data-i18n="frame.aspectCustom">Custom ⋯</span></button>
+            </div>
+          </section>
+          <label class="caliper-toggle-row" for="frameless-toggle">
+            <input id="frameless-toggle" type="checkbox" />
+            <span class="caliper-toggle-knob" aria-hidden="true"></span>
+            <span class="caliper-toggle-stack">
+              <span class="caliper-toggle-label" data-i18n="frame.frameless">Frameless · photo only</span>
+              <span class="caliper-toggle-hint" data-i18n="frame.framelessHint">export just the (styled) photo — no margins, caption, or decorations</span>
+            </span>
+          </label>
           <!-- One card per frame, built by ui/knobs.js from the frame's cfg. -->
           <div id="frame-knobs"></div>
           <div class="custom-bg-block" id="custom-bg-block">
-            <label class="file-drop custom-bg-drop" id="custom-bg-drop">
+            <label class="file-drop" id="custom-bg-drop">
               <input id="custom-bg-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" />
               <div class="file-drop-inner">
                 <div class="file-drop-icon" aria-hidden="true">
@@ -698,7 +257,7 @@
                 </div>
                 <div class="file-drop-copy">
                   <strong data-i18n="frame.customBg">Custom bg image</strong>
-                  <span class="file-drop-hint-desktop" data-i18n="frame.customBgHint">JPEG / PNG · replaces the self-bg blur source</span>
+                  <span data-i18n="frame.customBgHint">JPEG / PNG · replaces the self-bg blur source</span>
                 </div>
               </div>
             </label>
@@ -708,349 +267,333 @@
               <button id="custom-bg-clear-btn" type="button" class="btn-ghost" data-i18n="frame.customBgClear">Remove</button>
             </div>
           </div>
+        </div>
+        <div class="page-col">
+          <section class="knob-card caliper" data-knobs="geometry"></section>
           <section class="knob-card" data-knobs="shadow"></section>
-        </section><!-- /◉ Instrument -->
-
-        <!-- ═════════════════════ ┃ CALIPER · 测量 ═════════════════════ -->
-        <!-- Geometry only: margins and corner radius. -->
-        <section class="bench-tool-panel" data-tool="caliper" id="bench-tool-caliper" role="tabpanel" hidden>
-          <header class="bench-tool-panel-head">
-            <span class="bench-tool-panel-eyebrow">┃ CALIPER</span>
-            <span class="bench-tool-panel-title" data-i18n="workshop.tool.caliperTitle">测量 · 画幅几何</span>
-          </header>
-
-          <!-- ── Frameless · photo only (cfg.frameless, 1.12.0) ──
-               Universal knob: the export canvas IS the photo — no padding,
-               caption, badge, decoration, or shadow. frame.fx + seal still
-               apply. Sits OUTSIDE .caliper so the .is-frameless dimming of
-               the geometry zone below never disables the toggle itself. -->
-          <label class="caliper-toggle-row caliper-toggle-row--frameless" for="frameless-toggle">
-            <input id="frameless-toggle" type="checkbox" />
-            <span class="caliper-toggle-knob" aria-hidden="true"></span>
-            <span class="caliper-toggle-stack">
-              <span class="caliper-toggle-label" data-i18n="frame.frameless">Frameless · photo only</span>
-              <span class="caliper-toggle-hint" data-i18n="frame.framelessHint">export just the (styled) photo — no margins, caption, or decorations</span>
+          <button id="reset-photo-btn" type="button" class="btn btn-wide" data-i18n="workshop.resetAll" data-i18n-title="workshop.resetAllTitle">Reset photo</button>
+        </div>
+      </section>
+      <section class="panel-page" tabindex="-1" role="tabpanel" id="page-caption" data-page="caption" aria-labelledby="tab-caption" hidden>
+        <section class="group group-first">
+          <h3 class="group-title" data-i18n="lookbar.template">Template</h3>
+          <div class="seg seg-wrap seg-wide" id="template-seg" role="radiogroup" data-i18n-aria-label="picker.template">
+            <button type="button" data-val="minimal-text" class="active" role="radio" aria-checked="true" data-i18n="caption.templates.minimal-text">Minimal</button>
+            <button type="button" data-val="tech-stack" role="radio" aria-checked="false" data-i18n="caption.templates.tech-stack">Tech stack</button>
+            <button type="button" data-val="spec-grid" role="radio" aria-checked="false" data-i18n="caption.templates.spec-grid">Spec grid</button>
+            <button type="button" data-val="spec-rail" role="radio" aria-checked="false" data-i18n="caption.templates.spec-rail">Spec rail</button>
+            <button type="button" data-val="brand-logo" role="radio" aria-checked="false" data-i18n="caption.templates.brand-logo">Brand logo</button>
+            <button type="button" data-val="brand-right" role="radio" aria-checked="false" data-i18n="caption.templates.brand-right">Brand right</button>
+            <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="caption.templates.wordmark">Wordmark</button>
+            <button type="button" data-val="headline" role="radio" aria-checked="false" data-i18n="caption.templates.headline">Headline</button>
+            <button type="button" data-val="date-lens" role="radio" aria-checked="false" data-i18n="caption.templates.date-lens">Date · lens</button>
+            <button type="button" data-val="slate" role="radio" aria-checked="false" data-i18n="caption.templates.slate">Slate</button>
+            <button type="button" data-val="passport" role="radio" aria-checked="false" data-i18n="caption.templates.passport">Passport</button>
+          </div>
+          <div class="hint-row" id="template-compat-hint" hidden>
+            <span class="hint-icon" aria-hidden="true">ⓘ</span>
+            <span class="hint-text" id="template-compat-hint-text"></span>
+          </div>
+        </section>
+        <div class="page-col">
+          <section class="group">
+            <h3 class="group-title" data-i18n="caption.showFields">Show fields</h3>
+            <div class="chips" id="show-fields">
+              <label class="chip"><input type="checkbox" data-key="brand" checked><span data-i18n="caption.fields.brand">Brand</span></label>
+              <label class="chip"><input type="checkbox" data-key="model" checked><span data-i18n="caption.fields.model">Model</span></label>
+              <label class="chip"><input type="checkbox" data-key="focal" checked><span data-i18n="caption.fields.focal">Focal</span></label>
+              <label class="chip"><input type="checkbox" data-key="aperture" checked><span data-i18n="caption.fields.aperture">Aperture</span></label>
+              <label class="chip"><input type="checkbox" data-key="shutter" checked><span data-i18n="caption.fields.shutter">Shutter</span></label>
+              <label class="chip"><input type="checkbox" data-key="iso" checked><span data-i18n="caption.fields.iso">ISO</span></label>
+              <label class="chip"><input type="checkbox" data-key="lens"><span data-i18n="caption.fields.lens">Lens</span></label>
+              <label class="chip"><input type="checkbox" data-key="date"><span data-i18n="caption.fields.date">Date</span></label>
+              <label class="chip"><input type="checkbox" data-key="author" checked><span data-i18n="caption.fields.author">Author</span></label>
+              <label class="chip"><input type="checkbox" data-key="flash"><span data-i18n="caption.fields.flash">Flash</span></label>
+              <label class="chip"><input type="checkbox" data-key="gps"><span data-i18n="caption.fields.gps">GPS</span></label>
+            </div>
+          </section>
+          <!-- Shown when the frame draws no caption (halftone). -->
+          <div class="notebook-nocaption-hint" id="notation-nocaption-hint" hidden data-i18n="workshop.notebook.noCaptionHint">This frame renders no caption — the styled image is the whole print.</div>
+          <div class="knob-card notebook-zone--caption" data-knobs="caption">
+            <label class="caliper-toggle-row" for="caption-overlay-toggle">
+              <input id="caption-overlay-toggle" type="checkbox" />
+              <span class="caliper-toggle-knob" aria-hidden="true"></span>
+              <span class="caliper-toggle-stack">
+                <span class="caliper-toggle-label" data-i18n="frame.captionOverlay">Caption inside photo</span>
+                <span class="caliper-toggle-hint" data-i18n="frame.captionOverlayHint">stamp on photo bottom (35mm authentic look)</span>
+              </span>
+            </label>
+          </div>
+          <section class="group">
+            <h3 class="group-title" data-i18n="workshop.topBadgeRow">Top badge</h3>
+            <div class="seg seg-wrap" id="top-template-seg" role="radiogroup" data-i18n-aria-label="workshop.topBadgeRow">
+              <button type="button" class="active" data-val="none" role="radio" aria-checked="true" data-i18n="topTemplate.none">None</button>
+              <button type="button" data-val="brand-model" role="radio" aria-checked="false" data-i18n="topTemplate.brandModel">Brand · Model</button>
+              <button type="button" data-val="brand-only" role="radio" aria-checked="false" data-i18n="topTemplate.brandOnly">Brand</button>
+              <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="topTemplate.wordmark">Wordmark</button>
+            </div>
+          </section>
+        </div>
+        <div class="page-col">
+          <section class="group">
+            <h3 class="group-title" data-i18n="workshop.exifOverride">Photo info</h3>
+            <div class="notebook-zone notebook-zone--exif">
+              <div id="exif-warn" class="warn" hidden></div>
+              <div class="notebook-cols">
+                <span class="notebook-col-label" data-i18n="workshop.notebook.field">Field</span>
+                <span class="notebook-col-label" data-i18n="workshop.notebook.auto">Auto · 自动识别</span>
+                <span class="notebook-col-label" data-i18n="workshop.notebook.hand">Hand · 手写覆盖</span>
+              </div>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.make">Make</span>
+                <span class="notebook-auto" data-auto-field="make">—</span>
+                <input id="exif-make" type="text" class="notebook-handwriting" placeholder="FUJIFILM" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.model">Model</span>
+                <span class="notebook-auto" data-auto-field="model">—</span>
+                <input id="exif-model" type="text" class="notebook-handwriting" placeholder="X-T5" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.focalLength">Focal</span>
+                <span class="notebook-auto" data-auto-field="focal">—</span>
+                <input id="exif-focalLength" type="number" step="1" class="notebook-handwriting" placeholder="59" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.fNumber">ƒ-number</span>
+                <span class="notebook-auto" data-auto-field="aperture">—</span>
+                <input id="exif-fNumber" type="number" step="0.1" class="notebook-handwriting" placeholder="2.8" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.exposureTime">Shutter</span>
+                <span class="notebook-auto" data-auto-field="shutter">—</span>
+                <input id="exif-exposureTime" type="text" class="notebook-handwriting" placeholder="1/180" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.iso">ISO</span>
+                <span class="notebook-auto" data-auto-field="iso">—</span>
+                <input id="exif-iso" type="number" step="1" class="notebook-handwriting" placeholder="400" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.lensModel">Lens</span>
+                <span class="notebook-auto" data-auto-field="lens">—</span>
+                <input id="exif-lensModel" type="text" class="notebook-handwriting" placeholder="XF 56mm F1.2 R" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.date">Date</span>
+                <span class="notebook-auto" data-auto-field="date">—</span>
+                <input id="exif-dateTimeOriginal" type="text" class="notebook-handwriting" placeholder="2026-04-12" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.author">Author</span>
+                <span class="notebook-auto" data-auto-field="author">—</span>
+                <input id="exif-author" type="text" class="notebook-handwriting" placeholder="your name" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.flash">Flash</span>
+                <span class="notebook-auto" data-auto-field="flash">—</span>
+                <select id="exif-flash" class="notebook-handwriting notebook-select">
+                  <option value="" data-i18n="exif.flashAuto">auto</option>
+                  <option value="fired" data-i18n="exif.flashFired">Fired</option>
+                  <option value="off" data-i18n="exif.flashOff">Off</option>
+                </select>
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.latitude">Lat</span>
+                <span class="notebook-auto" data-auto-field="latitude">—</span>
+                <input id="exif-latitude" type="number" step="0.0001" class="notebook-handwriting" placeholder="39.9042" />
+              </label>
+              <label class="notebook-row">
+                <span class="notebook-field" data-i18n="exif.labels.longitude">Lng</span>
+                <span class="notebook-auto" data-auto-field="longitude">—</span>
+                <input id="exif-longitude" type="number" step="0.0001" class="notebook-handwriting" placeholder="116.4074" />
+              </label>
+              <div class="notebook-gps-actions">
+                <button id="pick-on-map-btn" type="button" class="notebook-action" data-i18n="exif.pickOnMap" data-i18n-title="exif.pickOnMapTitle">📍 Pick on map</button>
+              </div>
+            </div>
+            <div class="notebook-actions">
+              <button id="clear-exif-btn" type="button" class="btn" data-i18n="exif.resetAuto">Use detected</button>
+              <button id="exif-to-others" type="button" class="btn" data-i18n="exif.applyAll" data-i18n-title="exif.applyAllTitle">Copy to all</button>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section class="panel-page" tabindex="-1" role="tabpanel" id="page-stickers" data-page="stickers" aria-labelledby="tab-stickers" hidden>
+        <div>
+          <label class="sealcard-press" id="signature-drop">
+            <input id="signature-input" type="file" accept="image/svg+xml,image/png" />
+            <span class="sealcard-wax" aria-hidden="true">
+              <span class="sealcard-wax-blob"></span>
+              <span class="sealcard-wax-glyph">❖</span>
+            </span>
+            <span class="sealcard-press-stack">
+              <strong data-i18n="workshop.seal.pressTitle">Press your seal</strong>
+              <span data-i18n="signature.hint">SVG / PNG · transparent bg recommended</span>
             </span>
           </label>
 
-          <div class="caliper">
-            <div class="caliper-rim caliper-rim--top" aria-hidden="true">
-              <span class="caliper-tick caliper-tick--major"></span>
-              <span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span>
-              <span class="caliper-tick caliper-tick--major"></span>
-              <span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span>
-              <span class="caliper-tick caliper-tick--major"></span>
-              <span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span>
-              <span class="caliper-tick caliper-tick--major"></span>
-            </div>
+          <div class="sealcard-imprint signature-preview" id="signature-preview" hidden>
+            <span class="sealcard-imprint-wax" aria-hidden="true"></span>
+            <img id="signature-preview-img" alt="" />
+            <button id="signature-clear-btn" type="button" class="sealcard-imprint-clear" data-i18n="signature.clear">Remove seal</button>
+          </div>
 
-            <div class="caliper-zone" data-knobs="geometry"></div>
+          <!-- Place on canvas — opens #seal-modal for drag / scale /
+               rotate. Disabled until a seal is uploaded. -->
+          <button id="seal-place-btn" type="button" class="sealcard-place" data-i18n-title="workshop.seal.placeTitle" disabled>
+            <span class="sealcard-place-glyph" aria-hidden="true">✛</span>
+            <span data-i18n="workshop.seal.place">Place on canvas…</span>
+          </button>
 
-            <div class="caliper-rim caliper-rim--bottom" aria-hidden="true">
-              <span class="caliper-tick caliper-tick--major"></span>
-              <span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span>
-              <span class="caliper-tick caliper-tick--major"></span>
-              <span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span>
-              <span class="caliper-tick caliper-tick--major"></span>
-              <span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span><span class="caliper-tick"></span>
-              <span class="caliper-tick caliper-tick--major"></span>
+          <!-- Ink settings — blend mode + flip + opacity (non-spatial,
+               live on the cardstock; position/scale/rotation are direct-
+               manipulation in #seal-modal). -->
+          <div class="sealcard-ink-row">
+            <span class="sealcard-ink-label" data-i18n="workshop.seal.blendLabel">Blend</span>
+            <div class="sealcard-blend-seg" id="seal-blend-seg" role="radiogroup" aria-label="Blend mode">
+              <button type="button" class="sealcard-blend-chip active" data-val="normal" role="radio" aria-checked="true" data-i18n="workshop.seal.blend.normal">Normal</button>
+              <button type="button" class="sealcard-blend-chip" data-val="multiply" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.multiply">Multiply</button>
+              <button type="button" class="sealcard-blend-chip" data-val="screen" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.screen">Screen</button>
+              <button type="button" class="sealcard-blend-chip" data-val="overlay" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.overlay">Overlay</button>
+              <button type="button" class="sealcard-blend-chip" data-val="darken" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.darken">Darken</button>
+              <button type="button" class="sealcard-blend-chip" data-val="lighten" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.lighten">Lighten</button>
             </div>
           </div>
-        </section><!-- /┃ Caliper -->
 
-        <!-- ═════════════════════ ✎ NOTATION · 笔记 ═════════════════════ -->
-        <!-- Phase 12 · wraps 1.8.x D · Caption content as-is. Phase 13 will
-             redesign as a photographer's notebook (typed auto-EXIF vs
-             handwritten override double-column). Top badge + EXIF override
-             grid + EXIF actions content unchanged; outer wrapper only. -->
-        <section class="bench-tool-panel" data-tool="notation" id="bench-tool-notation" role="tabpanel" hidden>
-          <header class="bench-tool-panel-head">
-            <span class="bench-tool-panel-eyebrow">✎ NOTATION</span>
-            <span class="bench-tool-panel-title" data-i18n="workshop.tool.notationTitle">笔记 · caption + EXIF</span>
-          </header>
-          <p class="bench-tool-panel-hint" data-i18n="workshop.tool.notationHint">照片在说什么 · 顶部品牌标记 + 自动 EXIF 字段（可逐张覆盖）。</p>
+          <button id="seal-flip-toggle" type="button" class="sealcard-flip-toggle" aria-pressed="false" data-i18n-title="workshop.seal.flipTitle">
+            <span class="sealcard-flip-glyph" aria-hidden="true">⇋</span>
+            <span data-i18n="workshop.seal.flip">Flip horizontal</span>
+          </button>
 
-          <!-- ─── Notebook · 1.9.1 ─────────────────────────────────────
-               Photographer's lined-paper notebook. Top section: 4 paper-
-               sticker badge picker. Below: 2-column EXIF table with
-               AUTO (typed mono · gray) vs HAND (Special Elite handwriting ·
-               sepia brown) columns. Bottom: 3 notebook actions.
-               All input ids preserved 1:1 from rev.2 Phase 12. -->
-          <div class="notebook">
-            <div class="notebook-page">
-              <!-- Shown when the active frame declares noCaption (halftone):
-                   the caption strip + template knobs below are inert. -->
-              <div class="notebook-nocaption-hint" id="notation-nocaption-hint" hidden data-i18n="workshop.notebook.noCaptionHint">This frame renders no caption — the styled image is the whole print.</div>
-              <div class="notebook-zone notebook-zone--caption" data-knobs="caption">
-                <label class="caliper-toggle-row" for="caption-overlay-toggle">
-                  <input id="caption-overlay-toggle" type="checkbox" />
-                  <span class="caliper-toggle-knob" aria-hidden="true"></span>
-                  <span class="caliper-toggle-stack">
-                    <span class="caliper-toggle-label" data-i18n="frame.captionOverlay">Caption inside photo</span>
-                    <span class="caliper-toggle-hint" data-i18n="frame.captionOverlayHint">stamp on photo bottom (35mm authentic look)</span>
-                  </span>
-                </label>
-              </div>
-
-              <!-- ── EXIF override · double-column ── -->
-              <div class="notebook-zone notebook-zone--exif">
-                <div class="notebook-zone-label">
-                  <span data-i18n="workshop.exifOverride">EXIF override</span>
-                </div>
-                <div id="exif-warn" class="warn" hidden></div>
-                <div class="notebook-cols">
-                  <span class="notebook-col-label notebook-col-label--field" data-i18n="workshop.notebook.field">Field</span>
-                  <span class="notebook-col-label notebook-col-label--auto" data-i18n="workshop.notebook.auto">Auto · 自动识别</span>
-                  <span class="notebook-col-label notebook-col-label--hand" data-i18n="workshop.notebook.hand">Hand · 手写覆盖</span>
-                </div>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.make">Make</span>
-                  <span class="notebook-auto" data-auto-field="make">—</span>
-                  <input id="exif-make" type="text" class="notebook-handwriting" placeholder="FUJIFILM" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.model">Model</span>
-                  <span class="notebook-auto" data-auto-field="model">—</span>
-                  <input id="exif-model" type="text" class="notebook-handwriting" placeholder="X-T5" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.focalLength">Focal</span>
-                  <span class="notebook-auto" data-auto-field="focal">—</span>
-                  <input id="exif-focalLength" type="number" step="1" class="notebook-handwriting" placeholder="59" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.fNumber">ƒ-number</span>
-                  <span class="notebook-auto" data-auto-field="aperture">—</span>
-                  <input id="exif-fNumber" type="number" step="0.1" class="notebook-handwriting" placeholder="2.8" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.exposureTime">Shutter</span>
-                  <span class="notebook-auto" data-auto-field="shutter">—</span>
-                  <input id="exif-exposureTime" type="text" class="notebook-handwriting" placeholder="1/180" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.iso">ISO</span>
-                  <span class="notebook-auto" data-auto-field="iso">—</span>
-                  <input id="exif-iso" type="number" step="1" class="notebook-handwriting" placeholder="400" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.lensModel">Lens</span>
-                  <span class="notebook-auto" data-auto-field="lens">—</span>
-                  <input id="exif-lensModel" type="text" class="notebook-handwriting" placeholder="XF 56mm F1.2 R" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.date">Date</span>
-                  <span class="notebook-auto" data-auto-field="date">—</span>
-                  <input id="exif-dateTimeOriginal" type="text" class="notebook-handwriting" placeholder="2026-04-12" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.author">Author</span>
-                  <span class="notebook-auto" data-auto-field="author">—</span>
-                  <input id="exif-author" type="text" class="notebook-handwriting" placeholder="your name" />
-                </label>
-                <label class="notebook-row notebook-row--select">
-                  <span class="notebook-field" data-i18n="exif.labels.flash">Flash</span>
-                  <span class="notebook-auto" data-auto-field="flash">—</span>
-                  <select id="exif-flash" class="notebook-handwriting notebook-select">
-                    <option value="" data-i18n="exif.flashAuto">auto</option>
-                    <option value="fired" data-i18n="exif.flashFired">Fired</option>
-                    <option value="off" data-i18n="exif.flashOff">Off</option>
-                  </select>
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.latitude">Lat</span>
-                  <span class="notebook-auto" data-auto-field="latitude">—</span>
-                  <input id="exif-latitude" type="number" step="0.0001" class="notebook-handwriting" placeholder="39.9042" />
-                </label>
-                <label class="notebook-row">
-                  <span class="notebook-field" data-i18n="exif.labels.longitude">Lng</span>
-                  <span class="notebook-auto" data-auto-field="longitude">—</span>
-                  <input id="exif-longitude" type="number" step="0.0001" class="notebook-handwriting" placeholder="116.4074" />
-                </label>
-                <div class="notebook-gps-actions">
-                  <button id="pick-on-map-btn" type="button" class="notebook-action notebook-action--map" data-i18n="exif.pickOnMap" data-i18n-title="exif.pickOnMapTitle">📍 Pick on map</button>
-                </div>
-              </div>
-
-              <!-- Sticky element kept in DOM so app.js's els.exifDetails ref works. -->
-              <details id="exif-details" hidden></details>
-
-              <!-- ── Notebook actions · bottom strip ── -->
-              <div class="notebook-actions">
-                <button id="clear-exif-btn" type="button" class="notebook-action" data-i18n="exif.resetAuto">Erase hand</button>
-                <button id="apply-exif-all-btn" type="button" class="notebook-action" data-i18n="exif.applyAll" data-i18n-title="exif.applyAllTitle">Copy to all</button>
-                <button id="copy-raw-exif-btn" type="button" class="notebook-action" data-i18n="exif.copyRaw" data-i18n-title="exif.copyRawTitle">Copy raw</button>
-              </div>
-            </div>
+          <div class="sealcard-meter-row">
+            <span class="sealcard-meter-label" data-i18n="signature.opacity">Opacity</span>
+            <input id="signature-opacity" type="range" min="0.2" max="1" step="0.05" value="1" class="sealcard-meter" />
+            <span class="sealcard-meter-readout" id="signature-opacity-val">100<span class="ru">%</span></span>
           </div>
-        </section><!-- /✎ Notation -->
+        </div>
+      </section>
+      <section class="panel-page" tabindex="-1" role="tabpanel" id="page-collage" data-page="collage" aria-labelledby="tab-collage" hidden>
+        <div>
+          <!-- Hidden select drives the existing change-event listener.
+               Visible clamp buttons below dispatch on click. -->
+          <select id="collage-layout" class="sealcard-collage-select">
+            <option value="off" data-i18n="collage.off">Off</option>
+            <option value="h2" data-i18n="collage.h2">Side by side (1×2)</option>
+            <option value="v2" data-i18n="collage.v2">Stacked (2×1)</option>
+            <option value="h3" data-i18n="collage.h3">3 across (1×3)</option>
+            <option value="v3" data-i18n="collage.v3">3 stacked (3×1)</option>
+            <option value="2x2" data-i18n="collage.2x2">2×2 grid</option>
+          </select>
 
-        <!-- ═════════════════════ ▦ ARRANGE · 排版 ═════════════════════
-             1.10.1 · split off Seal's Zone 2 (collage) into its own tool.
-             Paper-clamp metaphor preserved: 6 clamp buttons + slot grid.
-             Hidden <select id="collage-layout"> still drives the existing
-             change-event listener; clamp clicks dispatch on it. -->
-        <section class="bench-tool-panel" data-tool="arrange" id="bench-tool-arrange" role="tabpanel" hidden>
-          <header class="bench-tool-panel-head">
-            <span class="bench-tool-panel-eyebrow">▦ ARRANGE</span>
-            <span class="bench-tool-panel-title" data-i18n="workshop.tool.arrangeTitle">排版 · multi-photo collage</span>
-          </header>
-          <p class="bench-tool-panel-hint" data-i18n="workshop.tool.arrangeHint">把多张照片夹在同一相框内 · 选布局后绑定伙伴照片</p>
+          <div class="sealcard-clamps" id="sealcard-clamps" role="radiogroup" aria-label="Collage layout">
+            <button type="button" class="sealcard-clamp active" data-layout="off" role="radio" aria-checked="true">
+              <span class="sealcard-clamp-visual sealcard-clamp-visual--off"><span></span></span>
+              <span class="sealcard-clamp-label" data-i18n="collage.off">Off</span>
+            </button>
+            <button type="button" class="sealcard-clamp" data-layout="h2" role="radio" aria-checked="false">
+              <span class="sealcard-clamp-visual sealcard-clamp-visual--h2"><span></span><span></span></span>
+              <span class="sealcard-clamp-label">1×2</span>
+            </button>
+            <button type="button" class="sealcard-clamp" data-layout="v2" role="radio" aria-checked="false">
+              <span class="sealcard-clamp-visual sealcard-clamp-visual--v2"><span></span><span></span></span>
+              <span class="sealcard-clamp-label">2×1</span>
+            </button>
+            <button type="button" class="sealcard-clamp" data-layout="h3" role="radio" aria-checked="false">
+              <span class="sealcard-clamp-visual sealcard-clamp-visual--h3"><span></span><span></span><span></span></span>
+              <span class="sealcard-clamp-label">1×3</span>
+            </button>
+            <button type="button" class="sealcard-clamp" data-layout="v3" role="radio" aria-checked="false">
+              <span class="sealcard-clamp-visual sealcard-clamp-visual--v3"><span></span><span></span><span></span></span>
+              <span class="sealcard-clamp-label">3×1</span>
+            </button>
+            <button type="button" class="sealcard-clamp" data-layout="2x2" role="radio" aria-checked="false">
+              <span class="sealcard-clamp-visual sealcard-clamp-visual--2x2"><span></span><span></span><span></span><span></span></span>
+              <span class="sealcard-clamp-label">2×2</span>
+            </button>
+          </div>
 
-          <div class="arrangecard">
-            <!-- Hidden select drives the existing change-event listener.
-                 Visible clamp buttons below dispatch on click. -->
-            <select id="collage-layout" class="sealcard-collage-select">
-              <option value="off" data-i18n="collage.off">Off</option>
-              <option value="h2" data-i18n="collage.h2">Side by side (1×2)</option>
-              <option value="v2" data-i18n="collage.v2">Stacked (2×1)</option>
-              <option value="h3" data-i18n="collage.h3">3 across (1×3)</option>
-              <option value="v3" data-i18n="collage.v3">3 stacked (3×1)</option>
-              <option value="2x2" data-i18n="collage.2x2">2×2 grid</option>
+          <div class="collage-slots" id="collage-slots"></div>
+        </div>
+      </section>
+      <section class="panel-page" tabindex="-1" id="page-looks" data-page="looks" aria-labelledby="looks-title" hidden>
+        <div class="look-factory-grid" id="look-factory-grid" role="list"></div>
+        <div class="look-actions">
+          <button id="look-save-btn" type="button" class="btn" data-i18n="look.save">Save current look</button>
+          <button id="look-share-btn" type="button" class="btn" data-i18n="look.share" data-i18n-title="look.shareTitle">Copy share link</button>
+          <button id="look-paste-btn" type="button" class="btn" data-i18n="look.paste" data-i18n-title="look.pasteTitle">Paste share code</button>
+          <button id="look-to-others" type="button" class="btn" data-i18n="frame.applyAll" data-i18n-title="frame.applyAllTitle">Use on all photos</button>
+        </div>
+        <section class="group">
+          <h3 class="group-title"><span data-i18n="look.userHead">My looks</span> <span id="look-user-count">0</span></h3>
+          <div class="look-user-list" id="look-user-list" role="list"></div>
+          <p class="look-user-empty" id="look-user-empty" data-i18n="look.userEmpty">No saved looks yet.</p>
+        </section>
+      </section>
+      <section class="panel-page" tabindex="-1" id="page-export" data-page="export" aria-labelledby="export-title" hidden>
+        <section class="group">
+          <label class="select-row">
+            <span class="group-title" data-i18n="export.quality">Quality</span>
+            <select id="quality">
+              <option value="standard" data-i18n="export.qualities.standard">Standard</option>
+              <option value="high" data-i18n="export.qualities.high">High</option>
+              <option value="original" data-i18n="export.qualities.original">Original</option>
             </select>
-
-            <div class="sealcard-clamps arrangecard-clamps" id="sealcard-clamps" role="radiogroup" aria-label="Collage layout">
-              <button type="button" class="sealcard-clamp active" data-layout="off" role="radio" aria-checked="true">
-                <span class="sealcard-clamp-visual sealcard-clamp-visual--off"><span></span></span>
-                <span class="sealcard-clamp-label" data-i18n="collage.off">Off</span>
-              </button>
-              <button type="button" class="sealcard-clamp" data-layout="h2" role="radio" aria-checked="false">
-                <span class="sealcard-clamp-visual sealcard-clamp-visual--h2"><span></span><span></span></span>
-                <span class="sealcard-clamp-label">1×2</span>
-              </button>
-              <button type="button" class="sealcard-clamp" data-layout="v2" role="radio" aria-checked="false">
-                <span class="sealcard-clamp-visual sealcard-clamp-visual--v2"><span></span><span></span></span>
-                <span class="sealcard-clamp-label">2×1</span>
-              </button>
-              <button type="button" class="sealcard-clamp" data-layout="h3" role="radio" aria-checked="false">
-                <span class="sealcard-clamp-visual sealcard-clamp-visual--h3"><span></span><span></span><span></span></span>
-                <span class="sealcard-clamp-label">1×3</span>
-              </button>
-              <button type="button" class="sealcard-clamp" data-layout="v3" role="radio" aria-checked="false">
-                <span class="sealcard-clamp-visual sealcard-clamp-visual--v3"><span></span><span></span><span></span></span>
-                <span class="sealcard-clamp-label">3×1</span>
-              </button>
-              <button type="button" class="sealcard-clamp" data-layout="2x2" role="radio" aria-checked="false">
-                <span class="sealcard-clamp-visual sealcard-clamp-visual--2x2"><span></span><span></span><span></span><span></span></span>
-                <span class="sealcard-clamp-label">2×2</span>
-              </button>
-            </div>
-
-            <div class="collage-slots arrangecard-slots" id="collage-slots"></div>
+          </label>
+          <p class="metadata-help" id="quality-help"></p>
+        </section>
+        <section class="group">
+          <label class="select-row">
+            <span class="group-title" data-i18n="export.format">Format</span>
+            <select id="format">
+              <option value="jpeg">JPEG</option>
+              <option value="png">PNG</option>
+            </select>
+          </label>
+        </section>
+        <section class="group">
+          <h3 class="group-title" data-i18n="export.metadata.head">Photo info</h3>
+          <div class="seg" id="metadata-seg" role="radiogroup" data-i18n-aria-label="export.metadata.head">
+            <button data-val="keep" type="button" role="radio" data-i18n="export.metadata.keep">Keep all</button>
+            <button data-val="noGps" type="button" role="radio" data-i18n="export.metadata.noGps">No location</button>
+            <button data-val="none" type="button" role="radio" data-i18n="export.metadata.none">Remove all</button>
           </div>
-        </section><!-- /▦ Arrange -->
-
-        <!-- ═════════════════════ ❖ SEAL · 印记 ═════════════════════
-             1.11.0 — the "seal maker's desk": upload + ink settings (blend /
-             flip / opacity) + a "Place on canvas…" CTA that opens #seal-modal
-             for free drag/scale/rotate placement (photo OR frame margin). The
-             old 9-anchor grid + size meter were retired (placement is now
-             direct manipulation). Kept ids: #signature-input / -drop /
-             -preview / -clear-btn / -opacity. -->
-        <section class="bench-tool-panel" data-tool="seal" id="bench-tool-seal" role="tabpanel" hidden>
-          <header class="bench-tool-panel-head">
-            <span class="bench-tool-panel-eyebrow">❖ SEAL</span>
-            <span class="bench-tool-panel-title" data-i18n="workshop.tool.sealTitle">印记 · 签名</span>
-          </header>
-          <p class="bench-tool-panel-hint" data-i18n="workshop.tool.sealHint">可拖放到画面任意位置的蜡印水印</p>
-
-          <div class="sealcard">
-            <div class="sealcard-zone sealcard-zone--seal">
-              <label class="sealcard-press" id="signature-drop">
-                <input id="signature-input" type="file" accept="image/svg+xml,image/png" />
-                <span class="sealcard-wax" aria-hidden="true">
-                  <span class="sealcard-wax-blob"></span>
-                  <span class="sealcard-wax-glyph">❖</span>
-                </span>
-                <span class="sealcard-press-stack">
-                  <strong data-i18n="workshop.seal.pressTitle">Press your seal</strong>
-                  <span data-i18n="signature.hint">SVG / PNG · transparent bg recommended</span>
-                </span>
-              </label>
-
-              <div class="sealcard-imprint signature-preview" id="signature-preview" hidden>
-                <span class="sealcard-imprint-wax" aria-hidden="true"></span>
-                <img id="signature-preview-img" alt="" />
-                <button id="signature-clear-btn" type="button" class="sealcard-imprint-clear" data-i18n="signature.clear">Remove seal</button>
-              </div>
-
-              <!-- Place on canvas — opens #seal-modal for drag / scale /
-                   rotate. Disabled until a seal is uploaded. -->
-              <button id="seal-place-btn" type="button" class="sealcard-place" data-i18n-title="workshop.seal.placeTitle" disabled>
-                <span class="sealcard-place-glyph" aria-hidden="true">✛</span>
-                <span class="sealcard-place-label" data-i18n="workshop.seal.place">Place on canvas…</span>
-              </button>
-
-              <!-- Ink settings — blend mode + flip + opacity (non-spatial,
-                   live on the cardstock; position/scale/rotation are direct-
-                   manipulation in #seal-modal). -->
-              <div class="sealcard-ink-row">
-                <span class="sealcard-ink-label" data-i18n="workshop.seal.blendLabel">Blend</span>
-                <div class="sealcard-blend-seg" id="seal-blend-seg" role="radiogroup" aria-label="Blend mode">
-                  <button type="button" class="sealcard-blend-chip active" data-val="normal" role="radio" aria-checked="true" data-i18n="workshop.seal.blend.normal">Normal</button>
-                  <button type="button" class="sealcard-blend-chip" data-val="multiply" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.multiply">Multiply</button>
-                  <button type="button" class="sealcard-blend-chip" data-val="screen" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.screen">Screen</button>
-                  <button type="button" class="sealcard-blend-chip" data-val="overlay" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.overlay">Overlay</button>
-                  <button type="button" class="sealcard-blend-chip" data-val="darken" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.darken">Darken</button>
-                  <button type="button" class="sealcard-blend-chip" data-val="lighten" role="radio" aria-checked="false" data-i18n="workshop.seal.blend.lighten">Lighten</button>
-                </div>
-              </div>
-
-              <button id="seal-flip-toggle" type="button" class="sealcard-flip-toggle" aria-pressed="false" data-i18n-title="workshop.seal.flipTitle">
-                <span class="sealcard-flip-glyph" aria-hidden="true">⇋</span>
-                <span data-i18n="workshop.seal.flip">Flip horizontal</span>
-              </button>
-
-              <div class="sealcard-meter-row">
-                <span class="sealcard-meter-label" data-i18n="signature.opacity">Opacity</span>
-                <input id="signature-opacity" type="range" min="0.2" max="1" step="0.05" value="1" class="sealcard-meter" />
-                <span class="sealcard-meter-readout" id="signature-opacity-val">100<span class="ru">%</span></span>
-              </div>
-            </div>
-          </div>
-        </section><!-- /❖ Seal -->
-
-      </div><!-- /.bench-stage -->
-    </div><!-- /.bench-body -->
-
-    <!-- ═══════════════════════ ws-footer · sticky ═══════════════════════
-         Apply-to-all + Reset-all elevated from per-section buttons (Reset
-         bg / Reset torn / Apply frame to all in old IA) to a single sticky
-         footer. Apply is amber primary because it crosses photos (editor-
-         level action); Reset is ghost because it stays within this photo.
-         Modified-count starts as a static placeholder; Phase 11 wires the
-         live count via IntersectionObserver + section-state computation. -->
-    <footer class="ws-footer">
-      <div class="ws-footer-meta">
-        <!-- Initial placeholder replaced live by refreshWorkshopModifiedState
-             (Phase 11) — counts modified sections vs defaultCfg() baseline. -->
-        <span class="ws-footer-label">5 tools · 0 modified</span>
-      </div>
-      <div class="ws-footer-actions">
-        <button id="ws-reset-all-btn" type="button" class="ws-btn" data-i18n="workshop.resetAll" data-i18n-title="workshop.resetAllTitle">Reset all</button>
-        <button id="apply-frame-all-btn" type="button" class="ws-btn ws-btn-primary" data-i18n="frame.applyAll" data-i18n-title="frame.applyAllTitle">Apply to all photos</button>
-      </div>
-    </footer>
-  </aside>
-</div>
-
-<!-- ============================================================ -->
-<!-- COMMAND PALETTE · ⌘K / Ctrl+K. -->
-<!-- ============================================================ -->
-<div class="cmdk-overlay" id="cmdk-overlay" data-open="false" aria-hidden="true">
-  <div class="cmdk" role="dialog" aria-modal="true" data-i18n-aria-label="cmdk.title">
-    <div class="cmdk-input-row">
-      <span class="cmdk-glyph" aria-hidden="true">⌘</span>
-      <input id="cmdk-input" class="cmdk-input" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="cmdk.placeholder" placeholder="Search frames, templates, actions…">
-      <kbd class="cmdk-esc">esc</kbd>
+          <p class="metadata-help" id="metadata-help"></p>
+        </section>
+      </section>
     </div>
-    <div class="cmdk-results" id="cmdk-results"></div>
+    <!-- The first two are held. The strip sweeps the slider touched last. -->
+    <div class="panel-foot">
+      <button id="peek-btn" type="button" disabled data-i18n-aria-label="panel.peekTitle" data-i18n-title="panel.peekTitle">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/></svg>
+        <span data-i18n="panel.peek">Original</span>
+      </button>
+      <button id="bench-proof-btn" type="button" disabled data-i18n-aria-label="panel.beforeTitle" data-i18n-title="workshop.proof.btn">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
+        <span data-i18n="panel.before">Before</span>
+      </button>
+      <button id="bench-strip-btn" type="button" disabled data-i18n-aria-label="workshop.strip.btn" data-i18n-title="workshop.strip.btn">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14"/></svg>
+        <span data-i18n="panel.tryValues">Try values</span>
+      </button>
+    </div>
+    <div class="panel-actions">
+      <button id="export-one" type="button" class="btn btn-primary" disabled data-i18n="export.one">Export this photo</button>
+      <button id="export-all" type="button" class="btn" disabled>Export all</button>
+    </div>
+  </aside>
+
+</main>
+
+<!-- Name and value of the slider in hand, on the photo -->
+<div class="compose-hud bench-hud" id="bench-hud" aria-hidden="true">
+  <div class="compose-hud-card">
+    <div class="compose-hud-key" id="bench-hud-key"></div>
+    <div class="compose-hud-val"><span id="bench-hud-val"></span></div>
   </div>
 </div>
 
-<!-- ============================================================ -->
-<!-- MODAL DIALOGS · unchanged from previous design. -->
-<!-- ============================================================ -->
+<input id="file-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple hidden />
 
 <!-- CHANGELOG MODAL -->
 <dialog id="changelog-modal" class="changelog-modal" aria-labelledby="changelog-modal-title">
@@ -1064,6 +607,27 @@
     <div class="changelog-modal-body" id="changelog-body">
       <p data-i18n="changelog.loading">loading…</p>
     </div>
+  </div>
+</dialog>
+
+<!-- SHORTCUTS -->
+<dialog id="shortcuts-modal" class="changelog-modal shortcuts-modal" aria-labelledby="shortcuts-title">
+  <div class="changelog-modal-inner">
+    <div class="changelog-modal-head">
+      <h3 id="shortcuts-title" data-i18n="more.shortcuts">Shortcuts</h3>
+      <form method="dialog"><button class="modal-x" data-i18n-aria-label="panel.close"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+    </div>
+    <dl class="changelog-modal-body shortcuts-list">
+      <dt><kbd>Ctrl O</kbd></dt><dd data-i18n="more.keys.import">Import photos</dd>
+      <dt><kbd>J</kbd><kbd>K</kbd></dt><dd data-i18n="more.keys.photos">Previous, next photo</dd>
+      <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd data-i18n="more.keys.tabs">The four tabs</dd>
+      <dt><kbd>Space</kbd></dt><dd data-i18n="more.keys.peek">Hold: the original photo</dd>
+      <dt><kbd>Ctrl Z</kbd><kbd>Shift Ctrl Z</kbd></dt><dd data-i18n="more.keys.undo">Undo, redo</dd>
+      <dt><kbd>Ctrl E</kbd></dt><dd data-i18n="more.keys.export">Export; press again to export this photo</dd>
+      <dt><kbd>Shift Ctrl E</kbd></dt><dd data-i18n="more.keys.exportAll">Export all photos</dd>
+      <dt><kbd>Delete</kbd></dt><dd data-i18n="more.keys.remove">Remove, with the focus in the roll</dd>
+      <dt><kbd>Esc</kbd></dt><dd data-i18n="more.keys.esc">Close what is open</dd>
+    </dl>
   </div>
 </dialog>
 
@@ -1676,18 +1240,25 @@
   <button id="update-banner-dismiss" type="button" class="update-banner-dismiss" data-i18n-aria-label="update.dismiss" aria-label="Dismiss">×</button>
 </div>
 
-<!-- RAIL CONTEXT MENU -->
-<div id="rail-context-menu" class="rail-context-menu" role="menu" hidden>
-  <button type="button" class="rail-context-item" data-action="apply-frame" role="menuitem" data-i18n="rail.applyFrameFromHere">
-    Apply this photo's frame to all
-  </button>
-  <button type="button" class="rail-context-item" data-action="apply-exif" role="menuitem" data-i18n="rail.applyExifFromHere">
-    Apply this photo's EXIF to all
-  </button>
-  <hr class="rail-context-sep" />
-  <button type="button" class="rail-context-item rail-context-item-danger" data-action="remove" role="menuitem" data-i18n="rail.removeOne">
-    Remove this photo
-  </button>
+<!-- MENUS -->
+<div id="roll-menu" class="menu" role="menu" hidden>
+  <div class="menu-head" id="roll-menu-file"></div>
+  <button type="button" data-action="look" role="menuitem" data-i18n="rail.applyFrameFromHere">Copy this look to all others</button>
+  <button type="button" data-action="exif" role="menuitem" data-i18n="rail.applyExifFromHere">Copy this photo info to all others</button>
+  <hr>
+  <button type="button" class="is-danger" data-action="remove" role="menuitem" data-i18n="rail.removeOne">Remove</button>
+</div>
+<div id="more-menu" class="menu" role="menu" hidden>
+  <div class="menu-lang" id="lang-seg" role="group" data-i18n-aria-label="lang.label">
+    <span data-i18n="lang.label">Language</span>
+    <button type="button" role="menuitemradio" data-loc="zh-CN">中文</button>
+    <button type="button" role="menuitemradio" data-loc="en">English</button>
+  </div>
+  <hr>
+  <button id="changelog-btn" type="button" role="menuitem"><span data-i18n="changelog.title">What's new</span><span class="menu-dot" id="changelog-badge" hidden></span></button>
+  <button id="shortcuts-btn" type="button" role="menuitem" data-i18n="more.shortcuts">Shortcuts</button>
+  <button id="copy-raw-exif-btn" type="button" role="menuitem" data-i18n="exif.copyRaw" data-i18n-title="exif.copyRawTitle">Copy raw photo info</button>
+  <a href="https://github.com/anois/photo-tools" target="_blank" rel="noopener" role="menuitem">GitHub</a>
 </div>
 
 <!-- TOAST — a popover, so it lies above open dialogs -->
@@ -1721,6 +1292,7 @@
 <script src="history.js?v=2.0.0"></script>
 <script src="ui/knobs.js?v=2.0.0"></script>
 <script src="ui/toast.js?v=2.0.0"></script>
+<script src="ui/panel.js?v=2.0.0"></script>
 <script src="app.js?v=2.0.0"></script>
 
 </body>

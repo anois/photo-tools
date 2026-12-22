@@ -4,22 +4,44 @@
 
 export const SELECTORS = {
   importBtn: '#import-btn',
-  exportBtn: '#export-btn',
-  batchBtn: '#batch-btn',
-  frameChip: '.lookchip[data-picker="frame"]',
-  frameTile: (name) => `.frame-tile[data-val="${name}"]`,
+  lookBtn: '#look-btn',
+  exportBtn: '#export-btn',   // opens the export page
+  exportOne: '#export-one',
+  exportAll: '#export-all',
+  tab: (name) => `#tab-${name}`,
+  frameTile: (name) => `#frame-seg [data-val="${name}"]`,
+  lookTile: (n) => `#look-factory-grid > :nth-child(${n})`,
+  undo: '[data-history="undo"]',
   modalClose: '#export-modal-close',
   shareGo: '#share-go',
   shareDownload: '#share-download',
   shareClose: '#share-close',
   toast: '#toast',
-  toastUndo: '#toast .toast-undo',
-  tab: (name) => null   // the button that opens a page of the panel; none before 2.0
+  toastUndo: '#toast .toast-undo'
 };
 
 // Controls the suites use by hand, by meaning.
-export const KNOBS = { margin: '#padding' };
-export const FIELDS = { make: '#exif-make' };
+export const KNOBS = { margin: '#padding', blur: '#shadow-blur' };
+export const FIELDS = { make: '#exif-make', model: '#exif-model' };
+
+// Where things are, for the layout suite.
+export const PLACES = {
+  stage: '#canvas-pane', photo: '#preview-canvas', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
+  tabs: '#panel-tabs', size: '#panel-size', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
+  strip: '#bench-strip-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
+  menus: ['#more-menu', '#roll-menu'],
+  dialogs: ['#changelog-modal', '#share-modal', '#s3-modal', '#aspect-modal', '#geo-modal']
+};
+// Controls that are not on the screen, on purpose.
+export const HIDDEN = [
+  '#frame-knobs [hidden] *',                       // of the frames not in use
+  '#caption-overlay-lift', '#caption-overlay-lift-val',   // only with the caption on the photo
+  '#custom-bg-clear-btn', '#signature-clear-btn',  // nothing to remove yet
+  '#collage-layout'                                // its buttons are shown instead
+];
+// Not on every screen: only upright phones have two heights, and phones have
+// no room for this button beside the photos. It is in the menu there.
+export const NOT_EVERYWHERE = ['#panel-size', '#rail-remove'];
 
 // Used from Node to write and read test files.
 export const VENDOR = { piexif: 'vendor/piexif.js', exifr: 'vendor/exifr.umd.js' };
@@ -126,9 +148,9 @@ export function adapt(win) {
         kept: KEPT_LS.map((k) => win.localStorage.getItem(k))
       }));
     },
-    // What the panels show: values, readouts, chosen buttons.
+    // What the panel shows on all its pages: values, readouts, chosen buttons.
     controls: () => Object.fromEntries([...win.document.querySelectorAll(
-      '#workshop input:not([type=file]), #workshop select, #workshop [id$="-val"], #show-fields input, [role=radiogroup] [data-val].active, .notebook-auto, .notebook-row'
+      ['input:not([type=file])', 'select', '[id$="-val"]', '[role=radiogroup] [data-val].active', '.notebook-auto', '.notebook-row'].map((s) => '#panel ' + s)
     )].map((e, n) => [e.id || (e.closest('[id]').id + ' ' + (e.dataset.val || e.dataset.field || n)),
       e.matches('.notebook-row') ? e.dataset.overridden || 'false' : e.type === 'checkbox' ? e.checked : e.value || e.textContent.trim()])),
     shown: () => app('state.activeIdx'),
@@ -137,7 +159,7 @@ export function adapt(win) {
     shows: (n) => app('selectFile')(n),
     edits: {
       frame: () => press('#frame-seg [data-val="torn"]'),
-      template: () => press('#template [data-val="slate"], #template-seg [data-val="slate"]'),
+      template: () => press('#template-seg [data-val="slate"]'),
       aspect: () => press('#aspect-seg [data-val="1:1"]'),
       margins: () => drag(KNOBS.margin, [90, 100, 110]),
       radius: () => drag('#radius', [20, 10, 0]),
@@ -149,7 +171,7 @@ export function adapt(win) {
       resetGroup: () => press('[data-knobs="geometry"] .knob-reset'),
       edge: () => drag('#padding-top', [40, 20]),
       exif: () => type(FIELDS.make, 'LEICA'),
-      exifToAll: () => press('#apply-exif-all-btn'),
+      exifToAll: () => press('#exif-to-others'),
       look: () => press('#look-factory-grid > :nth-child(3)'),
       seal: () => pick('#signature-input', [file('seal.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><path d="M0 0h9v9z"/></svg>')]),
       sealOpacity: () => drag('#signature-opacity', [0.8, 0.5]),
@@ -163,9 +185,9 @@ export function adapt(win) {
         drag('#compose-rot-slider', [3, 7.5]);
         press('#compose-apply');
       },
-      lookToAll: () => press('#apply-frame-all-btn'),
+      lookToAll: () => press('#look-to-others'),
       removeOne: () => press('#rail-remove'),
-      reset: () => press('#ws-reset-all-btn'),
+      reset: () => press('#reset-photo-btn'),
       clearSeal: () => press('#signature-clear-btn'),
       clearBackground: () => press('#custom-bg-clear-btn'),
       add: async () => self.importFiles([file('late.png', 'image/png', await png())])
@@ -188,24 +210,28 @@ export function adapt(win) {
     say: (key, mode) => app('setStatus')(key, mode),
     openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
     undoKey: () => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })),
-    menuRemove: () => $('#rail-context-menu [data-action=remove]').click(),
+    menuRemove: () => $('#roll-menu [data-action=remove]').click(),
     emptyShown: () => !$('#empty').hidden,
     canvasBlank() { const c = $('#preview-canvas'); return !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); },
 
     // ── UI state for the end-to-end run ──
-    openPage(name) {},   // every control is reachable without it before 2.0
-    async showMargins(on) {
-      press(on ? '#workshop-trigger' : '#workshop-close');
-      if (on) press('.bench-tool-btn[data-tool="caliper"]');
-      await pause(400);   // slides in
-    },
+    language: (locale) => win.I18N.setLocale(locale),
+    openPage: (name) => app('panel').show(name),
+    pageOpen: () => app('panel').page(),
+    // `high` is true where the panel has only one height.
+    panelState: () => ({ page: self.pageOpen(), high: win.document.body.dataset.panel === 'high' || !$('#panel-size').offsetWidth }),
+    openMenuAt: (sel) => app('panel').openMenu($(sel), $('#rail-more')),
+    closeMenu: () => app('panel').closeMenu(),
+    stripOpen: () => 'benchStrip' in win.document.body.dataset,
+    panelHeight: (height) => app('panel').setHeight(height),
+    typing: (...space) => app('panel').typing(...space),
     // Rows dimmed and the value shown on the photo, as during a drag.
     dimmed: () => 'benchLive' in win.document.body.dataset,
     async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await pause(5); },
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     showDialog: (on) => $('#changelog-modal')[on ? 'showModal' : 'close'](),
     shareSheetOpen: () => $('#share-modal').open,
-    exportBusy: () => $(SELECTORS.exportBtn).disabled || $(SELECTORS.batchBtn).disabled,
+    exportBusy: () => $(SELECTORS.exportOne).disabled || $(SELECTORS.exportAll).disabled,
     setExif(field, value) {
       const el = $('#exif-' + field);
       el.value = value;

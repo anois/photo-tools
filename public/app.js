@@ -10,9 +10,10 @@ const DEFAULT_FRAME = 'frosted-noir';
 // holds its complete render configuration (frame/aspect/template/padding/bg/
 // shadow/showFields/exif). Output format and quality stay global on `state`
 // because they apply uniformly to a batch.
-// The phone layout, same query as styles.css: portrait phones and any screen
-// shorter than 500px in landscape. Tablets stay on the desktop layout.
+// The same two queries as in styles.css. Phone: compact sizes. Side dock: the
+// panel stands beside the photo, everywhere else below it.
 const PHONE_QUERY = '(max-width: 700px), (max-height: 500px) and (orientation: landscape)';
+const SIDE_DOCK = '(orientation: landscape) and (min-width: 560px)';
 
 function defaultCfg() {
   const sd = R.FRAMES[DEFAULT_FRAME].shadowDefault;
@@ -154,23 +155,18 @@ const els = {
   aspectError: document.getElementById('aspect-error'),
   aspectPresets: document.querySelectorAll('.aspect-preset'),
   frameSeg: document.getElementById('frame-seg'),
-  frameFamilySeg: document.getElementById('frame-family-seg'),
   templateSeg: document.getElementById('template-seg'),
-  templateFamilySeg: document.getElementById('template-family-seg'),
   format: document.getElementById('format'),
   quality: document.getElementById('quality'),
   captionOverlayToggle: document.getElementById('caption-overlay-toggle'),
   topTemplateSeg: document.getElementById('top-template-seg'),
-  // Frameless mode toggle (Caliper) + Notation no-caption hint
   framelessToggle: document.getElementById('frameless-toggle'),
   notationNoCaptionHint: document.getElementById('notation-nocaption-hint'),
-  applyFrameAllBtn: document.getElementById('apply-frame-all-btn'),
-  // ── LOOK system (presets library — promoted to lookbar first-class) ──
-  lookbarLook: document.querySelector('.lookbar-look'),
-  lookbarLookValue: document.getElementById('lookbar-look-value'),
-  lookbarLookStatus: document.getElementById('lookbar-look-status'),
+  lookToOthersBtn: document.getElementById('look-to-others'),
+  lookBtn: document.getElementById('look-btn'),
+  lookBtnName: document.getElementById('look-btn-name'),
+  lookBtnDot: document.getElementById('look-btn-dot'),
   lookFactoryGrid: document.getElementById('look-factory-grid'),
-  lookFactoryCount: document.getElementById('look-factory-count'),
   lookUserList: document.getElementById('look-user-list'),
   lookUserCount: document.getElementById('look-user-count'),
   lookUserEmpty: document.getElementById('look-user-empty'),
@@ -189,13 +185,8 @@ const els = {
   sealPlaceBtn: document.getElementById('seal-place-btn'),
   collageLayout: document.getElementById('collage-layout'),
   collageSlots: document.getElementById('collage-slots'),
-  canvasFrameBadge: document.getElementById('canvas-frame-badge'),
-  canvasBadgeFrame: document.getElementById('canvas-badge-frame'),
-  canvasBadgeTemplate: document.getElementById('canvas-badge-template'),
-  canvasBadgeRot: document.getElementById('canvas-badge-rot'),
-  canvasBadgeRotVal: document.getElementById('canvas-badge-rot-val'),
   changelogBtn: document.getElementById('changelog-btn'),
-  changelogBadge: document.getElementById('changelog-badge'),
+  changelogDots: document.querySelectorAll('#changelog-badge, #more-dot'),
   changelogModal: document.getElementById('changelog-modal'),
   changelogModalCloseBtn: document.getElementById('changelog-modal-close'),
   changelogBody: document.getElementById('changelog-body'),
@@ -206,9 +197,12 @@ const els = {
   customBgName: document.getElementById('custom-bg-name'),
   customBgClearBtn: document.getElementById('custom-bg-clear-btn'),
   exportBtn: document.getElementById('export-btn'),
-  batchBtn: document.getElementById('batch-btn'),
+  exportOneBtn: document.getElementById('export-one'),
+  exportAllBtn: document.getElementById('export-all'),
+  exportFile: document.getElementById('export-file'),
+  peekBtn: document.getElementById('peek-btn'),
   clearExifBtn: document.getElementById('clear-exif-btn'),
-  applyExifAllBtn: document.getElementById('apply-exif-all-btn'),
+  exifToOthersBtn: document.getElementById('exif-to-others'),
   copyRawExifBtn: document.getElementById('copy-raw-exif-btn'),
   canvasPane: document.getElementById('canvas-pane'),
   canvas: document.getElementById('preview-canvas'),
@@ -216,11 +210,7 @@ const els = {
   empty: document.getElementById('empty'),
   dropHint: document.getElementById('drop-hint'),
   exifWarn: document.getElementById('exif-warn'),
-  exifDetails: document.getElementById('exif-details'),
-  countCurrent: document.getElementById('count-current'),
-  countTotal: document.getElementById('count-total'),
-  railCount: document.getElementById('rail-count'),
-  railMenu: document.getElementById('rail-context-menu'),
+  railPos: document.getElementById('rail-pos'),
   exif: {
     make: document.getElementById('exif-make'),
     model: document.getElementById('exif-model'),
@@ -238,6 +228,8 @@ const els = {
 };
 
 const pad2 = (n) => String(n).padStart(2, '0');
+const isTextField = (el) => !!el?.matches?.('textarea, select, [contenteditable=true], input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=file])');
+const dialogOpen = () => !!document.querySelector('dialog[open]');
 
 // 'status.ready' means the work is over: it takes away a 'busy' message and
 // leaves every other one its time.
@@ -250,6 +242,19 @@ function setStatus(key, mode, vars) {
   if (key === 'status.ready') TOAST.settle();
   else TOAST.show(key, mode, vars);
 }
+
+const panel = window.createPanel({
+  sideDock: matchMedia(SIDE_DOCK),
+  phone: matchMedia(PHONE_QUERY),
+  hasPhotos: () => state.files.length > 0,
+  shown() {
+    if (benchStrip.active) TESTSTRIP.exit();
+    if (benchLive.isOn()) benchLive.exit();
+    TESTSTRIP.refresh();
+    paintLookShots();   // also stops a run for a page that is gone
+  },
+  say: (key) => setStatus(key, 'long')
+});
 
 // Number + dim unit ('70 px' rendered as `70` strong + `PX` dim·smaller).
 // Pass null/empty unit for unitless values; falls back to plain textContent.
@@ -269,12 +274,11 @@ function refreshLocaleSensitive() {
   renderRail();
   const active = state.files[state.activeIdx];
   updateExifWarn(active ? active.normalized : null);
-  // Re-render the LOOK picker on locale flip so the user-preset list's
-  // relative-time labels ("3 days ago") + section headers / counts stay in
-  // sync with the active locale. Factory tile labels carry data-i18n already
-  // so applyDom() handles those in place.
-  if (typeof renderLookUserList === 'function') renderLookUserList();
-  if (typeof syncLookValueDisplay === 'function') syncLookValueDisplay();
+  // The factory tiles carry data-i18n; the saved looks name their frame.
+  renderLookUserList();
+  syncLookValueDisplay();
+  syncMetadata();
+  syncQualityHelp();
   // Template-compat hint copy comes from the i18n dictionary, so flip
   // languages while the hint is visible needs a repaint.
   refreshTemplateCompatHint();
@@ -302,7 +306,6 @@ function updateExifWarn(normalized) {
   const showWarn = !hasMeaningfulExif(normalized);
   els.exifWarn.hidden = !showWarn;
   els.exifWarn.innerHTML = showWarn ? T('exif.warn') : '';
-  if (showWarn) els.exifDetails.open = true;
 }
 
 // Phase 13 (1.9.1) — Notebook double-column. The EXIF inputs now hold
@@ -408,34 +411,42 @@ function buildCurrentExif() {
 }
 
 // ─── Rail (thumbnail strip) ──────────────────────────────────────────────
+let railEntries = [];   // the photos as last drawn
 function renderRail() {
   HISTORY.noteSoon();
-  els.thumbRail.innerHTML = '';
-  if (!state.files.length) {
-    const empty = document.createElement('li');
-    empty.className = 'rail-empty';
-    empty.textContent = T('rail.empty');
-    els.thumbRail.appendChild(empty);
-  } else {
-    state.files.forEach((f, i) => {
-      const li = document.createElement('li');
-      li.className = 'rail-item' + (i === state.activeIdx ? ' active' : '');
-      li.setAttribute('role', 'option');
-      li.setAttribute('aria-selected', i === state.activeIdx);
-      li.dataset.idx = i;
-      li.innerHTML = `<span class="rail-idx">${pad2(i + 1)}</span><img alt="" src="${f.url}">`;
-      li.onclick = () => selectFile(i);
-      els.thumbRail.appendChild(li);
-    });
-    const active = els.thumbRail.querySelector('.rail-item.active');
-    if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const rail = els.thumbRail;
+  // The items are built anew; focus and scroll position stay with the photo.
+  const focusedAt = [...rail.children].indexOf(document.activeElement);
+  const focused = railEntries[focusedAt];
+  const { scrollLeft, scrollTop } = rail;
+  railEntries = [...state.files];
+  rail.replaceChildren(...state.files.map((f, i) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'rail-item' + (i === state.activeIdx ? ' active' : '');
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', i === state.activeIdx);
+    item.setAttribute('aria-label', f.file.name);
+    item.title = f.file.name;
+    item.dataset.idx = i;
+    item.innerHTML = `<span class="rail-idx">${pad2(i + 1)}</span><img alt="" src="${f.url}">`;
+    item.onclick = () => selectFile(i);
+    return item;
+  }));
+  rail.scrollTo(scrollLeft, scrollTop);
+  if (focusedAt >= 0) {
+    const kept = railEntries.indexOf(focused);
+    const next = rail.children[kept >= 0 ? kept : Math.min(focusedAt, railEntries.length - 1)] || els.empty;
+    next.focus({ preventScroll: true });
   }
-  document.body.dataset.roll = state.files.length ? 'on' : 'off';
-  const pos = document.getElementById('rail-pos');
-  if (pos) pos.textContent = `${Math.max(0, state.activeIdx + 1)} / ${state.files.length}`;
-  els.railCount.textContent = pad2(state.files.length);
-  els.countTotal.textContent = pad2(state.files.length);
-  els.countCurrent.textContent = pad2(Math.max(0, state.activeIdx + 1));
+  rail.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+
+  const n = state.files.length;
+  document.body.dataset.roll = n ? 'on' : 'off';
+  els.railPos.textContent = n ? `${state.activeIdx + 1}/${n}` : '';
+  els.exportFile.textContent = state.files[state.activeIdx]?.file.name || '';
+  els.exportAllBtn.textContent = T('export.all', { n });
+  panel.guard();
 }
 
 // ─── Client-side preview render ──────────────────────────────────────────
@@ -456,7 +467,6 @@ async function doRender() {
   // Suppress the rendering dot during bench drags — low-res frames land in
   // ~10ms and the indicator would just flicker as noise at 60fps.
   if (!benchDrag.live) els.previewLoading.hidden = false;
-  updateFrameBadge(active.cfg);
   try {
     // cfg snapshot for the preview render. snapshotCfgForRender (defined
     // near LOOK_KEYS, lower in file) iterates the canonical look whitelist
@@ -478,6 +488,7 @@ async function doRender() {
     // The last photo can be gone by the time its picture is ready.
     if (state.activeIdx < 0) clearActivePreview();
     else els.empty.hidden = true;
+    if (!benchDrag.live && active === state.files[state.activeIdx]) benchProof.pictureReady();
   } catch (err) {
     console.error('[preview]', err);
     setStatus('status.previewFail', 'err', { msg: err.message });
@@ -502,13 +513,9 @@ const HISTORY = window.createHistory({
   changed: refreshHistoryButtons
 });
 function requestRender() {
-  // LOOK chip's "modified" pulse is driven by diffing cfg against the last-
-  // applied preset's baseline. Every render request implies a cfg mutation
-  // (slider, frame switch, preset apply, photo switch); refresh the chip
-  // here so the pulse keeps step with each user action — even when no photo
-  // is loaded yet (then the early-return below skips the actual render but
-  // we still want the chip's draft-cfg state to update).
-  if (typeof syncLookValueDisplay === 'function') syncLookValueDisplay();
+  // Every change of cfg ends here, also before the first photo, so this is
+  // where the look button learns that the look was changed.
+  syncLookValueDisplay();
   refreshComposeChip();
   HISTORY.noteSoon();
   if (state.activeIdx < 0 || !state.logos) return;
@@ -521,11 +528,11 @@ function requestRender() {
 }
 
 // ─── Lights-down proofing · S0 bench-slider drag state ──────────────────
-// Every workshop slider gets the Compose-mode drag lifecycle: while a
-// pointer is down on any range input inside the bench, preview renders at
+// Every slider of the panel gets the Compose-mode drag lifecycle: while a
+// pointer is down on any range input there, preview renders at
 // BENCH_SCALE_DRAG (~1/6 the pixel area, ~10ms/frame instead of 50-80ms)
 // so the canvas tracks the finger at 60fps; on release a settle timer
-// fires one full-scale render. Bound once, delegated on #bench-stage —
+// fires one full-scale render. Bound once, delegated on #panel-body —
 // individual slider handlers stay untouched and future harness knobs
 // inherit the behavior for free.
 const BENCH_SCALE_DRAG = 0.2;
@@ -552,7 +559,6 @@ const benchStrip = { busy: false, active: false, rendering: false, exitSilent: n
 // doRender's finally once a full-res frame has been painted.
 function lockCanvasBox() {
   const c = els.canvas;
-  if (!c || c.classList.contains('empty')) return;
   const r = c.getBoundingClientRect();
   if (!r.width || !r.height) return;
   c.style.width = r.width + 'px';
@@ -599,7 +605,7 @@ function benchEndDrag() {
 //
 // Opacity does NOT punch through a faded ancestor (a child at opacity:1
 // inside an opacity:.05 parent stays dark), so the fade is applied
-// structurally: walk the active row's ancestor chain up to the workshop
+// structurally: walk the active row's ancestor chain up to the panel
 // root and dim only the SIBLINGS at each level — the chain itself stays
 // visible. (Trap hit live while building the design-doc mock.)
 const benchLive = (() => {
@@ -611,7 +617,7 @@ const benchLive = (() => {
   const hud = document.getElementById('bench-hud');
   const hudKey = document.getElementById('bench-hud-key');
   const hudVal = document.getElementById('bench-hud-val');
-  const workshopEl = document.getElementById('workshop');
+  const panelEl = document.getElementById('panel');
 
   let activeRow = null;
   let activeInput = null;
@@ -623,7 +629,7 @@ const benchLive = (() => {
   function applyDim(row) {
     clearDim();
     let node = row;
-    while (node && node !== workshopEl && node.parentElement) {
+    while (node && node !== panelEl && node.parentElement) {
       for (const sib of node.parentElement.children) {
         if (sib !== node) {
           sib.classList.add('bench-dim-t');
@@ -637,7 +643,7 @@ const benchLive = (() => {
       // graphite, accent bars, panel chrome — would otherwise be the one
       // thing still veiling the photo now that everything else clears
       // (1.16.2 user ruling: ONLY the semi-transparent row may remain).
-      if (node && node !== workshopEl) {
+      if (node && node !== panelEl) {
         node.classList.add('bench-live-path');
         pathEls.push(node);
       }
@@ -685,7 +691,7 @@ const benchLive = (() => {
     activeInput = input;
     row.classList.add('bench-live-row');
     applyDim(row);
-    workshopEl.dataset.live = 'true';
+    panelEl.dataset.live = 'true';
     document.body.dataset.benchLive = 'true';
     showHud(labelOf(row, input));
     updateHudVal(input);
@@ -698,7 +704,7 @@ const benchLive = (() => {
       activeRow = null;
       activeInput = null;
       clearDim();
-      delete workshopEl.dataset.live;
+      delete panelEl.dataset.live;
       delete document.body.dataset.benchLive;
       hideHud(!immediate);
     };
@@ -734,8 +740,7 @@ const benchLive = (() => {
   }
 
   (function wire() {
-    const stage = document.getElementById('bench-stage');
-    if (!stage) return;
+    const stage = document.getElementById('panel-body');
     // A finger may only be scrolling; ui/knobs.js decides and begins the drag.
     stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && e.target.type === 'range') benchBeginDrag(e.target);
@@ -770,23 +775,18 @@ const benchLive = (() => {
         keyboardStep(input);
       }
     });
-    // Leaving the workshop mid-anything must never strand live state.
-    document.getElementById('workshop-overlay').addEventListener('transitionend', () => {
-      if (document.getElementById('workshop-overlay').dataset.open !== 'true' && choreoOn) exitChoreo(true);
-    });
   })();
 
   // Test-strip mode borrows the choreography, held open without a pointer:
-  // enter immediately (no engage delay), keep the identity row usable so
-  // ◫ stays reachable as the exit affordance.
+  // enter immediately (no engage delay), and keep the buttons below the page
+  // lit: one of them ends the strip.
   function stripEnter(input) {
     if (engageTimer) { clearTimeout(engageTimer); engageTimer = 0; }
     if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = 0; }
     if (kbTimer) { clearTimeout(kbTimer); kbTimer = 0; }
     if (choreoOn) exitChoreo(true);
     enterChoreo(input);
-    const identity = workshopEl.querySelector('.bench-identity');
-    if (identity) identity.classList.remove('bench-dim');
+    panelEl.querySelector('.panel-foot').classList.remove('bench-dim');
   }
   // Strip mode: keep the param-name key set by stripEnter, override only
   // the value line with the "tap a band" hint.
@@ -800,29 +800,44 @@ const benchLive = (() => {
   };
 })();
 
+// ─── Held buttons ───────────────────────────────────────────────────────
+// Shows something while the button is down, by pointer or by key.
+function holdButton(btn, on, off) {
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); on(); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) btn.addEventListener(type, off);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) on();
+  });
+  btn.addEventListener('keyup', off);
+}
+holdButton(els.peekBtn, () => enterPeek(), () => exitPeek());
+
 // ─── Lights-down proofing · D「试印对比 ◐」──────────────────────────────
-// Opening the workshop pins a proof — an ImageBitmap of the preview canvas
-// as it looked when you walked up to the bench. Hold ◐ to see it; release
-// to come back to the current state; double-click ◐ to re-pin. Complements
-// the existing peek (space / long-press = the RAW photo): the proof is the
-// *framed render before this bench session*. Photo switches while the
-// workshop is open re-pin automatically (comparing against another photo's
-// render would be meaningless).
+// Keeps the picture as it was when the photo was shown: the first full-size
+// render after that. Hold the button to see it, double-click for a new one.
+// The peek (space / long-press) shows the RAW photo instead.
 const benchProof = (() => {
   const btn = document.getElementById('bench-proof-btn');
-  if (!btn) return { capture: () => {} };
   let bitmap = null;
+  let due = false;      // a photo was shown, its picture is not there yet
   let holding = false;
 
-  async function capture() {
+  function drop() {
+    hide();
     bitmap = null;
+    due = false;
     btn.disabled = true;
-    const c = els.canvas;
-    if (state.activeIdx < 0 || !c || c.classList.contains('empty') || c.width <= 1) return;
-    try {
-      bitmap = await createImageBitmap(c);
-      btn.disabled = false;
-    } catch (_) { /* keep disabled */ }
+  }
+  async function capture() {
+    drop();
+    const f = state.files[state.activeIdx];
+    const taken = await createImageBitmap(els.canvas);
+    if (f !== state.files[state.activeIdx] || due) return;
+    bitmap = taken;
+    btn.disabled = false;
   }
 
   function show() {
@@ -842,8 +857,8 @@ const benchProof = (() => {
     const r = c.getBoundingClientRect();
     hud.style.left = (r.left + r.width / 2) + 'px';
     hud.style.top = Math.max(70, r.top + 10) + 'px';
-    document.getElementById('bench-hud-key').textContent = '◐';
-    document.getElementById('bench-hud-val').textContent = T('workshop.proof.hudKey');
+    document.getElementById('bench-hud-key').textContent = '';
+    document.getElementById('bench-hud-val').textContent = T('panel.before');
     hud.classList.add('is-on');
   }
   function hide() {
@@ -854,33 +869,21 @@ const benchProof = (() => {
     if (state.activeIdx >= 0) requestRender();
   }
 
-  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); show(); });
-  btn.addEventListener('pointerup', hide);
-  btn.addEventListener('pointercancel', hide);
-  btn.addEventListener('pointerleave', hide);
+  holdButton(btn, show, hide);
   btn.addEventListener('dblclick', async () => {
-    hide();
     await capture();
     if (bitmap) setStatus('status.proofRepinned', 'ok');
   });
-  document.addEventListener('phototools:photo-switched', () => {
-    hide();
-    // Re-pin only while the bench is open; openWorkshop handles the rest.
-    const overlay = document.getElementById('workshop-overlay');
-    if (overlay && overlay.dataset.open === 'true') {
-      // Let the switched photo's first render land before capturing.
-      setTimeout(capture, 350);
-    }
-  });
+  document.addEventListener('phototools:photo-switched', () => { drop(); due = true; });
 
-  return { capture };
+  return { drop, pictureReady() { if (due) capture(); } };
 })();
 
 // ─── Lights-down proofing ·「◫ 试印条 test strip」────────────────────────
 // The darkroom-orthodox comparison: sweep the last-touched knob across its
 // range in 4 evenly-spaced stops and render them as vertical bands of ONE
 // composition — exactly how a printer strips exposures on a single sheet.
-// Tap a band to adopt its value; ◫ again / Esc / grabbing any knob exits.
+// Tap a band to adopt its value; the button again / Esc / any slider exits.
 //
 // Values are laddered by driving the real slider (set value + dispatch
 // 'input' with benchStrip.busy raised): the knob's own handler writes cfg
@@ -890,24 +893,23 @@ const TESTSTRIP = (() => {
   const N = 4;
   const STRIP_SCALE = 0.25;
   const btn = document.getElementById('bench-strip-btn');
-  if (!btn) return null;
   let values = [];
   let labels = [];
   let input = null;
   let origIdx = 0;
 
-  function enableIfArmed() {
-    btn.disabled = !(benchDrag.lastInput && state.activeIdx >= 0);
+  // Only for a slider that can be seen: nobody should sweep one of another
+  // page or of another frame.
+  function refresh() {
+    const el = benchDrag.lastInput;
+    btn.disabled = !(el && state.activeIdx >= 0 && el.offsetParent && !el.closest('details:not([open])'));
   }
-  document.getElementById('bench-stage').addEventListener('pointerdown', () => {
-    setTimeout(enableIfArmed, 0);
-  });
-  document.getElementById('bench-stage').addEventListener('input', () => {
-    setTimeout(enableIfArmed, 0);
-  });
+  for (const type of ['pointerdown', 'pointerup', 'input', 'toggle']) {
+    document.getElementById('panel-body').addEventListener(type, () => setTimeout(refresh, 0), true);
+  }
   document.addEventListener('phototools:photo-switched', () => {
     if (benchStrip.active) exit(false);
-    enableIfArmed();
+    refresh();
   });
 
   function ladder(el) {
@@ -997,8 +999,6 @@ const TESTSTRIP = (() => {
     ctx.fillStyle = 'rgba(212,165,116,0.85)';
     for (let i = 1; i < N; i++) ctx.fillRect(Math.round(i * band) - 0.5, 0, 1, H);
     // Band labels — dark chip + amber mono value, darkroom grease pencil.
-    // Drawn at the TOP of each band: on phones the transparent sheet's lit
-    // row covers the canvas's lower half, so bottom labels would be hidden.
     ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1050,8 +1050,7 @@ const TESTSTRIP = (() => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  // Esc exits the strip without closing the workshop (capture phase beats
-  // the global workshop-close handler).
+  // Esc ends the strip and nothing else (capture phase beats the other keys).
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !benchStrip.active) return;
     e.stopImmediatePropagation();
@@ -1059,8 +1058,7 @@ const TESTSTRIP = (() => {
     exit(false);
   }, true);
 
-  enableIfArmed();
-  return { exit };
+  return { exit, refresh };
 })();
 
 // ─── Panel controls ──────────────────────────────────────────────────────
@@ -1084,6 +1082,7 @@ function paintSwitches(cfg) {
   els.customBgBlock.hidden = frame.bg.type !== 'frosted';
   // Halftone has no caption, so the caption controls do nothing there.
   els.notationNoCaptionHint.hidden = !frame.noCaption;
+  TESTSTRIP.refresh();
 }
 
 // Reflect a per-photo cfg into all the DOM controls. Called whenever the
@@ -1101,9 +1100,7 @@ function syncControlsFromCfg(cfg) {
   if (cfg.frame && !R.FRAMES[cfg.frame]) cfg.frame = DEFAULT_FRAME;
   syncAspectSeg(cfg.aspect);
   setSegActive(els.frameSeg, cfg.frame);
-  syncFamilyFromValue(els.frameFamilySeg, els.frameSeg, cfg.frame);
   setSegActive(els.templateSeg, cfg.template);
-  syncFamilyFromValue(els.templateFamilySeg, els.templateSeg, cfg.template);
   refreshTemplateCompatHint();
   paintKnobs(cfg);
   els.showFields.querySelectorAll('input[type=checkbox]').forEach((cb) => {
@@ -1112,130 +1109,7 @@ function syncControlsFromCfg(cfg) {
   syncSignatureFromCfg(cfg);
   syncCollageFromActive();
   syncCustomBgFromCfg(cfg);
-  // Repaint the lookbar chips (frame swatch / value text) — wireToolbarShell
-  // exposes the sync helper on window and is loaded after this function.
-  if (window.PhotoToolsShell) window.PhotoToolsShell.syncLookchips();
-  // Phase 11 (1.8.1) — workshop rail dots + footer modified count.
-  refreshWorkshopModifiedState(cfg);
-}
-
-// ─── Phase 12 (1.9.0) · Workshop modified detection (per-tool) ──────────
-// Phase 11's IntersectionObserver scroll-spy is RETIRED — workshop rev.2
-//「The Bench」 shows one tool panel at a time via the tool dock, so
-// scroll position doesn't index sections anymore. The tool dock click
-// is the single source of truth for active tool.
-//
-// What remains from Phase 11: refreshWorkshopModifiedState walks each
-// tool and decides whether ANY cfg field it governs differs from
-// defaultCfg's fresh-photo baseline. Modified tools get a red dot on
-// their dock button; footer count tallies them.
-const WORKSHOP_TOOLS = ['instrument', 'caliper', 'notation', 'arrange', 'seal'];
-
-// Baseline = a snapshot of defaultCfg() captured once at module load.
-// Excluded from baseline comparison: aspect/frame/template (lookbar's
-// concern, not a workshop tool's).
-let _wsBaseline = null;
-function wsBaseline() {
-  if (!_wsBaseline) _wsBaseline = defaultCfg();
-  return _wsBaseline;
-}
-
-// Per-tool "is anything modified" check.
-//   Instrument  · frame.cfg knobs + universal topTemplate + customBg + shadow trio
-//   Caliper     · padding / radius / per-edge / rotation / crop  (pure geometry)
-//   Notation    · caption strip (captionH / overlay / lift) + EXIF + showFields
-//   Arrange     · collage layout (collage non-null)
-//   Seal        · customLogo (signature only)
-// 1.10.0: caption strip moved Caliper→Notation; topTemplate moved Notation→
-// Instrument. 1.10.1: collage moved Seal→Arrange (new 5th tool); customBg
-// attribution corrected to Instrument. 1.10.2: shadow trio moved Caliper→
-// Instrument (shadow defaults are frame-bound — film-35 is 0/0/0, instax
-// has a soft drop — so they belong with frame identity, not the ruler).
-function isWorkshopToolModified(toolId, cfg) {
-  const frame = R.FRAMES[cfg.frame];
-  const base = wsBaseline();
-  switch (toolId) {
-    case 'instrument': {
-      // Universal frame decoration: top-of-frame badge
-      if (cfg.topTemplate && cfg.topTemplate !== 'none') return true;
-      // Custom bg (frosted-noir's instrument card)
-      if (cfg.customBg != null) return true;
-      // Shadow trio (vs active frame's shadowDefault)
-      const sd = (frame && frame.shadowDefault) || { blur: 0, offsetY: 0, opacity: 0 };
-      if ((Number(cfg.shadowBlur) !== sd.blur) ||
-          (Number(cfg.shadowOffsetY) !== sd.offsetY) ||
-          (Number(cfg.shadowOpacity) !== sd.opacity)) return true;
-      // Per-frame instrument knobs (frame.cfg schema)
-      if (!frame || !frame.cfg) return false;
-      for (const key of Object.keys(frame.cfg)) {
-        if (cfg[key] != null) return true;
-      }
-      return false;
-    }
-    case 'caliper': {
-      // Frame geometry only (padding / radius / per-edge / rotation / crop)
-      return (cfg.padding !== base.padding) ||
-             (cfg.radiusOverride !== base.radiusOverride) ||
-             (cfg.paddingTop != null) ||
-             (cfg.paddingRight != null) ||
-             (cfg.paddingBottom != null) ||
-             (cfg.paddingLeft != null) ||
-             (cfg.rotation !== 0) ||
-             (cfg.crop != null);
-    }
-    case 'notation': {
-      // Caption strip (height / overlay routing / lift)
-      if ((cfg.captionHeight !== base.captionHeight) ||
-          (cfg.captionForceOverlay !== base.captionForceOverlay) ||
-          (Number(cfg.captionOverlayTextLift) !== base.captionOverlayTextLift)) return true;
-      // EXIF overrides
-      if (cfg.exifOverride && Object.keys(cfg.exifOverride).length > 0) return true;
-      // showFields
-      const sf = cfg.showFields || {};
-      const def = base.showFields || {};
-      for (const k of Object.keys(def)) {
-        if (!!sf[k] !== !!def[k]) return true;
-      }
-      for (const k of Object.keys(sf)) {
-        if (!(k in def) && sf[k]) return true;
-      }
-      return false;
-    }
-    case 'arrange':
-      return (cfg.collage != null);
-    case 'seal':
-      return (cfg.customLogo != null);
-  }
-  return false;
-}
-
-function refreshWorkshopModifiedState(cfg) {
-  cfg = cfg || activeCfg();
-  if (!cfg) return;
-  // Phase 13 — refresh notebook row overridden state too. Cheap (12 inputs).
   refreshNotebookOverriddenState();
-  let modifiedCount = 0;
-  for (const tool of WORKSHOP_TOOLS) {
-    const btn = document.querySelector('.bench-tool-btn[data-tool="' + tool + '"]');
-    if (!btn) continue;
-    const isMod = isWorkshopToolModified(tool, cfg);
-    btn.classList.toggle('modified', isMod);
-    if (isMod) modifiedCount++;
-  }
-  const footerLabel = document.querySelector('.ws-footer-label');
-  if (footerLabel) {
-    const total = WORKSHOP_TOOLS.length;
-    const key = modifiedCount > 0 ? 'workshop.footerSummaryFmt' : 'workshop.footerSummaryNone';
-    footerLabel.textContent = T(key, { n: modifiedCount, total: total });
-  }
-  // Identity strip readout: filename only (1.10.3 — spec row removed; the
-  // lookbar carries frame/aspect/template and the footer carries the
-  // modified-count).
-  const identityFn = document.getElementById('bench-identity-filename');
-  if (identityFn) {
-    const active = state.files && state.activeIdx >= 0 ? state.files[state.activeIdx] : null;
-    identityFn.textContent = active && active.file ? active.file.name : '—';
-  }
 }
 
 function syncCustomBgFromCfg(cfg) {
@@ -1244,38 +1118,6 @@ function syncCustomBgFromCfg(cfg) {
   els.customBgReadout.hidden = !has;
   els.customBgPreview.src = has ? cb.data : '';
   els.customBgName.textContent = has ? (cb.name || 'image') : '—';
-}
-
-// Floating canvas badge: a discreet pill hovering top-left of the
-// preview canvas, showing live frame swatch + frame name (Fraunces
-// italic) · template name + rotation when non-zero. Hidden when no
-// photo loaded so the empty state stays uncluttered.
-function updateFrameBadge(cfg) {
-  if (!cfg || state.activeIdx < 0) {
-    els.canvasFrameBadge.hidden = true;
-    return;
-  }
-  const frameKey = cfg.frame || 'frosted-noir';
-  const tplKey = cfg.template || 'minimal-text';
-  const frameLabel = T('frame.styles.' + frameKey) || frameKey;
-  const tplLabel = T('caption.templates.' + tplKey) || tplKey;
-  els.canvasBadgeFrame.textContent = frameLabel;
-  els.canvasBadgeTemplate.textContent = tplLabel;
-  const swatch = document.getElementById('canvas-badge-swatch');
-  if (swatch) swatch.setAttribute('data-frame', frameKey);
-  const r = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-  // Show rotation only when meaningful — sub-0.05° values come from slider
-  // float drift after a "reset to 0" click and shouldn't surface.
-  const visible = Math.abs(r) >= 0.05 && Math.abs(r - 360) >= 0.05;
-  els.canvasBadgeRot.hidden = !visible;
-  if (visible) {
-    const display = r > 180 ? r - 360 : r;
-    // Whole-degree values render without a decimal; otherwise 1 decimal place.
-    els.canvasBadgeRotVal.textContent = (Math.abs(display - Math.round(display)) < 0.05)
-      ? Math.round(display) + '°'
-      : display.toFixed(1) + '°';
-  }
-  els.canvasFrameBadge.hidden = false;
 }
 
 // Layout → number of partner photos required.
@@ -1356,7 +1198,7 @@ function renderCollageSlots(layout, active) {
         </div>
         <div class="file-drop-copy">
           <strong>${T('collage.choose', { n: i + 2 })}</strong>
-          <span class="file-drop-hint-desktop">JPEG / PNG / HEIC</span>
+          <span>JPEG / PNG / HEIC</span>
         </div>`;
       label.appendChild(input);
       label.appendChild(inner);
@@ -1456,56 +1298,6 @@ function setSegActive(seg, val) {
   });
 }
 
-// Two-tier seg picker (family tabs + variant chips). Family clicks
-// reveal that family's variants and auto-select the first one if the
-// current value isn't in the new family. Variant clicks call wireSeg's
-// existing behavior + we sync the family tab to match the picked
-// variant's data-family.
-//
-// Used for both the frame picker (B · Frame) and the caption template
-// picker (C · Caption) — the two largest seg controls in the sidebar.
-// Keeps each chip ~3× wider than a flat 9-button seg, recovering full
-// labels on mobile.
-function setFamilyActive(familySeg, family) {
-  familySeg.querySelectorAll('button').forEach((b) => {
-    const on = b.dataset.family === family;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
-}
-function showFamilyVariants(variantSeg, family) {
-  variantSeg.querySelectorAll('button').forEach((b) => {
-    b.hidden = b.dataset.family !== family;
-  });
-}
-function syncFamilyFromValue(familySeg, variantSeg, value) {
-  const btn = variantSeg.querySelector('button[data-val="' + value + '"]');
-  const family = btn ? btn.dataset.family : familySeg.querySelector('button')?.dataset.family;
-  if (!family) return;
-  setFamilyActive(familySeg, family);
-  showFamilyVariants(variantSeg, family);
-}
-function wireFamilyTabs(familySeg, variantSeg, onPick) {
-  familySeg.querySelectorAll('button').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const family = tab.dataset.family;
-      setFamilyActive(familySeg, family);
-      showFamilyVariants(variantSeg, family);
-      // If the currently-active variant is in a different family, jump
-      // to the first variant of the newly-selected family — picking a
-      // family is a real commit, not just a filter.
-      const activeVariant = variantSeg.querySelector('button.active');
-      if (!activeVariant || activeVariant.dataset.family !== family) {
-        const first = variantSeg.querySelector('button[data-family="' + family + '"]');
-        if (first && onPick) {
-          setSegActive(variantSeg, first.dataset.val);
-          onPick(first.dataset.val);
-        }
-      }
-    });
-  });
-}
-
 // ─── File selection ──────────────────────────────────────────────────────
 async function selectFile(idx) {
   state.activeIdx = idx;
@@ -1545,8 +1337,10 @@ function clearActivePreview() {
   els.empty.hidden = false;
   const ctx = els.canvas.getContext('2d');
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
-  els.exportBtn.disabled = true;
-  els.batchBtn.disabled = true;
+  benchProof.drop();
+  TESTSTRIP.refresh();
+  refreshExportButtons();
+  if (panel.page() === 'export') panel.close();
 }
 
 // Remove a single photo from the rail. Adjusts activeIdx to a sensible
@@ -1674,9 +1468,13 @@ async function mergeFiles(newFiles) {
 
 // Every import ends here: add the photos, show the first new one.
 async function importFiles(files) {
+  const wasEmpty = !state.files.length;
   const arrived = await mergeFiles(files);
   renderRail();
-  if (arrived.length) await selectFile(state.files.indexOf(arrived[0]));
+  if (!arrived.length) return 0;
+  // A look is the first thing to choose for new photos.
+  if (wasEmpty) panel.show('looks');
+  await selectFile(state.files.indexOf(arrived[0]));
   return arrived.length;
 }
 
@@ -1844,10 +1642,8 @@ els.aspectPresets.forEach((btn) => {
   });
 });
 
-wireSeg(els.frameSeg, 'frame', (val) => { syncFamilyFromValue(els.frameFamilySeg, els.frameSeg, val); onFrameChange(val); });
-wireSeg(els.templateSeg, 'template', (val) => { syncFamilyFromValue(els.templateFamilySeg, els.templateSeg, val); refreshTemplateCompatHint(); });
-wireFamilyTabs(els.frameFamilySeg, els.frameSeg, (val) => { activeCfg().frame = val; onFrameChange(val); requestRender(); });
-wireFamilyTabs(els.templateFamilySeg, els.templateSeg, (val) => { activeCfg().template = val; refreshTemplateCompatHint(); requestRender(); });
+wireSeg(els.frameSeg, 'frame', onFrameChange);
+wireSeg(els.templateSeg, 'template', refreshTemplateCompatHint);
 
 // Frame×template combos that render poorly. Soft hint, not a hard
 // disable — some users may want the combo anyway. Two failure modes:
@@ -1906,10 +1702,12 @@ els.topTemplateSeg.addEventListener('click', (e) => {
 // Initialize UI to the draft cfg's frame defaults.
 syncControlsFromCfg(state.draftCfg);
 
-// Template picker is wired via wireSeg + wireFamilyTabs above (replaced
-// the old <select> with a two-tier seg in C · Caption).
 els.format.addEventListener('change',   () => { state.format = els.format.value; });
-els.quality.addEventListener('change',  () => { state.quality = els.quality.value; });
+els.quality.addEventListener('change',  () => { state.quality = els.quality.value; syncQualityHelp(); });
+function syncQualityHelp() {
+  document.getElementById('quality-help').textContent = T('export.qualityHelp.' + state.quality);
+}
+syncQualityHelp();
 
 // What an exported JPEG says about the shot: 'keep' | 'noGps' | 'none'.
 // Remembered on this device; it isn't part of a look.
@@ -2356,9 +2154,7 @@ els.clearExifBtn.addEventListener('click', () => {
 // FRAME_KEYS list that silently drifted (1.10.3 audit caught it missing
 // topTemplate / captionOverlayTextLift / perEdge padding / filmMfAge).
 //
-// Source defaults to the active photo (footer button path) but the rail
-// context menu passes the right-clicked photo so the user doesn't have to
-// switch active first.
+// Source is the active photo, or the one the roll menu was opened on.
 function applyFrameToAll(src) {
   if (!src) return;
   if (state.files.length <= 1) {
@@ -2383,7 +2179,7 @@ function applyFrameToAll(src) {
   requestRender();
   setStatus('status.appliedFrame', null, { n: state.files.length - 1 });
 }
-els.applyFrameAllBtn.addEventListener('click', () => {
+els.lookToOthersBtn.addEventListener('click', () => {
   applyFrameToAll(state.files[state.activeIdx]);
 });
 
@@ -2410,7 +2206,7 @@ function applyExifToAll(src) {
   requestRender();
   setStatus('status.appliedExif', null, { n: keys.length, m: state.files.length - 1 });
 }
-els.applyExifAllBtn.addEventListener('click', () => {
+els.exifToOthersBtn.addEventListener('click', () => {
   applyExifToAll(state.files[state.activeIdx]);
 });
 
@@ -2492,49 +2288,55 @@ document.addEventListener('keydown', (e) => {
   const direction = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' && e.ctrlKey ? 'redo' : null;
   if (!direction) return;
   // Text fields have their own undo, and an open dialog its own Cancel.
-  const t = e.target;
-  const text = t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'
-    || (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'color', 'file'].includes(t.type));
-  if (text || document.querySelector('dialog[open]')) return;
+  if (isTextField(e.target) || dialogOpen()) return;
   e.preventDefault();
   if (!benchDrag.live) travel(direction);
 });
 
 document.addEventListener('keydown', (e) => {
-  const t = e.target;
-  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-  if (typing) {
-    if (e.key === 'Escape') t.blur();
-    return;
-  }
   // An open dialog edits one photo. Switching photos behind it would make its
   // Apply land on the wrong one.
-  if (document.querySelector('dialog[open]')) return;
-  const chord = e.metaKey || e.ctrlKey;
-  if (chord && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
-    e.preventDefault(); els.fileInput.click();
+  if (dialogOpen()) return;
+  const t = e.target;
+  const key = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+    if (key === 'o' && !e.shiftKey) {
+      e.preventDefault();
+      els.fileInput.click();
+    } else if (key === 'e') {
+      e.preventDefault();
+      if (e.shiftKey) runBatch();
+      else if (panel.page() === 'export') runExport();
+      else if (state.files.length) panel.show('export');
+    }
     return;
   }
-  if ((chord || e.altKey) && e.key.toLowerCase() !== 'e') return;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'j' || e.key === 'J') {
+  // Every other chord belongs to the browser: Ctrl K must not mean K.
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (isTextField(t)) {
+    if (key === 'escape') t.blur();
+    return;
+  }
+  if (t.type === 'range' && key.startsWith('arrow')) return;
+  if (key === 'escape') {
+    if (!panel.closeMenu() && !panel.close()) document.activeElement.blur();
+  } else if (key === 'j' || key === 'arrowdown' || key === 'arrowright') {
     e.preventDefault(); moveSelection(1);
-  } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'k' || e.key === 'K') {
+  } else if (key === 'k' || key === 'arrowup' || key === 'arrowleft') {
     e.preventDefault(); moveSelection(-1);
-  } else if ((e.key === 'e' || e.key === 'E') && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault();
-    if (e.shiftKey) els.batchBtn.click(); else els.exportBtn.click();
-  } else if (e.key === 'Escape') {
-    if (els.exifDetails.open) els.exifDetails.open = false;
-    else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  } else if (key >= '1' && key <= '4' && key.length === 1) {
+    panel.show(['edit', 'caption', 'stickers', 'collage'][key - 1]);
+  } else if (key === 'delete' || key === 'backspace') {
+    const item = t.closest?.('.rail-item');
+    if (item) removeFile(Number(item.dataset.idx));
   }
 });
 
 // ─── Peek at original — shared between mobile long-press + desktop Space ──
 // Surface-native idioms (rule 13): mobile holds the canvas to peek;
 // desktop holds the spacebar (Photoshop / Lightroom convention). Both
-// drive the same paint-the-source-bitmap-onto-the-canvas routine,
-// hoisted to module scope so the keyboard and touch handlers can both
-// invoke it. Idempotent: re-entering while already peeking is a no-op,
+// drive the same paint-the-source-bitmap-onto-the-canvas routine, and so
+// does the button below the panel. Idempotent: re-entering while already peeking is a no-op,
 // re-exiting while not peeking is a no-op.
 let __peekActive = false;
 async function enterPeek() {
@@ -2572,7 +2374,8 @@ function exitPeek() {
 //  1. Two-finger pinch → zoom canvas (1x–4x) around the centroid; centroid
 //     drift pans simultaneously. Double-tap snaps back to 1x.
 //  2. One-finger horizontal swipe (dx ≥ 50px, ≤ 800ms, |dy| ≤ |dx|·0.7)
-//     → prev/next photo. SUPPRESSED while zoomed (would conflict with pan).
+//     → prev/next photo. SUPPRESSED while zoomed (would conflict with pan)
+//     and from the edge of the screen (the system's own back gesture).
 //  3. One-finger drag while zoomed → pan the zoomed canvas.
 //  4. One-finger long-press (≥ 500ms, < 10px movement) → enterPeek().
 //
@@ -2607,6 +2410,7 @@ function __resetZoom(animated) {
   const pane = els.canvasPane;
   if (!pane) return;
   const PEEK_DELAY_MS = 500;
+  const EDGE_PX = 24;
   let startX = 0, startY = 0, startTime = 0, active = false;
   let peekTimer = 0;
   let pinch = null;     // { startDist, startCenter, startScale, startTx, startTy }
@@ -2749,6 +2553,7 @@ function __resetZoom(animated) {
     const dt = Date.now() - startTime;
     if (dt > 800) return;
     if (Math.abs(dx) < 50) return;
+    if (startX < EDGE_PX || startX > innerWidth - EDGE_PX) return;
     if (Math.abs(dy) > Math.abs(dx) * 0.7) return;
     moveSelection(dx < 0 ? 1 : -1);
   }, { passive: true });
@@ -2758,27 +2563,20 @@ function __resetZoom(animated) {
 })();
 
 // ─── Hold Space to peek at original (desktop equivalent) ───────────────
-// Photoshop / Lightroom convention. Skipped when an interactive element
-// has focus (typing into an input, Space activating a focused button,
-// etc.) so the gesture doesn't hijack normal form behavior. window.blur
-// releases peek to avoid a stuck state if the user alt-tabs while held.
+// Photoshop / Lightroom convention. A clicked button keeps the focus, so Space
+// only presses buttons once Tab says that the keyboard moves through the page.
+// window.blur releases peek to avoid a stuck state if the user alt-tabs.
 (function wireKeyboardPeek() {
   let spaceHeld = false;
-  function isInteractiveTarget(t) {
-    if (!t || !t.tagName) return false;
-    if (t.isContentEditable) return true;
-    // Range sliders don't use Space — letting it through means peek stays
-    // available right after dragging a workshop knob (the knob keeps focus,
-    // which used to dead-end the gesture exactly when comparison matters).
-    if (t.tagName === 'INPUT' && t.type === 'range') return false;
-    return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'
-        || t.tagName === 'SELECT' || t.tagName === 'BUTTON';
+  function keepsSpace(t) {
+    if (isTextField(t) || dialogOpen() || t.closest?.('.menu')) return true;
+    return document.body.dataset.nav === 'keys' && !!t.closest?.('button, a, input:not([type=range]), summary');
   }
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space') return;
-    if (spaceHeld) return;             // ignore key auto-repeat
+    if (spaceHeld) { e.preventDefault(); return; }   // auto-repeat
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    if (isInteractiveTarget(e.target)) return;
+    if (keepsSpace(e.target)) return;
     spaceHeld = true;
     e.preventDefault();
     enterPeek();
@@ -2786,6 +2584,7 @@ function __resetZoom(animated) {
   document.addEventListener('keyup', (e) => {
     if (e.code !== 'Space') return;
     if (!spaceHeld) return;
+    e.preventDefault();   // or a focused button is pressed
     spaceHeld = false;
     exitPeek();
   });
@@ -2795,28 +2594,40 @@ function __resetZoom(animated) {
 })();
 
 // ─── Drag-drop ───────────────────────────────────────────────────────────
-['dragenter', 'dragover'].forEach((ev) => {
-  els.canvasPane.addEventListener(ev, (e) => {
-    if (!e.dataTransfer || Array.from(e.dataTransfer.types).indexOf('Files') < 0) return;
+// Files dropped anywhere in the window are imported. A file field takes its
+// own; one missed preventDefault elsewhere and the browser leaves the page.
+(function wireDrop() {
+  const hint = (on) => els.dropHint.classList.toggle('visible', on);
+  // Where a drop goes: 'import', 'field' (the browser fills it) or null.
+  function target(e) {
+    if (dialogOpen()) return null;
+    if (e.target.matches?.('input[type=file]')) return 'field';
+    return e.target.closest?.('.file-drop, .sealcard-press') ? null : 'import';
+  }
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  for (const type of ['dragenter', 'dragover']) window.addEventListener(type, (e) => {
+    if (!hasFiles(e)) return;
+    const to = target(e);
+    hint(to === 'import');
+    if (to === 'field') return;
     e.preventDefault();
-    els.dropHint.classList.add('visible');
+    if (!to) e.dataTransfer.dropEffect = 'none';
   });
-});
-['dragleave', 'drop'].forEach((ev) => {
-  els.canvasPane.addEventListener(ev, (e) => {
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) hint(false); });
+  window.addEventListener('drop', async (e) => {
+    hint(false);
+    if (!hasFiles(e)) return;
+    const to = target(e);
+    if (to === 'field') return;
     e.preventDefault();
-    els.dropHint.classList.remove('visible');
+    if (!to) return;
+    const files = [...e.dataTransfer.files].filter((f) =>
+      f.type === 'image/jpeg' || f.type === 'image/png' || window.HeicTools.isHeic(f));
+    if (!files.length) return;
+    setStatus('status.reading', 'busy');
+    await importFiles(files);
   });
-});
-els.canvasPane.addEventListener('drop', async (e) => {
-  const files = Array.from(e.dataTransfer.files || []).filter((f) => {
-    if (f.type === 'image/jpeg' || f.type === 'image/png') return true;
-    return window.HeicTools && window.HeicTools.isHeic(f);
-  });
-  if (!files.length) return;
-  setStatus('status.reading', 'busy');
-  await importFiles(files);
-});
+})();
 
 // ─── Export (single + batch) ─────────────────────────────────────────────
 // Per-photo cfg shape consumed by ClientRender + Exporter. exifOverride (raw
@@ -2877,8 +2688,9 @@ const assets = () => ({ logos: state.logos, fontFaceCss: state.fontFaceCss });
 
 let exporting = false;   // one export at a time
 function refreshExportButtons() {
-  els.exportBtn.disabled = exporting || state.activeIdx < 0;
-  els.batchBtn.disabled = exporting || state.files.length === 0;
+  const none = state.activeIdx < 0;
+  els.exportBtn.disabled = els.peekBtn.disabled = none;
+  els.exportOneBtn.disabled = els.exportAllBtn.disabled = exporting || none;
 }
 
 async function runExport(active = state.files[state.activeIdx]) {
@@ -2906,7 +2718,8 @@ async function runExport(active = state.files[state.activeIdx]) {
     refreshExportButtons();
   }
 }
-els.exportBtn.addEventListener('click', () => runExport());
+els.exportBtn.addEventListener('click', () => panel.show('export'));
+els.exportOneBtn.addEventListener('click', () => runExport());
 
 async function runBatch() {
   if (state.files.length === 0 || exporting) return;
@@ -2939,117 +2752,84 @@ async function runBatch() {
     refreshExportButtons();
   }
 }
-els.batchBtn.addEventListener('click', runBatch);
+els.exportAllBtn.addEventListener('click', runBatch);
 
-// ─── Rail context menu — right-click (desktop) or long-press (mobile) ──
-// One floating menu reused for any thumbnail interaction. Captures the
-// idx of the targeted item on open; the menu's click handler reads that
-// idx and dispatches the action (currently just "remove this photo",
-// future-extensible). Cross-surface idiom (rule 13): right-click on
-// desktop, long-press on mobile — both routes call openMenu().
-//
-// Long-press synthesizes a click on the rail item via touchend's
-// compatibility mouse events; we suppress that one click via a
-// capture-phase document listener so the long-press doesn't ALSO
-// select the photo it was launched from.
-(function wireRailContextMenu() {
-  const menu = els.railMenu;
+// ─── Menus ───────────────────────────────────────────────────────────────
+// The roll menu acts on the photo it was opened on: right click, a long press,
+// or the button for the photo that is shown.
+(function wireRollMenu() {
+  const menu = document.getElementById('roll-menu');
   const rail = els.thumbRail;
-  if (!menu || !rail) return;
   const LONGPRESS_MS = 500;
-  let pending = null;   // the photo itself: undo can move it while the menu is open
-  let suppressNextClick = false;
+  let source = null;   // the photo itself: undo can move it while the menu is open
 
-  function openMenu(x, y, idx) {
-    pending = state.files[idx];
-    menu.hidden = false;
-    // Measure after un-hiding (display: block needed for getBoundingClientRect).
-    const r = menu.getBoundingClientRect();
-    const px = Math.max(4, Math.min(x, window.innerWidth - r.width - 4));
-    const py = Math.max(4, Math.min(y, window.innerHeight - r.height - 4));
-    menu.style.left = px + 'px';
-    menu.style.top = py + 'px';
+  function open(idx, at, from) {
+    source = state.files[idx];
+    document.getElementById('roll-menu-file').textContent = source.file.name;
+    for (const b of menu.querySelectorAll('[data-action=look], [data-action=exif]')) b.disabled = state.files.length < 2;
+    panel.openMenu(menu, at, from);
   }
-  function closeMenu() {
-    menu.hidden = true;
-    pending = null;
-  }
+  const more = document.getElementById('rail-more');
+  more.addEventListener('click', () => {
+    if (menu.hidden) open(state.activeIdx, more);
+    else panel.closeMenu();
+  });
 
-  // Right-click (desktop)
+  const idxOf = (item) => Number(item.dataset.idx);
   rail.addEventListener('contextmenu', (e) => {
     const item = e.target.closest('.rail-item');
     if (!item) return;
     e.preventDefault();
-    openMenu(e.clientX, e.clientY, parseInt(item.dataset.idx, 10));
+    clearTimeout(press.timer);
+    open(idxOf(item), { x: e.clientX, y: e.clientY }, item);
   });
 
-  // Long-press (mobile)
-  let lpTimer = 0;
-  let lpItem = null;
-  let lpStartX = 0, lpStartY = 0;
+  const press = { timer: 0, x: 0, y: 0 };
+  let swallowClick = false;   // the click that ends a long press selects nothing
   rail.addEventListener('touchstart', (e) => {
+    clearTimeout(press.timer);
+    swallowClick = false;
     const item = e.target.closest('.rail-item');
-    if (!item || e.touches.length !== 1) { lpItem = null; return; }
-    lpItem = item;
-    lpStartX = e.touches[0].clientX;
-    lpStartY = e.touches[0].clientY;
-    clearTimeout(lpTimer);
-    lpTimer = setTimeout(() => {
-      if (!lpItem) return;
-      const r = lpItem.getBoundingClientRect();
-      const idx = parseInt(lpItem.dataset.idx, 10);
-      // Anchor the menu just below + centered on the thumbnail
-      openMenu(r.left + r.width / 2 - 80, r.bottom + 6, idx);
-      // Suppress the synthesized click that fires on touchend so the
-      // long-press doesn't also re-select the photo it was launched on.
-      suppressNextClick = true;
-      // Fallback timeout: if no click follows (e.g., user lifted off
-      // before touchend synthesizes), clear the flag so the next real
-      // tap on a different item isn't swallowed.
-      setTimeout(() => { suppressNextClick = false; }, 600);
+    if (!item || e.touches.length !== 1) return;
+    press.x = e.touches[0].clientX;
+    press.y = e.touches[0].clientY;
+    press.timer = setTimeout(() => {
+      swallowClick = true;
+      open(idxOf(item), item);
     }, LONGPRESS_MS);
   }, { passive: true });
   rail.addEventListener('touchmove', (e) => {
-    if (!lpItem || !e.changedTouches.length) return;
-    const t = e.changedTouches[0];
-    if (Math.abs(t.clientX - lpStartX) > 10 || Math.abs(t.clientY - lpStartY) > 10) {
-      clearTimeout(lpTimer);
-      lpItem = null;
-    }
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) clearTimeout(press.timer);
   }, { passive: true });
-  rail.addEventListener('touchcancel', () => { clearTimeout(lpTimer); lpItem = null; });
-  rail.addEventListener('touchend', () => { clearTimeout(lpTimer); lpItem = null; });
+  for (const type of ['touchend', 'touchcancel']) rail.addEventListener(type, () => clearTimeout(press.timer));
+  rail.addEventListener('click', (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.stopPropagation();
+  }, true);
 
-  // Capture-phase click suppressor for the synthesized click after long-press.
-  document.addEventListener('click', (e) => {
-    if (suppressNextClick) {
-      suppressNextClick = false;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      return;
-    }
-    // Tap-outside dismiss
-    if (!menu.hidden && !menu.contains(e.target)) closeMenu();
-  }, { capture: true });
-
-  // Esc closes
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !menu.hidden) closeMenu();
-  });
-
-  // Menu item dispatch
   menu.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-action]');
-    if (!btn) return;
-    const action = btn.dataset.action;
-    const src = pending;
-    closeMenu();
-    const idx = state.files.indexOf(src);
-    if (idx < 0) return;
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    const idx = state.files.indexOf(source);
+    if (!action || idx < 0) return;
     if (action === 'remove') removeFile(idx);
-    else if (action === 'apply-frame') applyFrameToAll(src);
-    else if (action === 'apply-exif') applyExifToAll(src);
+    else if (action === 'look') applyFrameToAll(source);
+    else if (action === 'exif') applyExifToAll(source);
   });
+})();
+
+(function wireMoreMenu() {
+  const button = document.getElementById('more-btn');
+  button.addEventListener('click', () => panel.toggleMenu(document.getElementById('more-menu'), button));
+  const shortcuts = document.getElementById('shortcuts-modal');
+  document.getElementById('shortcuts-btn').addEventListener('click', () => shortcuts.showModal());
+  shortcuts.addEventListener('click', (e) => { if (e.target === shortcuts) shortcuts.close(); });
+  if (/Mac|iPad/.test(navigator.platform)) {
+    for (const key of shortcuts.querySelectorAll('kbd')) {
+      key.textContent = key.textContent.replace('Shift ', '⇧').replace('Ctrl ', '⌘');
+    }
+  }
 })();
 
 // ─── Presets ─────────────────────────────────────────────────────────────
@@ -3381,10 +3161,8 @@ function nowDefaultPresetName() {
 }
 
 // ─── LOOK system ──────────────────────────────────────────────────────────
-// Promoted to the lookbar's first-class meta-primitive (0.20). Replaces the
-// workshop · Library tab. The library now lives behind a single tap on the
-// LOOK chip; the chip itself shows the currently-applied preset's name and
-// pulses an accent dot when the user has dialed away from that baseline.
+// The button in the top bar opens the looks page. It shows the name of the
+// photo's look, and a dot once something was changed since.
 
 // ── Applied look ─────────────────────────────────────────────────────────
 // `look.baseline` is a snapshot of the look-relevant cfg right after the look
@@ -3427,20 +3205,14 @@ function setLookActive(look) {
 }
 
 function syncLookValueDisplay() {
-  const lookEl = els.lookbarLook;
-  const valueEl = els.lookbarLookValue;
-  const statusEl = els.lookbarLookStatus;
-  if (!lookEl || !valueEl) return;
   const look = activeLook();
-  const modified = !!look && cfgDivergesFromBaseline(activeCfg(), look.baseline);
-  valueEl.textContent = look ? (look.iconEmoji ? look.iconEmoji + '  ' : '') + look.label : T('look.empty');
-  lookEl.dataset.empty = look ? 'false' : 'true';
-  lookEl.dataset.modified = modified ? 'true' : 'false';
-  if (statusEl) statusEl.hidden = !modified;
-  highlightActiveLookInPicker();
+  els.lookBtnName.textContent = look ? look.label : T('lookbar.look');
+  els.lookBtnDot.hidden = !look || !cfgDivergesFromBaseline(activeCfg(), look.baseline);
+  highlightActiveLook();
 }
+els.lookBtn.addEventListener('click', () => { if (panel.page() === 'looks') panel.close(); else panel.show('looks'); });
 
-function highlightActiveLookInPicker() {
+function highlightActiveLook() {
   const look = activeLook();
   if (els.lookFactoryGrid) {
     els.lookFactoryGrid.querySelectorAll('.look-tile').forEach((t) => {
@@ -3456,7 +3228,7 @@ function highlightActiveLookInPicker() {
 
 // Shared apply path. Used by factory-tile click, user-row click, hash-preset
 // boot, and paste-share-code action. `opts.isFactory` + `opts.iconEmoji` +
-// `opts.id` drive the LOOK chip's display + active-tile highlight.
+// `opts.id` drive the active-tile highlight.
 function applyPresetByName(preset, label, opts) {
   if (!preset) return false;
   const target = activeCfg();
@@ -3499,7 +3271,7 @@ function resetActivePhoto() {
 
 // ── Look previews: the active photo wearing each look ─────────────────
 // Every tile holds a canvas; they are painted one after another whenever the
-// picker opens (or changes underneath), at drag resolution. Seal, custom
+// looks page opens (or changes underneath), at drag resolution. Seal, custom
 // background, crop and rotation stay the photo's own, as when applying.
 const LOOK_SHOT_SCALE = 0.2;
 const lookShots = new WeakMap();   // canvas → preset
@@ -3513,15 +3285,15 @@ function lookShot(preset) {
 }
 async function paintLookShots() {
   const run = ++lookShotRun;
-  const picker = document.getElementById('picker-look');
-  if (picker.hidden || document.getElementById('picker-overlay').dataset.open !== 'true') return;
+  if (panel.page() !== 'looks') return;
+  const page = document.getElementById('page-looks');
   const active = state.files[state.activeIdx];
   const ready = !!active && !!state.logos;
-  picker.classList.toggle('has-shots', ready);
+  page.classList.toggle('has-shots', ready);
   if (!ready) return;
   await active.exifReady;
   const normExif = buildExifForFile(active);
-  for (const canvas of picker.querySelectorAll('.look-shot')) {
+  for (const canvas of page.querySelectorAll('.look-shot')) {
     if (run !== lookShotRun) return;
     const cfg = cloneCfg(active.cfg);
     if (!applyPresetToCfg(lookShots.get(canvas), cfg)) continue;
@@ -3572,7 +3344,6 @@ function renderLookFactoryGrid() {
     });
     root.appendChild(btn);
   }
-  if (els.lookFactoryCount) els.lookFactoryCount.textContent = FACTORY_PRESETS.length;
 }
 
 // ── Render: user-saved presets list ──────────────────────────────────
@@ -3587,11 +3358,13 @@ function renderLookUserList() {
   if (empty) empty.hidden = names.length > 0;
   for (const name of names) {
     const preset = map[name];
-    const row = document.createElement('button');
-    row.type = 'button';
+    const row = document.createElement('div');
     row.className = 'look-user-row';
     row.dataset.name = name;
     row.setAttribute('role', 'listitem');
+    const use = document.createElement('button');
+    use.type = 'button';
+    use.className = 'look-user-row-use';
 
     const text = document.createElement('span');
     text.className = 'look-user-row-text';
@@ -3606,25 +3379,20 @@ function renderLookUserList() {
     text.appendChild(nameEl);
     text.appendChild(metaEl);
 
-    const shareAction = document.createElement('span');
-    shareAction.className = 'look-user-row-action';
-    shareAction.setAttribute('role', 'button');
-    shareAction.setAttribute('tabindex', '0');
-    shareAction.title = T('look.shareTitle');
-    shareAction.textContent = '↗';
-    shareAction.addEventListener('click', (e) => {
-      e.stopPropagation();
-      shareCfgAsLink(preset);
-    });
+    const action = (cls, label, sign) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'look-user-row-action' + cls;
+      b.title = T(label);
+      b.setAttribute('aria-label', T(label) + ' · ' + name);
+      b.textContent = sign;
+      return b;
+    };
+    const shareAction = action('', 'look.share', '↗');
+    shareAction.addEventListener('click', () => shareCfgAsLink(preset));
 
-    const delAction = document.createElement('span');
-    delAction.className = 'look-user-row-action is-danger';
-    delAction.setAttribute('role', 'button');
-    delAction.setAttribute('tabindex', '0');
-    delAction.title = T('look.delete');
-    delAction.textContent = '×';
-    delAction.addEventListener('click', (e) => {
-      e.stopPropagation();
+    const delAction = action(' is-danger', 'look.delete', '×');
+    delAction.addEventListener('click', () => {
       const m = loadPresets();
       delete m[name];
       savePresets(m);
@@ -3638,21 +3406,19 @@ function renderLookUserList() {
       setStatus('status.presetDeleted', null, { name });
     });
 
-    row.appendChild(lookShot(preset));
-    row.appendChild(text);
-    row.appendChild(shareAction);
-    row.appendChild(delAction);
-    row.addEventListener('click', () => applyPresetByName(preset, name, { isFactory: false }));
+    use.append(lookShot(preset), text);
+    row.append(use, shareAction, delAction);
+    use.addEventListener('click', () => applyPresetByName(preset, name, { isFactory: false }));
     root.appendChild(row);
   }
-  highlightActiveLookInPicker();
+  highlightActiveLook();
   paintLookShots();
 }
 
 renderLookFactoryGrid();
 renderLookUserList();
 
-// ── Footer actions: save / share-current / paste-share-code ──────────
+// ── Save / share-current / paste-share-code ──────────
 
 async function shareCfgAsLink(preset) {
   // preset === null → share current cfg; preset === {…} → share that specific
@@ -3676,7 +3442,7 @@ async function shareCfgAsLink(preset) {
   }
 }
 
-if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
+els.lookSaveBtn.addEventListener('click', () => {
   const def = nowDefaultPresetName();
   const raw = window.prompt(T('frame.presetSavePrompt'), def);
   if (raw == null) return;
@@ -3699,9 +3465,9 @@ if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
   setStatus('status.presetSaved', null, { name });
 });
 
-if (els.lookShareBtn) els.lookShareBtn.addEventListener('click', () => shareCfgAsLink(null));
+els.lookShareBtn.addEventListener('click', () => shareCfgAsLink(null));
 
-if (els.lookPasteBtn) els.lookPasteBtn.addEventListener('click', async () => {
+els.lookPasteBtn.addEventListener('click', async () => {
   // Try clipboard read first; fall back to a prompt() when the browser
   // refuses (Safari requires a permission grant for readText).
   let raw = '';
@@ -3769,9 +3535,9 @@ bundlePromise.then(() => {
 });
 
 // ─── Changelog modal ────────────────────────────────────────────────────
-// public/CHANGELOG.md is the single source of truth. The topbar pill button
-// fetches it on first click and renders into a <dialog>. A small accent dot
-// on the pill flags any version newer than what the user last opened
+// public/CHANGELOG.md is the single source of truth. The entry in the More
+// menu fetches it on first click and renders into a <dialog>. A small dot on
+// it and on the More button flags any version newer than what the user last opened
 // (tracked in localStorage). The first heading-2 in the file is treated as
 // the "latest version" string.
 const CHANGELOG_SEEN_KEY = 'phototools.lastSeenChangelog';
@@ -3846,7 +3612,7 @@ async function checkChangelogBadge() {
     const latest = changelogLatestVersion(md);
     if (!latest) return;
     const seen = localStorage.getItem(CHANGELOG_SEEN_KEY) || '';
-    if (latest !== seen) els.changelogBadge.hidden = false;
+    if (latest !== seen) for (const dot of els.changelogDots) dot.hidden = false;
   } catch (_) { /* offline / 404 — silently skip */ }
 }
 
@@ -3859,7 +3625,7 @@ async function openChangelog() {
     if (latest) {
       try { localStorage.setItem(CHANGELOG_SEEN_KEY, latest); } catch (_) {}
     }
-    els.changelogBadge.hidden = true;
+    for (const dot of els.changelogDots) dot.hidden = true;
   } catch (err) {
     els.changelogBody.innerHTML = '<p>' + escapeChangelogHtml(err.message || 'load failed') + '</p>';
   }
@@ -3875,632 +3641,57 @@ els.changelogModal.addEventListener('click', (e) => {
 });
 checkChangelogBadge();
 
-// ─── Lookbar / picker / workshop / cmdk wiring ─────────────────────────
-// The whole "left sidebar" is gone. Hot path lives in the bottom Lookbar
-// (5 chips + Export). Less-used controls (padding sliders, EXIF override,
-// signature, collage, presets) live behind a right-side Workshop drawer.
-// Frame / template / aspect / quality each have a focused popover picker
-// that opens above its lookbar chip; pickers are mutually exclusive.
-// ⌘K opens a command palette that searches the whole feature space.
-//
-// All of the original control elements (frame-seg, template-seg,
-// aspect-seg, quality, format) keep their IDs — they live inside the
-// pickers now, but the existing wireSeg + change-event handlers don't
-// know or care where the buttons live, so they keep working.
-//
-// This block:
-//   1. Generates visual frame/template tile buttons inside the picker
-//      grids (they proxy clicks to the hidden seg buttons → wireSeg
-//      already wired).
-//   2. Syncs the lookchip values + swatch from the active cfg.
-//   3. Manages picker open/close (1 active at a time).
-//   4. Wires the workshop drawer + 5 互斥 tabs.
-//   5. Wires the ⌘K command palette + keyboard nav.
-//   6. Wires the import button + the lookbar Export keyboard shortcut.
-(function wireToolbarShell() {
-  // ── Frame metadata for the cmdk + tile name display.
-  const FRAME_FAMILIES = {
-    'frosted-noir': 'editorial',
-    'gallery-white': 'gallery',
-    instax: 'instant', torn: 'instant',
-    'film-35': 'film', 'film-mf': 'film', 'slide-mount': 'film',
-    halftone: 'print',
-  };
-  const ALL_FRAMES = Object.keys(FRAME_FAMILIES);
-  const ALL_TEMPLATES = ['minimal-text', 'tech-stack', 'brand-logo', 'brand-right', 'wordmark', 'headline', 'date-lens', 'slate', 'passport'];
-  const TEMPLATE_FAMILIES = {
-    'minimal-text': 'spec', 'tech-stack': 'spec',
-    'brand-logo': 'brand', 'brand-right': 'brand',
-    wordmark: 'editorial', headline: 'editorial',
-    'date-lens': 'stamp', slate: 'stamp', passport: 'stamp',
-  };
-  const TEMPLATE_PREVIEWS = {
-    'minimal-text': () => 'FUJIFILM · X-M5  50mm F3.2 1/210s ISO640',
-    'tech-stack': () => 'FUJIFILM\nX-M5\n50mm · F3.2\n1/210s · ISO640',
-    'brand-logo': () => '▣  FUJIFILM\n   X-M5',
-    'brand-right': () => 'FUJIFILM  ▣\nX-M5',
-    'wordmark': () => 'FUJIFILM',
-    'headline': () => '40°N · 116°E\n2026.03',
-    'date-lens': () => '2026.03.21 · 50mm',
-    'slate': () => 'DATE 2026.03.21\nCAM  X-M5\nLENS 50mm\nEXP  F3.2 / 1/210s',
-    'passport': () => '2026.03.21\n40°N · 116°E',
-  };
-  const QUALITY_LABELS_KEY = { standard: 'export.qualities.standard', high: 'export.qualities.high', original: 'export.qualities.original' };
-
-  // ── Build visual frame tile buttons inside each family grid. Clicks
-  //    forward to the hidden seg buttons so wireSeg's handler runs.
-  const frameSegHidden = els.frameSeg;
-  const frameTilesByVal = {};
-  ALL_FRAMES.forEach((val, idx) => {
-    const family = FRAME_FAMILIES[val];
-    const grid = document.getElementById('frame-seg-' + family);
-    if (!grid) return;
-    const segBtn = frameSegHidden.querySelector('[data-val="' + val + '"]');
-    if (!segBtn) return;
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'frame-tile';
-    tile.dataset.val = val;
-    tile.dataset.family = family;
-    tile.style.setProperty('--i', String(idx));
-    tile.innerHTML = `
-      <span class="frame-tile-preview"><span class="frame-tile-photo"></span></span>
-      <span class="frame-tile-name" data-i18n="frame.styles.${val}"></span>`;
-    // i18n.applyDom() will populate the localized name; we set an
-    // initial textContent so it's not empty for the brief moment
-    // before applyDom runs (and as a fallback if i18n's not ready).
-    tile.querySelector('.frame-tile-name').textContent = segBtn.textContent.trim();
-    tile.dataset.frame = val;
-    tile.querySelector('.frame-tile-preview').setAttribute('data-frame', val);
-    tile.addEventListener('click', () => {
-      // Forward to the hidden seg button (wireSeg already attached its
-      // click handler, which writes cfg.frame and triggers render).
-      segBtn.click();
-      closePicker();
-    });
-    grid.appendChild(tile);
-    frameTilesByVal[val] = tile;
-  });
-
-  // ── Build template tile buttons (typography preview cards).
-  const tmplSegHidden = els.templateSeg;
-  const tmplTilesByVal = {};
-  ALL_TEMPLATES.forEach((val, idx) => {
-    const family = TEMPLATE_FAMILIES[val];
-    const grid = document.getElementById('tmpl-seg-' + family);
-    if (!grid) return;
-    const segBtn = tmplSegHidden.querySelector('[data-val="' + val + '"]');
-    if (!segBtn) return;
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'tmpl-tile';
-    tile.dataset.val = val;
-    tile.dataset.family = family;
-    tile.style.setProperty('--i', String(idx));
-    const preview = (TEMPLATE_PREVIEWS[val] || (() => ''))();
-    const previewHtml = preview.split('\n').map((l) => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>');
-    tile.innerHTML = `
-      <span class="tmpl-tile-name" data-i18n="caption.templates.${val}"></span>
-      <span class="tmpl-tile-preview">${previewHtml}</span>`;
-    tile.querySelector('.tmpl-tile-name').textContent = segBtn.textContent.trim();
-    tile.addEventListener('click', () => { segBtn.click(); closePicker(); });
-    grid.appendChild(tile);
-    tmplTilesByVal[val] = tile;
-  });
-
-  // ── Sync lookchip displays (frame swatch + name; template, aspect,
-  //    quality value text). Called after any cfg change that affects
-  //    a chip.
-  const swatch = document.getElementById('lookchip-frame-swatch');
-  const frameVal = document.getElementById('lookchip-frame-value');
-  const tmplVal = document.getElementById('lookchip-template-value');
-  const aspectVal = document.getElementById('lookchip-aspect-value');
-  const qualityVal = document.getElementById('lookchip-quality-value');
-
-  function frameLabel(val) {
-    return window.I18N ? T('frame.styles.' + val) : (val || '');
+// On phones it is a sheet at the bottom; pulling its head down closes it.
+(function wireChangelogSwipe() {
+  const sheetEl = els.changelogModal;
+  const phone = matchMedia(PHONE_QUERY);
+  const HANDLE_AREA_PX = 36;
+  const DISMISS_PCT = 0.28;
+  const VELOCITY_THRESHOLD = 0.55;
+  let startY = 0, startTime = 0, dy = 0, dragging = false;
+  let savedTransition = '';
+  sheetEl.addEventListener('touchstart', (e) => {
+    if (!phone.matches) return;
+    if (e.touches.length !== 1) { dragging = false; return; }
+    // Only initiate drag if the touch starts within the top "handle"
+    // strip — content scrolling below should still work normally.
+    const r = sheetEl.getBoundingClientRect();
+    const localY = e.touches[0].clientY - r.top;
+    if (localY < 0 || localY > HANDLE_AREA_PX) return;
+    startY = e.touches[0].clientY;
+    startTime = Date.now();
+    dy = 0;
+    dragging = true;
+    savedTransition = sheetEl.style.transition;
+    sheetEl.style.transition = 'none';
+  }, { passive: true });
+  sheetEl.addEventListener('touchmove', (e) => {
+    if (!dragging) return;
+    const dyRaw = e.touches[0].clientY - startY;
+    // Resist upward drag — sqrt-style rubber-band so the sheet feels
+    // anchored rather than locked.
+    dy = dyRaw < 0 ? -Math.sqrt(-dyRaw * 6) : dyRaw;
+    sheetEl.style.transform = `translateY(${dy.toFixed(1)}px)`;
+  }, { passive: true });
+  function settle() {
+    if (!dragging) return;
+    dragging = false;
+    sheetEl.style.transition = savedTransition;
+    const dt = Math.max(1, Date.now() - startTime);
+    const r = sheetEl.getBoundingClientRect();
+    const velocity = dy / dt;
+    const dismiss = dy > r.height * DISMISS_PCT || velocity > VELOCITY_THRESHOLD;
+    sheetEl.style.transform = '';
+    if (dismiss) sheetEl.close();
+    dy = 0;
   }
-  function tmplLabel(val) {
-    return window.I18N ? T('caption.templates.' + val) : (val || '');
-  }
-  function setChipValue(el, next) {
-    if (!el || el.textContent === next) return;
-    el.textContent = next;
-    el.classList.remove('is-changing');
-    // Re-trigger the keyframe animation by forcing reflow.
-    void el.offsetWidth;
-    el.classList.add('is-changing');
-  }
-  function syncLookchips() {
-    const cfg = activeCfg();
-    if (!cfg) return;
-    if (swatch) swatch.setAttribute('data-frame', cfg.frame || 'frosted-noir');
-    setChipValue(frameVal, frameLabel(cfg.frame));
-    setChipValue(tmplVal, tmplLabel(cfg.template));
-    setChipValue(aspectVal, (cfg.aspect || '').replace(':', ' : '));
-    if (qualityVal && els.quality) {
-      setChipValue(qualityVal, T(QUALITY_LABELS_KEY[els.quality.value] || 'export.qualities.standard'));
-    }
-    // Active tile in the picker
-    Object.values(frameTilesByVal).forEach((t) => t.classList.toggle('active', t.dataset.val === cfg.frame));
-    Object.values(tmplTilesByVal).forEach((t) => t.classList.toggle('active', t.dataset.val === cfg.template));
-    // Active row in quality picker
-    document.querySelectorAll('#quality-list .quality-row').forEach((r) => {
-      r.classList.toggle('active', r.dataset.quality === (els.quality && els.quality.value));
-    });
-    // Active button in format seg
-    document.querySelectorAll('#format-seg button').forEach((b) => {
-      b.classList.toggle('active', b.dataset.val === (els.format && els.format.value));
-      if (b.classList.contains('active')) b.setAttribute('aria-checked', 'true');
-      else b.setAttribute('aria-checked', 'false');
-    });
-  }
-
-  // ── Picker overlay.
-  const overlay = document.getElementById('picker-overlay');
-  const lookbar = document.getElementById('lookbar');
-  let activePicker = null;
-  function setActiveChipGlow(anchor) {
-    // Drives the lookbar's --active-chip-y CSS variable so the warm
-    // accent halo on the rail's right edge tracks the focused chip
-    // vertically. When anchor is null, the halo falls back to the
-    // chip-group's vertical center and the picker-open data-attr
-    // toggles opacity to dim the glow.
-    if (!lookbar) return;
-    if (!anchor) {
-      lookbar.removeAttribute('data-picker-open');
-      lookbar.style.removeProperty('--active-chip-y');
-      lookbar.style.removeProperty('--active-chip-h');
-      return;
-    }
-    const r = anchor.getBoundingClientRect();
-    const lr = lookbar.getBoundingClientRect();
-    // y relative to the lookbar (not viewport), since the ::before is
-    // positioned within the lookbar's own coordinate space.
-    const yWithinBar = r.top + r.height / 2 - lr.top;
-    lookbar.style.setProperty('--active-chip-y', yWithinBar + 'px');
-    lookbar.style.setProperty('--active-chip-h', Math.round(r.height * 1.6) + 'px');
-    lookbar.dataset.pickerOpen = 'true';
-  }
-  function openPicker(name, anchor) {
-    closePicker(true);
-    const el = document.getElementById('picker-' + name);
-    if (!el) return;
-    document.querySelectorAll('.picker').forEach((p) => { p.hidden = true; });
-    el.hidden = false;
-    overlay.dataset.open = 'true';
-    overlay.setAttribute('aria-hidden', 'false');
-    activePicker = name;
-    document.querySelectorAll('.lookchip, .lookbar-look').forEach((c) => c.removeAttribute('data-open'));
-    if (anchor) anchor.setAttribute('data-open', 'true');
-    setActiveChipGlow(anchor);
-    positionPicker(el, anchor);
-    if (name === 'look') paintLookShots();
-  }
-  function closePicker(silent) {
-    lookShotRun++;   // stops previews still being painted
-    overlay.dataset.open = 'false';
-    overlay.setAttribute('aria-hidden', 'true');
-    document.querySelectorAll('.lookchip, .lookbar-look').forEach((c) => c.removeAttribute('data-open'));
-    activePicker = null;
-    setActiveChipGlow(null);
-    if (silent) {
-      // Caller is about to open another picker — no transition cleanup.
-    }
-  }
-  function positionPicker(el, anchor) {
-    if (window.innerWidth <= 768) {
-      // Mobile: full-width bottom sheet, CSS handles it.
-      el.style.removeProperty('--picker-top');
-      return;
-    }
-    if (!anchor) return;
-    // Vertical anchor: align picker's vertical center with the clicked
-    // chip's vertical center. Clamp to viewport so a chip near the
-    // top/bottom doesn't push the picker off-screen.
-    const r = anchor.getBoundingClientRect();
-    const chipCY = r.top + r.height / 2;
-    // Read the picker's own height; if not yet rendered (first open),
-    // fall back to a reasonable estimate. We translateY -50% in CSS so
-    // the picker centers on the y-coordinate we set.
-    const pickerH = el.getBoundingClientRect().height || 480;
-    const margin = 16;
-    const minTop = margin + pickerH / 2;
-    const maxTop = window.innerHeight - margin - pickerH / 2;
-    let y = chipCY;
-    if (y < minTop) y = minTop;
-    if (y > maxTop) y = maxTop;
-    el.style.setProperty('--picker-top', y + 'px');
-  }
-  // Picker click delegation — covers both the four `.lookchip[data-picker]`
-  // fine-tune chips AND the `.lookbar-look[data-picker="look"]` meta-primitive.
-  // They live in different DOM containers and have different shapes/sizes,
-  // but go through the same picker-open pipeline.
-  document.querySelectorAll('.lookchip[data-picker], .lookbar-look[data-picker]').forEach((chip) => {
-    chip.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const name = chip.dataset.picker;
-      if (activePicker === name) { closePicker(); return; }
-      openPicker(name, chip);
-    });
-  });
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closePicker();
-  });
-  // Re-position on viewport resize while picker is open
-  window.addEventListener('resize', () => {
-    if (!activePicker) return;
-    const el = document.getElementById('picker-' + activePicker);
-    const anchor = document.querySelector(`.lookchip[data-picker="${activePicker}"], .lookbar-look[data-picker="${activePicker}"]`);
-    if (el && anchor) positionPicker(el, anchor);
-  });
-
-  // ── Quality + Format picker rows: write to the hidden <select> and
-  //    fire change so existing app.js handlers run.
-  document.querySelectorAll('#quality-list .quality-row').forEach((row) => {
-    row.addEventListener('click', () => {
-      els.quality.value = row.dataset.quality;
-      els.quality.dispatchEvent(new Event('change', { bubbles: true }));
-      syncLookchips();
-    });
-  });
-  document.querySelectorAll('#format-seg button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      els.format.value = btn.dataset.val;
-      els.format.dispatchEvent(new Event('change', { bubbles: true }));
-      syncLookchips();
-    });
-  });
-
-  // ── Workshop drawer.
-  const wsOverlay = document.getElementById('workshop-overlay');
-  const wsTrigger = document.getElementById('workshop-trigger');
-  const wsClose = document.getElementById('workshop-close');
-  function openWorkshop(tab) {
-    wsOverlay.dataset.open = 'true';
-    wsOverlay.setAttribute('aria-hidden', 'false');
-    // Lights-down proofing A: body flag drives the desktop canvas re-center
-    // (wide viewports shift the photo into the space the drawer leaves).
-    document.body.dataset.workshopOpen = 'true';
-    // Lights-down proofing D: pin the bench-open proof (◐ hold-to-compare).
-    benchProof.capture();
-    if (tab) setWorkshopTab(tab);
-    // Refresh modified state in case cfg changed while workshop was closed.
-    refreshWorkshopModifiedState();
-  }
-  function closeWorkshop() {
-    wsOverlay.dataset.open = 'false';
-    wsOverlay.setAttribute('aria-hidden', 'true');
-    document.body.dataset.workshopOpen = 'false';
-  }
-  // Phase 12 (1.9.0) — workshop redesign rev.2 「The Bench」: 5 sections
-  // collapse into 4 tools (instrument / caliper / notation / seal). The
-  // tool dock switches the single visible bench-tool-panel via the hidden
-  // attribute. Old tab names (tweak / exif / sign / tile) and old rev.1
-  // section names (edges / instrument / shadow / caption / mark) are both
-  // mapped to the 4-tool IA so external callers (lookbar tile / picker
-  // close / cmdk action) still work without code churn.
-  //
-  // Mapping intent:
-  //   tweak / edges / shadow / instrument → instrument (workshop opens
-  //     on the most-visual tool by default; padding/captionH/radius/
-  //     shadow knobs landed in Caliper but the user's "edges" mental
-  //     model is now "open workshop, see instrument first")
-  //   exif / caption  → notation
-  //   sign / mark     → seal
-  //   tile            → arrange
-  const WORKSHOP_TAB_TO_TOOL = {
-    // rev.0 4-tab names
-    tweak:      'instrument',
-    exif:       'notation',
-    sign:       'seal',
-    tile:       'arrange',
-    // rev.1 5-section names
-    edges:      'caliper',
-    instrument: 'instrument',
-    shadow:     'caliper',
-    caption:    'notation',
-    mark:       'seal'
-  };
-  function setWorkshopTab(tab) {
-    const toolId = WORKSHOP_TAB_TO_TOOL[tab] || 'instrument';
-    setBenchTool(toolId);
-  }
-  function setBenchTool(toolId) {
-    document.querySelectorAll('.bench-tool-btn').forEach((b) => {
-      const on = b.dataset.tool === toolId;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    document.querySelectorAll('.bench-tool-panel').forEach((p) => {
-      const on = p.dataset.tool === toolId;
-      p.hidden = !on;
-      p.dataset.active = on ? 'true' : 'false';
-    });
-  }
-  if (wsTrigger) wsTrigger.addEventListener('click', () => openWorkshop());
-  // Mobile-only mirror entry — the lookbar's workshop button is hidden
-  // on phones to save vertical space, so a topbar pill takes its place.
-  // Both buttons funnel into the same openWorkshop() handler.
-  const wsPillMobile = document.getElementById('workshop-pill-mobile');
-  if (wsPillMobile) wsPillMobile.addEventListener('click', () => openWorkshop());
-  if (wsClose) wsClose.addEventListener('click', closeWorkshop);
-  wsOverlay.addEventListener('click', (e) => {
-    if (e.target === wsOverlay) closeWorkshop();
-  });
-  // Tool dock click → switch active tool panel (rev.2「The Bench」).
-  document.querySelectorAll('.bench-tool-btn').forEach((b) => {
-    b.addEventListener('click', () => setBenchTool(b.dataset.tool));
-  });
-  const wsResetAllBtn = document.getElementById('ws-reset-all-btn');
-  if (wsResetAllBtn) wsResetAllBtn.addEventListener('click', () => {
-    resetActivePhoto();
-  });
-
-  // ── Bottom-sheet swipe-dismiss (mobile only).
-  // Drag from the top 36px of any sheet — workshop, picker, changelog —
-  // to dismiss it. Threshold: dragged > 28% of sheet height OR release
-  // velocity > 0.55 px/ms. Only active when the layout is in bottom-sheet
-  // mode (matches the CSS breakpoint), so iPad-class tablets (which keep
-  // the desktop drawer/picker) ignore the gesture.
-  const SHEET_MQ_QUERY = PHONE_QUERY;
-  const sheetMQ = window.matchMedia(SHEET_MQ_QUERY);
-  function inSheetMode() { return sheetMQ.matches; }
-  function wireSheetSwipeDismiss(sheetEl, closeFn) {
-    if (!sheetEl) return;
-    const HANDLE_AREA_PX = 36;
-    const DISMISS_PCT = 0.28;
-    const VELOCITY_THRESHOLD = 0.55;
-    let startY = 0, startTime = 0, dy = 0, dragging = false;
-    let savedTransition = '';
-    sheetEl.addEventListener('touchstart', (e) => {
-      if (!inSheetMode()) return;
-      if (e.touches.length !== 1) { dragging = false; return; }
-      // Only initiate drag if the touch starts within the top "handle"
-      // strip — content scrolling below should still work normally.
-      const r = sheetEl.getBoundingClientRect();
-      const localY = e.touches[0].clientY - r.top;
-      if (localY < 0 || localY > HANDLE_AREA_PX) return;
-      startY = e.touches[0].clientY;
-      startTime = Date.now();
-      dy = 0;
-      dragging = true;
-      savedTransition = sheetEl.style.transition;
-      sheetEl.style.transition = 'none';
-    }, { passive: true });
-    sheetEl.addEventListener('touchmove', (e) => {
-      if (!dragging) return;
-      const dyRaw = e.touches[0].clientY - startY;
-      // Resist upward drag — sqrt-style rubber-band so the sheet feels
-      // anchored rather than locked.
-      dy = dyRaw < 0 ? -Math.sqrt(-dyRaw * 6) : dyRaw;
-      sheetEl.style.transform = `translateY(${dy.toFixed(1)}px)`;
-    }, { passive: true });
-    function settle() {
-      if (!dragging) return;
-      dragging = false;
-      sheetEl.style.transition = savedTransition;
-      const dt = Math.max(1, Date.now() - startTime);
-      const r = sheetEl.getBoundingClientRect();
-      const velocity = dy / dt;
-      const dismiss = dy > r.height * DISMISS_PCT || velocity > VELOCITY_THRESHOLD;
-      sheetEl.style.transform = '';
-      if (dismiss) closeFn();
-      dy = 0;
-    }
-    sheetEl.addEventListener('touchend', settle, { passive: true });
-    sheetEl.addEventListener('touchcancel', settle, { passive: true });
-  }
-  // Wire each sheet up. Picker has multiple instances (frame / template /
-  // aspect / quality) — each gets its own listener.
-  wireSheetSwipeDismiss(document.getElementById('workshop'), closeWorkshop);
-  document.querySelectorAll('.picker').forEach((p) => {
-    wireSheetSwipeDismiss(p, () => closePicker());
-  });
-  const changelogModal = document.getElementById('changelog-modal');
-  if (changelogModal) {
-    wireSheetSwipeDismiss(changelogModal, () => {
-      if (typeof changelogModal.close === 'function') changelogModal.close();
-    });
-  }
-
-  // ── Import button shortcut.
-  const importBtn = document.getElementById('import-btn');
-  const fileInput = document.getElementById('file-input');
-  if (importBtn && fileInput) {
-    importBtn.addEventListener('click', () => fileInput.click());
-    els.empty.addEventListener('click', () => fileInput.click());
-  }
-
-  // ── Command palette (⌘K / Ctrl+K).
-  const cmdkOverlay = document.getElementById('cmdk-overlay');
-  const cmdkTrigger = document.getElementById('cmdk-trigger');
-  const cmdkInput = document.getElementById('cmdk-input');
-  const cmdkResults = document.getElementById('cmdk-results');
-
-  const ACTION_ITEMS = [
-    { type: 'action', key: 'export-current', i18n: 'cmdk.actions.exportCurrent', shortcut: ['⌘', 'E'], fn: () => els.exportBtn.click() },
-    { type: 'action', key: 'export-batch', i18n: 'cmdk.actions.exportBatch', shortcut: ['⌘', '⇧', 'E'], fn: () => els.batchBtn.click() },
-    { type: 'action', key: 'undo', i18n: 'history.undo', shortcut: ['⌘', 'Z'], fn: () => travel('undo') },
-    { type: 'action', key: 'redo', i18n: 'history.redo', shortcut: ['⌘', '⇧', 'Z'], fn: () => travel('redo') },
-    { type: 'action', key: 'crop', i18n: 'cmdk.actions.crop', fn: () => { const t = document.getElementById('compose-trigger'); if (t) t.click(); } },
-    { type: 'action', key: 'edit-exif', i18n: 'cmdk.actions.editExif', fn: () => openWorkshop('exif') },
-    { type: 'action', key: 'upload-signature', i18n: 'cmdk.actions.uploadSignature', fn: () => openWorkshop('sign') },
-    { type: 'action', key: 'collage', i18n: 'cmdk.actions.collage', fn: () => openWorkshop('tile') },
-    { type: 'action', key: 'save-preset', i18n: 'cmdk.actions.savePreset', fn: () => { const b = document.getElementById('look-save-btn'); if (b) b.click(); } },
-    { type: 'action', key: 'copy-share', i18n: 'cmdk.actions.copyShare', fn: () => { const b = document.getElementById('look-share-btn'); if (b) b.click(); } },
-    { type: 'action', key: 'apply-frame-all', i18n: 'cmdk.actions.applyFrameAll', fn: () => document.getElementById('apply-frame-all-btn').click() },
-    { type: 'action', key: 'changelog', i18n: 'cmdk.actions.changelog', fn: () => document.getElementById('changelog-btn').click() },
-    { type: 'action', key: 'import', i18n: 'cmdk.actions.import', shortcut: ['⌘', 'O'], fn: () => fileInput.click() },
-  ];
-
-  function buildCmdkItems() {
-    const items = [];
-    ALL_FRAMES.forEach((k) => items.push({
-      type: 'frame', key: k, label: frameLabel(k),
-      group: T('cmdk.groupFrames') + ' · ' + T('frame.families.' + FRAME_FAMILIES[k]),
-      run: () => { frameSegHidden.querySelector('[data-val="' + k + '"]').click(); }
-    }));
-    ALL_TEMPLATES.forEach((k) => items.push({
-      type: 'template', key: k, label: tmplLabel(k),
-      group: T('cmdk.groupTemplates'),
-      run: () => { tmplSegHidden.querySelector('[data-val="' + k + '"]').click(); }
-    }));
-    ['9:16', '3:4', '1:1', '4:3', '16:9'].forEach((k) => items.push({
-      type: 'aspect', key: k, label: T('cmdk.aspectLabel') + ' ' + k,
-      group: T('cmdk.groupAspects'),
-      run: () => {
-        const segBtn = els.aspectSeg.querySelector('[data-val="' + k + '"]');
-        if (segBtn) segBtn.click();
-      }
-    }));
-    ACTION_ITEMS.forEach((a) => items.push({
-      type: 'action', key: a.key, label: T(a.i18n), shortcut: a.shortcut,
-      group: T('cmdk.groupActions'), run: a.fn
-    }));
-    return items;
-  }
-
-  function renderCmdk(query) {
-    const items = buildCmdkItems();
-    const q = (query || '').trim().toLowerCase();
-    const matched = q
-      ? items.filter((it) => it.label.toLowerCase().includes(q) || (it.key || '').toLowerCase().includes(q) || (it.group || '').toLowerCase().includes(q))
-      : items;
-    if (!matched.length) {
-      cmdkResults.innerHTML = `<div class="cmdk-empty">${T('cmdk.empty')}</div>`;
-      return;
-    }
-    const groups = {};
-    matched.forEach((it) => { (groups[it.group] = groups[it.group] || []).push(it); });
-    let html = '';
-    let firstActive = true;
-    Object.entries(groups).forEach(([g, list]) => {
-      html += `<div class="cmdk-group-title">${g}</div>`;
-      list.forEach((it) => {
-        const ico = it.type === 'frame'
-          ? `<span class="ico" data-frame="${it.key}"></span>`
-          : `<span class="ico" style="opacity:0.4"></span>`;
-        const sc = it.shortcut ? `<span class="cmdk-row-shortcut">${it.shortcut.map((k) => `<kbd>${k}</kbd>`).join('')}</span>` : '';
-        html += `<div class="cmdk-row${firstActive ? ' active' : ''}" data-type="${it.type}" data-key="${it.key}">
-          ${ico}
-          <span class="cmdk-row-name">${it.label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>
-          <span class="cmdk-row-meta">${sc || it.type}</span>
-        </div>`;
-        firstActive = false;
-      });
-    });
-    cmdkResults.innerHTML = html;
-    cmdkResults.querySelectorAll('.cmdk-row').forEach((row) => {
-      row.addEventListener('click', () => {
-        runCmdk(row.dataset.type, row.dataset.key);
-        closeCmdk();
-      });
-    });
-    // Re-paint frame swatches on the cmdk-row .ico — uses lookchip-icon styles.
-    cmdkResults.querySelectorAll('.cmdk-row .ico[data-frame]').forEach((ico) => {
-      const f = ico.dataset.frame;
-      ico.classList.add('lookchip-icon');
-      ico.setAttribute('data-frame', f);
-    });
-  }
-  function runCmdk(type, key) {
-    const items = buildCmdkItems();
-    const it = items.find((i) => i.type === type && i.key === key);
-    if (it && typeof it.run === 'function') it.run();
-  }
-  function openCmdk() {
-    cmdkOverlay.dataset.open = 'true';
-    cmdkOverlay.setAttribute('aria-hidden', 'false');
-    if (cmdkInput) {
-      cmdkInput.value = '';
-      renderCmdk('');
-      setTimeout(() => cmdkInput.focus(), 60);
-    }
-  }
-  function closeCmdk() {
-    cmdkOverlay.dataset.open = 'false';
-    cmdkOverlay.setAttribute('aria-hidden', 'true');
-  }
-  if (cmdkTrigger) cmdkTrigger.addEventListener('click', openCmdk);
-  if (cmdkInput) cmdkInput.addEventListener('input', (e) => renderCmdk(e.target.value));
-  cmdkOverlay.addEventListener('click', (e) => {
-    if (e.target === cmdkOverlay) closeCmdk();
-  });
-
-  document.addEventListener('keydown', (e) => {
-    // ⌘K / Ctrl+K → toggle command palette
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
-      e.preventDefault();
-      if (document.querySelector('dialog[open]')) return;
-      if (cmdkOverlay.dataset.open === 'true') closeCmdk(); else openCmdk();
-      return;
-    }
-    // Esc closes any open overlay
-    if (e.key === 'Escape') {
-      if (activePicker) { closePicker(); return; }
-      if (cmdkOverlay.dataset.open === 'true') { closeCmdk(); return; }
-      if (wsOverlay.dataset.open === 'true') { closeWorkshop(); return; }
-    }
-    // Inside cmdk: ↑/↓/Enter
-    if (cmdkOverlay.dataset.open === 'true') {
-      const rows = Array.from(cmdkResults.querySelectorAll('.cmdk-row'));
-      if (!rows.length) return;
-      const idx = rows.findIndex((r) => r.classList.contains('active'));
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        rows.forEach((r) => r.classList.remove('active'));
-        const next = rows[Math.min(idx + 1, rows.length - 1)];
-        next.classList.add('active');
-        next.scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        rows.forEach((r) => r.classList.remove('active'));
-        const prev = rows[Math.max(idx - 1, 0)];
-        prev.classList.add('active');
-        prev.scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        const active = rows.find((r) => r.classList.contains('active'));
-        if (active) {
-          runCmdk(active.dataset.type, active.dataset.key);
-          closeCmdk();
-        }
-      }
-    }
-  });
-
-  // ── Hook into existing change paths so chips stay in sync.
-  // wireSeg fires the seg button click handler which writes activeCfg()[key]
-  // and calls requestRender(). We piggyback by re-syncing chips after any
-  // such click.
-  function syncOnChange() { syncLookchips(); }
-  frameSegHidden.addEventListener('click', syncOnChange);
-  tmplSegHidden.addEventListener('click', syncOnChange);
-  els.aspectSeg.addEventListener('click', syncOnChange);
-  if (els.quality) els.quality.addEventListener('change', syncOnChange);
-  if (els.format) els.format.addEventListener('change', syncOnChange);
-  // syncControlsFromCfg() (called on every photo switch / cfg apply) calls
-  // window.PhotoToolsShell.syncLookchips() at the end of its body — see the
-  // function definition above. That keeps chip text + active-tile state in
-  // sync with the active per-photo cfg without any monkey-patching here.
-
-  // Initial paint — re-walk i18n on the freshly generated tile DOM so
-  // tile-name spans pick up their data-i18n="frame.styles.<key>" /
-  // "caption.templates.<key>" entries. Without this they keep whatever
-  // textContent the seg button had at tile creation time, which goes
-  // stale on locale switch.
-  if (window.I18N && window.I18N.applyDom) window.I18N.applyDom();
-  if (window.I18N && window.I18N.onChange) {
-    window.I18N.onChange(() => syncLookchips());
-  }
-  // Defer initial sync to the next tick — wireSeg + cfg defaults need to
-  // settle first.
-  setTimeout(syncLookchips, 0);
-
-  // Expose minimal API for other modules / debugging.
-  window.PhotoToolsShell = { openWorkshop, openCmdk, openPicker, closePicker, syncLookchips };
+  sheetEl.addEventListener('touchend', settle, { passive: true });
+  sheetEl.addEventListener('touchcancel', settle, { passive: true });
 })();
+
+document.getElementById('import-btn').addEventListener('click', () => els.fileInput.click());
+els.empty.addEventListener('click', () => els.fileInput.click());
+document.getElementById('reset-photo-btn').addEventListener('click', resetActivePhoto);
 
 // ─── PWA service-worker registration + upgrade prompt ──────────────────
 // Precaches the SPA shell so the app loads instantly + works offline. The
@@ -4569,11 +3760,10 @@ function showUpdateBanner(waitingSw) {
 }
 
 // ─── Language switcher ──────────────────────────────────────────────────
-// Two-segment toggle in the topbar. Clicking flips the active locale, which
+// Two entries of the More menu. Clicking flips the active locale, which
 // re-walks all data-i18n hooks and fires our refresh hook for live readouts.
 (function wireLangSeg() {
   const seg = document.getElementById('lang-seg');
-  if (!seg) return;
   function syncActive() {
     const cur = window.I18N.getLocale();
     seg.querySelectorAll('button[data-loc]').forEach((b) => {
@@ -4769,7 +3959,7 @@ function showUpdateBanner(waitingSw) {
 
   // ── Cloud gallery pane (sibling of canvas pane; toggles via hidden attr).
   // Canvas-pane gets hidden too so the user is on one surface at a time;
-  // lookbar + rail stay put so they don't lose the rest of the chrome. ──
+  // the rest of the page stays. ──
   function showGalleryPane() {
     const cfg = liveCfg || loadFromStorage();
     if (!CS.isUsable(cfg)) {
@@ -4873,25 +4063,13 @@ function showUpdateBanner(waitingSw) {
   });
 
   // ── Surface routing ─────────────────────────────────────────────────────
-  // Topbar ☁ pill = unified "cloud entry" available on every breakpoint.
-  // Mobile breakpoints hide the lookbar "From Cloud" hero (the lookbar is
-  // a fixed 3-row grid with no room for it), so the pill MUST also reach
-  // the gallery — not just the config modal. Behavior:
-  //   • config present + usable → open gallery pane
-  //   • config missing / invalid → open config modal first
-  // Once credentials land, the next click on the pill drops the user
-  // straight into the gallery. The lookbar "From Cloud" hero on desktop is
-  // an equivalent shortcut; both routes converge on showGalleryPane via
-  // the same smart entry. The gallery pane's ⚙ button is the explicit
-  // route to config without leaving the browse context.
+  // The cloud button opens the gallery, or the settings while there are none.
   function openCloudEntry() {
     const cfg = liveCfg || loadFromStorage();
     if (CS.isUsable(cfg)) showGalleryPane();
     else openConfigModal();
   }
   trigger.addEventListener('click', openCloudEntry);
-  const cloudImportBtn = document.getElementById('import-cloud-btn');
-  if (cloudImportBtn) cloudImportBtn.addEventListener('click', openCloudEntry);
   if (el.galleryBack) el.galleryBack.addEventListener('click', hideGalleryPane);
   if (el.galleryConfig) el.galleryConfig.addEventListener('click', openConfigModal);
 
@@ -5594,7 +4772,7 @@ function stageRoom(stage) {
   // ── elements ────────────────────────────────────────────────────────
   const el = {
     trigger: document.getElementById('compose-trigger'),
-    chipValue: document.getElementById('lookbar-compose-value'),
+    chipValue: document.getElementById('compose-value'),
     closeBtn: document.getElementById('compose-close'),
     resetAll: document.getElementById('compose-reset-all'),
     apply: document.getElementById('compose-apply'),
@@ -5667,9 +4845,9 @@ function stageRoom(stage) {
       if (c.crop && (c.crop.w < 0.999 || c.crop.h < 0.999)) parts.push(T('compose.tag.crop'));
       if (c.rotation && Math.abs(c.rotation) > 0.5) parts.push(T('compose.tag.rot') + ' ' + Math.round(c.rotation) + '°');
       if (c.paddingTop != null || c.paddingRight != null || c.paddingBottom != null || c.paddingLeft != null) parts.push(T('compose.tag.pad'));
-      el.chipValue.textContent = parts.length ? parts.join(' · ') : T('compose.empty');
+      el.chipValue.textContent = parts.join(' · ');
     } else {
-      el.chipValue.textContent = T('compose.empty');
+      el.chipValue.textContent = '';
     }
   }
   refreshComposeChip = refreshTriggerEnabled;

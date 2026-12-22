@@ -246,7 +246,7 @@
       cards.push({ card, schema });
     }
     document.getElementById('frame-knobs').append(...cards.map((c) => c.card));
-    guardSliders(document.getElementById('workshop'), hold);
+    guardSliders(document.getElementById('panel'), hold);
 
     return { setKnob, paintKnobs };
   }

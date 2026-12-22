@@ -19,7 +19,6 @@
 
   const DICT = {
     'zh-CN': {
-      brand: { sub: 'frame · caption · ship' },
       history: {
         undo: '撤销',
         redo: '重做',
@@ -45,98 +44,87 @@
           many: '{what}（{n} 张）'
         }
       },
-      topbar: {
-        photos: '张',
-        import: '导入',
-        importCloud: '云端读取',
-        importCloudTitle: '从配置好的 S3 / OSS / R2 云存储里挑照片加载到胶卷',
-        github: '在 GitHub 查看源码'
-      },
-      lang: { zh: '中', en: 'EN', label: '语言' },
+      topbar: { import: '导入' },
+      lang: { label: '语言' },
       lookbar: {
         look: '风格',
-        frame: '相框',
         template: '模板',
-        aspect: '画幅',
-        quality: '质量',
-        compose: '构图'
+        aspect: '比例',
+        compose: '裁剪'
       },
       look: {
-        title: '风格库',
-        subtitle: '点一个起点 · 微调 · 存为自己的 look',
-        picker: '风格库',
-        empty: '尚未选择',
-        factoryHead: '✦ 精选',
-        userHead: '我的预设',
-        userEmpty: '还没有保存预设 · 把当前调好的 look 存下来 ↓',
-        save: '保存当前为新预设',
+        title: '风格',
+        userHead: '我的风格',
+        userEmpty: '还没有。调好以后按「保存当前风格」。',
+        save: '保存当前风格',
         share: '复制分享链接',
-        shareTitle: '把当前 look 编码成一条 #p=… 链接，发给朋友',
-        paste: '粘贴分享码',
+        shareTitle: '把当前风格变成一条链接，可以发给别人',
+        paste: '粘贴分享链接',
         pasteTitle: '从剪贴板贴入分享链接或分享码',
         pastePrompt: '把分享链接 / 分享码粘进来',
         pastedLabel: '来自分享码',
         delete: '删除'
       },
       picker: {
-        frame: '选择相框',
-        frameSub: ' 款 · 5 个家族',
-        template: '选择文字模板',
-        templateSub: ' 款 · 4 个语法',
-        aspect: '画幅比例',
-        aspectSub: '5 个预设 + 自定义',
-        quality: '导出',
-        qualitySub: '质量 + 格式'
+        frame: '相框',
+        template: '文字模板',
+        aspect: '比例'
+      },
+      panel: {
+        title: '编辑面板',
+        edit: '修图',
+        caption: '水印',
+        stickers: '贴纸',
+        collage: '拼贴',
+        size: '展开或收起面板',
+        close: '关闭',
+        peek: '原图',
+        peekTitle: '按住看原图',
+        before: '修改前',
+        beforeTitle: '按住看修改前',
+        tryValues: '试几档',
+        leaving: '再按一次返回会离开，照片不会保留'
+      },
+      more: {
+        title: '更多',
+        shortcuts: '快捷键',
+        keys: {
+          import: '导入照片',
+          photos: '上一张、下一张（方向键也可以）',
+          tabs: '四个标签页',
+          peek: '按住看原图',
+          undo: '撤销、重做',
+          export: '打开导出，再按一次导出这张',
+          exportAll: '导出全部照片',
+          remove: '移除照片（焦点在照片列表时）',
+          esc: '关闭当前打开的内容'
+        }
       },
       workshop: {
-        title: '工作台',
-        open: '打开工作台',
-        close: '关闭工作台',
-        hint: '裁剪 · EXIF · 签名 · 拼贴',
-        exifOverride: '按图覆盖',
-        // ─── rev.2 「The Bench」 (1.9.0+) · 5 tools ───
-        tool: {
-          instrument: '仪器',
-          instrumentTitle: '仪器 · 跟着当前相框',
-          instrumentHint: '每张相框是一台仪器 · 切换相框看到对应的物质化面板',
-          caliper: '测量',
-          caliperTitle: '测量 · 画幅几何',
-          notation: '笔记',
-          notationTitle: '笔记 · 字幕 + EXIF',
-          notationHint: '照片在说什么 · 字幕带尺寸 + 自动 EXIF 字段（可逐张覆盖）',
-          arrange: '排版',
-          arrangeTitle: '排版 · 多张拼贴',
-          arrangeHint: '把多张照片夹在同一相框内 · 选布局后绑定伙伴照片',
-          seal: '印记',
-          sealTitle: '印记 · 签名',
-          sealHint: '可拖放到画面任意位置的蜡印水印'
-        },
-        topBadgeRow: '顶部标记 ▸',
-        // 灯下看样 (1.15.0) — ◐ 试印对比
+        exifOverride: '拍摄信息',
+        topBadgeRow: '顶部标记',
         proof: {
-          btn: '按住对比开台样张 · 双击重新取样',
-          hudKey: '开台样张'
+          btn: '按住看修改前，双击把现在的样子记为修改前'
         },
-        // 灯下看样 (1.16.0) — ◫ 试印条
         strip: {
-          btn: '试印条 · 把最近调过的旋钮扫成 4 档并排比较',
-          hint: '点条采用 · ◫ 退出'
+          btn: '把刚调过的滑块分成 4 档，并排比较',
+          hint: '点一条采用，再按「试几档」退出'
         },
         instrument: {
           lighting: '阴影'
         },
         caliper: {
-          frameGeom: '画幅几何'
+          frameGeom: '边距和圆角'
         },
         notebook: {
-          field: '字段',
-          auto: '自动 · DETECTED',
-          hand: '手写 · OVERRIDE',
-          captionStripZone: '字幕带',
-          noCaptionHint: '当前相框不渲染说明文字 —— 图像即整个印刷品，下方字幕带设置不生效。'
+          field: '项目',
+          auto: '自动识别',
+          hand: '自己填写',
+          captionStripZone: '水印区域',
+          noCaptionHint: '这个相框不显示水印，下面的设置不起作用。'
         },
         seal: {
-          pressTitle: '按下印章',
+          pressTitle: '添加图片',
           blendLabel: '混合',
           blend: { normal: '正常', multiply: '正片叠底', screen: '滤色', overlay: '叠加', darken: '变暗', lighten: '变亮' },
           flip: '水平翻转',
@@ -144,9 +132,7 @@
           place: '放置到画面…',
           placeTitle: '在画面上拖拽 / 缩放 / 旋转印记（可超出照片到相框区）'
         },
-        footerSummaryFmt: '{total} 件工具 · {n} 处修改',
-        footerSummaryNone: '{total} 件工具 · 全部默认',
-        resetAll: '全部重置',
+        resetAll: '重置这张',
         resetAllTitle: '这张照片回到当前相框的默认样子（印章和自定义背景不变）',
       },
       topTemplate: {
@@ -154,31 +140,6 @@
         brandModel: '品牌·型号',
         brandOnly: '品牌',
         wordmark: '字标'
-      },
-      cmdk: {
-        open: '打开命令面板',
-        title: '命令面板',
-        search: '搜索',
-        placeholder: '搜索相框 / 模板 / 操作…',
-        empty: '没有匹配项。试试"毛玻璃"、"导出"、"1:1"。',
-        groupFrames: '相框',
-        groupTemplates: '文字模板',
-        groupAspects: '画幅',
-        groupActions: '操作',
-        aspectLabel: '画幅',
-        actions: {
-          exportCurrent: '导出当前照片',
-          exportBatch: '批量导出 ZIP',
-          crop: '裁剪 & 旋转…',
-          editExif: '编辑 EXIF',
-          uploadSignature: '上传签名',
-          collage: '配置拼贴',
-          savePreset: '保存为预设',
-          copyShare: '复制分享链接',
-          applyFrameAll: '相框设置应用到全部',
-          changelog: '查看更新日志',
-          import: '导入照片'
-        }
       },
       source: {
         importTitle: '导入照片',
@@ -201,11 +162,11 @@
         more: '更多',
         captionH: '文字带高度',
         captionAuto: '自动',
-        customBg: '自定义背景图',
-        customBgHint: 'JPEG / PNG · 替换默认的自我磨砂背景源',
+        customBg: '背景图片',
+        customBgHint: 'JPEG / PNG / HEIC，模糊后垫在照片下面',
         customBgClear: '移除',
-        presetSavePrompt: '为这个预设起个名字',
-        presetDefaultName: '预设 {ts}',
+        presetSavePrompt: '给这个风格起个名字',
+        presetDefaultName: '风格 {ts}',
         tornJitter: '撕扯深度',
         tornStep: '撕扯密度',
         tornEdgeOpacity: '暗边强度',
@@ -246,7 +207,7 @@
         htShapeOpt: { cross: '十字线', round: '圆点', line: '线条', diamond: '菱形' },
         htCustomColor: '自定义颜色',
         frameless: '无边框 · 仅照片',
-        framelessHint: '只导出（风格化后的）照片本体 —— 无边距 / 说明文字 / 装饰；印章仍然生效',
+        framelessHint: '只导出照片，没有边距、水印和装饰',
         toggleOn: '开',
         toggleOff: '关',
         // 1.12.1 darkroom discipline — untouched knobs stay quiet: the
@@ -260,8 +221,8 @@
         shadowBlur: '模糊半径',
         shadowOffset: '纵向偏移',
         shadowOpacity: '不透明度',
-        applyAll: '将相框设置应用到全部',
-        applyAllTitle: '把当前照片的所有相框设置（画幅 / 风格 / 边距 / 高级参数 / 阴影 / 文字模板 / 字段开关）应用到全部已加载的照片',
+        applyAll: '用到其他全部照片',
+        applyAllTitle: '把这张照片的风格复制到其他全部照片，拍摄信息和裁剪不变',
         styles: {
           'frosted-noir': '暗调毛玻璃',
           'gallery-white': '白衬画廊',
@@ -304,12 +265,6 @@
           slate: '场记板',
           passport: '护照戳'
         },
-        families: {
-          spec: '参数',
-          brand: '品牌',
-          editorial: '编辑',
-          stamp: '印戳'
-        },
         showFields: '显示字段',
         fields: {
           brand: '品牌',
@@ -349,11 +304,11 @@
         flashAuto: '自动',
         flashFired: '触发',
         flashOff: '关闭',
-        resetAuto: '重置为自动读取',
-        applyAll: '将 EXIF 应用到全部',
-        applyAllTitle: '把当前照片的 EXIF 编辑应用到所有已加载的照片',
-        copyRaw: '复制原始 EXIF',
-        copyRawTitle: '把这张照片解析出来的原始 EXIF JSON 复制到剪贴板（debug 用）',
+        resetAuto: '恢复自动识别',
+        applyAll: '用到其他全部照片',
+        applyAllTitle: '把自己填写的拍摄信息复制到其他全部照片',
+        copyRaw: '复制原始拍摄信息',
+        copyRawTitle: '把这张照片里的全部拍摄信息复制到剪贴板',
         pickOnMap: '📍 在地图上选',
         pickOnMapTitle: '打开地图选择拍摄位置（首次使用需联网加载地图）'
       },
@@ -389,15 +344,15 @@
           high: '高清',
           original: '原始'
         },
-        qualityNative: '原生',
         qualityHelp: {
           standard: '社交分享。文件最小、导出最快。',
           high: '打印 / 大屏。约 3× 文件体积。',
           original: '源分辨率。像素级精度，最慢。iOS Safari 可能上限 4096px。'
         },
+        one: '导出这张',
+        all: '导出全部 ({n})',
+        openTitle: '导出（⌘E）',
         exportCurrent: '导出',
-        batchZip: '批量 · ZIP',
-        batchShort: 'ZIP',
         modalTitle: '导出中…',
         modalDoneTitle: '已完成',
         modalDoneWithErrors: '完成 · 有错误',
@@ -413,7 +368,7 @@
           keep: '全部保留',
           noGps: '去掉位置',
           none: '全部去掉',
-          notice: '照片信息里带有拍摄位置，可在「质量」里去掉。',
+          notice: '照片信息里带有拍摄位置，可在导出页里去掉。',
           help: {
             keep: 'JPEG 会带上相机、镜头、时间和拍摄位置。',
             noGps: 'JPEG 会带上相机、镜头和时间，不带拍摄位置。',
@@ -435,6 +390,7 @@
         failed: '{n} 张没有导出：'
       },
       canvas: {
+        pane: '照片',
         dropHint: '拖入照片以导入',
         emptyTitle: '添加照片',
         emptySub: '点这里选择照片',
@@ -442,17 +398,15 @@
         rendering: '渲染中'
       },
       rail: {
-        head: '胶卷',
-        empty: '尚无照片',
-        navigate: '上下切换',
+        more: '更多操作',
         ariaList: '已导入照片',
-        ariaPane: '照片胶卷',
-        applyFrameFromHere: '把这张的相框设置应用到全部',
-        applyExifFromHere: '把这张的 EXIF 应用到全部',
-        removeOne: '从胶卷中移除'
+        ariaPane: '照片列表',
+        applyFrameFromHere: '把这张的风格复制到其他全部照片',
+        applyExifFromHere: '把这张的拍摄信息复制到其他全部照片',
+        removeOne: '移除'
       },
       status: {
-        proofRepinned: '已把当前画面重新取样为对比样张',
+        proofRepinned: '「修改前」已换成现在的样子',
         loadingAssets: '加载资源中…',
         bundleFail: '资源加载失败：{msg}',
         previewFail: '预览失败：{msg}',
@@ -482,22 +436,22 @@
         collagePartnerSet: '第 {n} 张照片已设置：{name}',
         collagePartnerRemoved: '已从拼图移除「{name}」',
         collagePartnerFail: '拼贴照片读取失败：{msg}',
-        presetSaved: '已保存预设「{name}」',
-        presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的预设，或清除印章再存。',
+        presetSaved: '已保存风格「{name}」',
+        presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的风格，或清除印章再存。',
         photoReset: '这张照片已恢复默认',
         photoRemoved: '已移除「{name}」',
         undone: '已撤销：{what}',
         redone: '已重做：{what}',
-        presetApplied: '已应用预设「{name}」',
-        presetDeleted: '已删除预设「{name}」',
+        presetApplied: '已应用风格「{name}」',
+        presetDeleted: '已删除风格「{name}」',
         presetShareCopied: '分享链接已复制到剪贴板',
         presetShareFail: '复制失败，请手动选取地址栏',
-        presetHashApplied: '已应用分享预设',
+        presetHashApplied: '已应用分享的风格',
         presetHashBad: '分享链接无效',
         presetEmptyName: '名字不能为空',
         exporting: '导出中…',
         exported: '已导出',
-        exportedLocation: '已导出 · 照片信息里带有拍摄位置，可在「质量」里去掉',
+        exportedLocation: '已导出 · 照片信息里带有拍摄位置，可在导出页里去掉',
         exportFail: '导出失败',
         batchDone: '完成 · {n} 个错误',
         batchFail: '批量失败',
@@ -600,7 +554,6 @@
         title: '直接操控',
         crumbName: '构图',
         crumbSub: '· Compose',
-        empty: '—',
         close: '关闭',
         cancel: '取消',
         apply: '应用',
@@ -652,7 +605,6 @@
         bench: { pos: '位置', size: '大小', rot: '角度' }
       },
       changelog: {
-        button: '更新日志',
         title: '更新日志',
         close: '关闭',
         loading: '加载中…'
@@ -660,7 +612,6 @@
     },
 
     'en': {
-      brand: { sub: 'frame · caption · ship' },
       history: {
         undo: 'Undo',
         redo: 'Redo',
@@ -686,98 +637,87 @@
           many: '{what} ({n} photos)'
         }
       },
-      topbar: {
-        photos: 'photos',
-        import: 'import',
-        importCloud: 'From Cloud',
-        importCloudTitle: 'Pull photos from a configured S3 / OSS / R2 bucket into the rail',
-        github: 'View source on GitHub'
-      },
-      lang: { zh: '中', en: 'EN', label: 'Language' },
+      topbar: { import: 'Import' },
+      lang: { label: 'Language' },
       lookbar: {
-        look: 'Look',
-        frame: 'Frame',
+        look: 'Looks',
         template: 'Template',
-        aspect: 'Aspect',
-        quality: 'Quality',
-        compose: 'Compose'
+        aspect: 'Ratio',
+        compose: 'Crop'
       },
       look: {
         title: 'Looks',
-        subtitle: 'apply a starting point · twist · save your own',
-        picker: 'Looks',
-        empty: '(none)',
-        factoryHead: '✦ Curated',
-        userHead: 'My presets',
-        userEmpty: 'No saved presets yet · save the current look below ↓',
-        save: 'Save current as new preset',
-        share: 'Copy share link',
-        shareTitle: 'Encode the current look as a #p=… link to send a friend',
-        paste: 'Paste share code',
+        userHead: 'My looks',
+        userEmpty: 'None yet. Press “Save this look” when you like one.',
+        save: 'Save this look',
+        share: 'Copy link',
+        shareTitle: 'Turns this look into a link you can send',
+        paste: 'Paste link',
         pasteTitle: 'Paste a share link or code from the clipboard',
         pastePrompt: 'Paste the share link or code',
         pastedLabel: 'From share code',
         delete: 'Delete'
       },
       picker: {
-        frame: 'Pick a frame',
-        frameSub: ' styles · 5 families',
+        frame: 'Frame',
         template: 'Caption template',
-        templateSub: ' layouts · 4 grammars',
-        aspect: 'Aspect ratio',
-        aspectSub: '5 presets + custom',
-        quality: 'Export',
-        qualitySub: 'quality + format'
+        aspect: 'Ratio'
+      },
+      panel: {
+        title: 'Edit panel',
+        edit: 'Edit',
+        caption: 'Caption',
+        stickers: 'Stickers',
+        collage: 'Collage',
+        size: 'Expand or shrink the panel',
+        close: 'Close',
+        peek: 'Original',
+        peekTitle: 'Hold to see the original',
+        before: 'Before',
+        beforeTitle: 'Hold to see it before your changes',
+        tryValues: 'Try values',
+        leaving: 'Press back again to leave; the photos are not kept'
+      },
+      more: {
+        title: 'More',
+        shortcuts: 'Shortcuts',
+        keys: {
+          import: 'Import photos',
+          photos: 'Next and previous photo (arrow keys work too)',
+          tabs: 'The four tabs',
+          peek: 'Hold to see the original',
+          undo: 'Undo, redo',
+          export: 'Open export; press again to export this photo',
+          exportAll: 'Export all photos',
+          remove: 'Remove a photo, with the focus in the roll',
+          esc: 'Close what is open'
+        }
       },
       workshop: {
-        title: 'Workshop',
-        open: 'Open workshop',
-        close: 'Close workshop',
-        hint: 'crop · exif · sign · tile',
-        exifOverride: 'Override (per photo)',
-        // ─── rev.2 「The Bench」 (1.9.0+) · 5 tools ───
-        tool: {
-          instrument: 'Instrument',
-          instrumentTitle: 'Instrument · follows the active frame',
-          instrumentHint: 'Each frame is its own instrument — switch frames to see the matching material panel',
-          caliper: 'Caliper',
-          caliperTitle: 'Caliper · frame geometry',
-          notation: 'Notation',
-          notationTitle: 'Notation · caption + EXIF',
-          notationHint: "What the photo says · caption strip sizing + auto-detected EXIF fields (overridable per photo)",
-          arrange: 'Arrange',
-          arrangeTitle: 'Arrange · multi-photo collage',
-          arrangeHint: 'Clamp multiple photos into the same frame · pick a layout, then bind partner files',
-          seal: 'Seal',
-          sealTitle: 'Seal · signature',
-          sealHint: 'Wax-stamped mark — drag it anywhere on the composition'
-        },
-        topBadgeRow: 'Top badge ▸',
-        // Lights-down proofing (1.15.0) — ◐ hold-to-compare proof
+        exifOverride: 'Photo info',
+        topBadgeRow: 'Top badge',
         proof: {
-          btn: 'Hold to compare against the bench-open proof · double-click to re-pin',
-          hudKey: 'Bench-open proof'
+          btn: 'Hold to see it before your changes; double-click to make this the new “before”'
         },
-        // Lights-down proofing (1.16.0) — ◫ test strip
         strip: {
-          btn: 'Test strip · sweep the last-touched knob into 4 side-by-side stops',
-          hint: 'tap to adopt · ◫ exits'
+          btn: 'Shows four values of the slider you just used, side by side',
+          hint: 'Press a stripe to take it, “Try values” to leave'
         },
         instrument: {
           lighting: 'Shadow'
         },
         caliper: {
-          frameGeom: 'Frame geometry'
+          frameGeom: 'Margins and corners'
         },
         notebook: {
           field: 'Field',
-          auto: 'Auto · detected',
-          hand: 'Hand · override',
-          captionStripZone: 'Caption strip',
-          noCaptionHint: 'This frame renders no caption — the styled image is the whole print; the caption-strip knobs below have no effect here.'
+          auto: 'Detected',
+          hand: 'Your own',
+          captionStripZone: 'Caption area',
+          noCaptionHint: 'This frame shows no caption; the settings below have no effect.'
         },
         seal: {
-          pressTitle: 'Press your seal',
+          pressTitle: 'Add an image',
           blendLabel: 'Blend',
           blend: { normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', darken: 'Darken', lighten: 'Lighten' },
           flip: 'Flip horizontal',
@@ -785,9 +725,7 @@
           place: 'Place on canvas…',
           placeTitle: 'Drag / scale / rotate the seal on the composition (can extend into the frame margin)'
         },
-        footerSummaryFmt: '{total} tools · {n} modified',
-        footerSummaryNone: '{total} tools · clean',
-        resetAll: 'Reset all',
+        resetAll: 'Reset photo',
         resetAllTitle: "Put this photo back to its frame's defaults (seal and custom background stay)",
       },
       topTemplate: {
@@ -795,31 +733,6 @@
         brandModel: 'Brand · Model',
         brandOnly: 'Brand',
         wordmark: 'Wordmark'
-      },
-      cmdk: {
-        open: 'Open command palette',
-        title: 'Command palette',
-        search: 'Search',
-        placeholder: 'Search frames, templates, actions…',
-        empty: 'No matches. Try “frosted”, “export”, or “1:1”.',
-        groupFrames: 'Frames',
-        groupTemplates: 'Templates',
-        groupAspects: 'Aspects',
-        groupActions: 'Actions',
-        aspectLabel: 'Aspect',
-        actions: {
-          exportCurrent: 'Export current photo',
-          exportBatch: 'Export batch as ZIP',
-          crop: 'Crop & rotate…',
-          editExif: 'Edit EXIF override',
-          uploadSignature: 'Upload signature',
-          collage: 'Configure collage',
-          savePreset: 'Save look as preset',
-          copyShare: 'Copy share link',
-          applyFrameAll: 'Apply frame to all photos',
-          changelog: 'Open changelog',
-          import: 'Import photos'
-        }
       },
       source: {
         importTitle: 'Import photos',
@@ -842,11 +755,11 @@
         more: 'More',
         captionH: 'Caption height',
         captionAuto: 'auto',
-        customBg: 'Custom bg image',
-        customBgHint: 'JPEG / PNG · replaces the self-bg blur source',
+        customBg: 'Background image',
+        customBgHint: 'JPEG / PNG / HEIC, blurred behind the photo',
         customBgClear: 'Remove',
-        presetSavePrompt: 'Name this preset',
-        presetDefaultName: 'Preset {ts}',
+        presetSavePrompt: 'Name this look',
+        presetDefaultName: 'Look {ts}',
         tornJitter: 'Tear depth',
         tornStep: 'Tear density',
         tornEdgeOpacity: 'Edge ink',
@@ -887,7 +800,7 @@
         htShapeOpt: { cross: 'Cross', round: 'Round', line: 'Line', diamond: 'Diamond' },
         htCustomColor: 'Custom color',
         frameless: 'Frameless · photo only',
-        framelessHint: 'export just the (styled) photo — no margins, caption, or decorations; the seal still applies',
+        framelessHint: 'Exports the photo alone: no margins, caption or decorations',
         toggleOn: 'ON',
         toggleOff: 'OFF',
         // 1.12.1 darkroom discipline — untouched knobs read as a dim dash.
@@ -900,8 +813,8 @@
         shadowBlur: 'Blur radius',
         shadowOffset: 'Y offset',
         shadowOpacity: 'Opacity',
-        applyAll: 'Apply frame to all',
-        applyAllTitle: 'Copy this photo’s frame settings (aspect / style / padding / advanced / shadow / template / fields) to every loaded photo',
+        applyAll: 'Use on all other photos',
+        applyAllTitle: 'Copies this look to all other photos; photo info and crop stay',
         styles: {
           'frosted-noir': 'Frosted noir',
           'gallery-white': 'Gallery white',
@@ -944,12 +857,6 @@
           slate: 'Slate',
           passport: 'Passport'
         },
-        families: {
-          spec: 'Spec',
-          brand: 'Brand',
-          editorial: 'Editorial',
-          stamp: 'Stamp'
-        },
         showFields: 'Show fields',
         fields: {
           brand: 'Brand',
@@ -990,8 +897,8 @@
         flashFired: 'Fired',
         flashOff: 'Off',
         resetAuto: 'Reset to auto-read',
-        applyAll: 'Apply EXIF to all',
-        applyAllTitle: 'Copy this photo’s EXIF edits to every loaded photo',
+        applyAll: 'Use on all other photos',
+        applyAllTitle: 'Copies the photo info you typed to all other photos',
         copyRaw: 'Copy raw EXIF',
         copyRawTitle: 'Copy this photo’s raw EXIF JSON to clipboard (debug)',
         pickOnMap: '📍 Pick on map',
@@ -1029,15 +936,15 @@
           high: 'High',
           original: 'Original'
         },
-        qualityNative: 'native',
         qualityHelp: {
           standard: 'Web sharing & messaging.',
           high: 'Print & large displays.',
           original: 'Source-resolution. iOS Safari may cap at 4096px.'
         },
+        one: 'Export this photo',
+        all: 'Export all ({n})',
+        openTitle: 'Export (⌘E)',
         exportCurrent: 'Export',
-        batchZip: 'Batch · ZIP',
-        batchShort: 'ZIP',
         modalTitle: 'Exporting…',
         modalDoneTitle: 'Exported',
         modalDoneWithErrors: 'Exported · errors',
@@ -1053,7 +960,7 @@
           keep: 'Keep all',
           noGps: 'No location',
           none: 'Remove all',
-          notice: 'The files say where the photos were taken. You can change that under Quality.',
+          notice: 'The files say where the photos were taken. You can remove that on the export page.',
           help: {
             keep: 'JPEGs carry the camera, lens, time and where the photo was taken.',
             noGps: 'JPEGs carry the camera, lens and time, but not the location.',
@@ -1075,6 +982,7 @@
         failed: '{n} not exported:'
       },
       canvas: {
+        pane: 'Photo',
         dropHint: 'Drop photos to import',
         emptyTitle: 'Add photos',
         emptySub: 'Tap here to choose',
@@ -1082,18 +990,16 @@
         rendering: 'rendering'
       },
       rail: {
-        head: 'Roll',
-        empty: 'No photos yet',
-        navigate: 'navigate',
+        more: 'More for this photo',
         ariaList: 'Imported photos',
         ariaPane: 'Photo roll',
-        applyFrameFromHere: "Apply this photo's frame to all",
-        applyExifFromHere: "Apply this photo's EXIF to all",
-        removeOne: 'Remove from roll'
+        applyFrameFromHere: 'Copy this look to all other photos',
+        applyExifFromHere: 'Copy this photo info to all other photos',
+        removeOne: 'Remove'
       },
       status: {
         loadingAssets: 'Loading assets…',
-        proofRepinned: 'Re-pinned the current render as the comparison proof',
+        proofRepinned: '“Before” now shows the picture as it is',
         bundleFail: 'Bundle load failed: {msg}',
         previewFail: 'Preview failed: {msg}',
         exifFail: 'EXIF parse failed: {msg}',
@@ -1122,22 +1028,22 @@
         collagePartnerSet: 'Photo #{n} set: {name}',
         collagePartnerRemoved: 'Removed "{name}" from the collage',
         collagePartnerFail: 'Collage photo read failed: {msg}',
-        presetSaved: 'Saved preset "{name}"',
-        presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a preset you no longer use, or clear the seal, then try again.',
+        presetSaved: 'Saved look "{name}"',
+        presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a look you no longer use, or clear the seal, then try again.',
         photoReset: 'Photo reset to defaults',
         photoRemoved: 'Removed "{name}"',
         undone: 'Undone: {what}',
         redone: 'Redone: {what}',
-        presetApplied: 'Applied preset "{name}"',
-        presetDeleted: 'Deleted preset "{name}"',
+        presetApplied: 'Applied look "{name}"',
+        presetDeleted: 'Deleted look "{name}"',
         presetShareCopied: 'Share link copied to clipboard',
         presetShareFail: 'Copy failed — copy the URL bar manually',
-        presetHashApplied: 'Applied shared preset',
+        presetHashApplied: 'Applied shared look',
         presetHashBad: 'Invalid share link',
         presetEmptyName: 'Name cannot be empty',
         exporting: 'Exporting…',
         exported: 'Exported',
-        exportedLocation: 'Exported · the file says where it was taken; change that under Quality',
+        exportedLocation: 'Exported · the file says where it was taken; you can remove that on the export page',
         exportFail: 'Export failed',
         batchDone: 'Done · {n} errors',
         batchFail: 'Batch failed',
@@ -1240,7 +1146,6 @@
         title: 'Direct manipulation',
         crumbName: 'Compose',
         crumbSub: '',
-        empty: '—',
         close: 'Close',
         cancel: 'Cancel',
         apply: 'Apply',
@@ -1292,7 +1197,6 @@
         bench: { pos: 'Position', size: 'Size', rot: 'Angle' }
       },
       changelog: {
-        button: "What's new",
         title: "What's new",
         close: 'Close',
         loading: 'loading…'

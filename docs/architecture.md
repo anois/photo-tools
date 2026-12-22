@@ -22,6 +22,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> history.js         (undo / redo)                      │
 │             → <script> ui/knobs.js        (panel rows built from schemas)   │
 │             → <script> ui/toast.js        (messages on the photo)           │
+│             → <script> ui/panel.js        (pages, menus, keys, Back)        │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)       │
@@ -67,7 +68,7 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 
 Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionForceOverlay · captionOverlayTextLift · topTemplate · torn* · filmMfAge · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
-Switching the active photo via the rail or J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
+Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
 
 ### LOOK_KEYS and presets
 
@@ -102,7 +103,7 @@ Applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports i
 
 ### Factory presets
 
-`FACTORY_PRESETS` (also in `app.js`) is a curated array of seed looks — read-only, never written to localStorage, surfaced as the 4-column tile grid at the top of the Looks picker. Each entry uses the same v:1 schema as user presets, so the same `applyPresetToCfg` code path handles both.
+`FACTORY_PRESETS` (also in `app.js`) is a curated array of seed looks — read-only, never written to localStorage, surfaced as the 4-column tile grid at the top of the looks page. Each entry uses the same v:1 schema as user presets, so the same `applyPresetToCfg` code path handles both.
 
 **Design rule**: every parameter a seed touches must also be reachable from the UI. If a seed needs a knob a user can't dial themselves, expose the knob first (slider / toggle / picker), then add the seed. Otherwise the user can't fork the preset, and we've shipped a skin instead of an engine showcase.
 

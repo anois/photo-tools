@@ -53,6 +53,7 @@ const VERSIONED = [
   'history.js',
   'ui/knobs.js',
   'ui/toast.js',
+  'ui/panel.js',
   'app.js',
   'worker.js'
 ];
