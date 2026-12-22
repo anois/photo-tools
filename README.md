@@ -51,7 +51,7 @@ These are not skins. Each one is a tuned starting point — every render paramet
 ## The 30-second loop
 
 1. **Drop a photo onto the canvas.** EXIF gets parsed automatically; HEIC transcodes in the browser via a lazy-loaded libheif wasm shim, so iPhone shots work without conversion.
-2. **Pick a LOOK** from the picker (or paste a `#p=` share-code from a friend). Six tuned seeds ship with the app; user-saved presets list right below.
+2. **Pick a LOOK** from the picker, previewed on your own photo (or paste a `#p=` share-code from a friend). Six tuned seeds ship with the app; user-saved presets list right below.
 3. **Export.** Single photo → JPEG / PNG; batch → ZIP via a web-worker pool. EXIF round-trips intact (Make / Model / focal / aperture / shutter / ISO / lens / date / GPS).
 
 <table>
@@ -120,7 +120,7 @@ A LOOK is a base64url-encoded JSON snapshot. Copy `#p=<code>`, send it as a chat
 | **Captions** | 9 templates in 4 grammars — Spec (`minimal-text` · `tech-stack`) · Brand (`brand-logo` · `brand-right`) · Editorial (`wordmark` · `headline`) · Stamp (`date-lens` · `slate` · `passport`) |
 | **Engine** | Every render parameter UI-reachable + preset-capturable · LOOK seeds as first-class entries · `#p=<code>` share-link round-trip |
 | **Input** | JPEG / PNG / HEIC (libheif lazy-loaded) · auto EXIF · `LensInfo` → lens-model fallback · per-photo manual override |
-| **Output** | Single + batch (web-worker pool) · JPEG / PNG · EXIF round-trip preserved · RAW pass-through from cloud gallery |
+| **Output** | Single + batch (web-worker pool) · JPEG / PNG · on phones, share or save straight to Photos · EXIF kept, or without location, or removed · originals from the cloud gallery |
 | **Composition** | Collage 2 / 3 / 4 cells · **Compose mode** with crop + arbitrary-angle rotation + per-edge padding · **frameless mode** (export just the styled photo — no margins / caption / decorations) · aspect-ratio chips (Free / Frame / 1:1 / 3:4 / 4:3 / 9:16 / 16:9 / Custom W:H) · render-time only, source untouched · GPS auto-parse + manual + map picker (Leaflet + AutoNavi, GCJ-02 ↔ WGS-84) |
 | **Cloud** | Direct-from-browser SigV4 against your bucket (AWS S3 / Cloudflare R2 / Aliyun OSS) · `#s3=<code>` share-link · upload / gallery / lightbox / bulk download |
 | **Platform** | Installable PWA · offline shell · Chinese / English UI · brand logos for Fujifilm · Sony · Leica · Nikon · Canon · Apple · Xiaomi · OPPO · Vivo · DJI · … |

@@ -1315,6 +1315,17 @@ input[type="range"]::-moz-range-thumb {
 }
 .look-tile.active .look-tile-label { color: var(--accent); }
 
+/* The active photo wearing the look. Tiles fall back to the emoji until a
+   photo is loaded. */
+.look-shot { display: none; background: var(--bg-canvas); object-fit: contain; }
+.has-shots .look-shot { display: block; }
+.has-shots .look-tile-emoji { display: none; }
+.has-shots .look-factory-grid { grid-template-columns: repeat(3, 1fr); }
+.has-shots .look-tile { padding: 6px 6px 10px; }
+.look-tile .look-shot { width: 100%; aspect-ratio: 3 / 4; border-radius: var(--r-sm); }
+.look-user-row .look-shot { width: 44px; height: 56px; border-radius: 3px; }
+.has-shots .look-user-row { grid-template-columns: auto 1fr auto auto; padding: 6px 11px 6px 6px; }
+
 /* ── User preset list ────────────────────────────────────────────────── */
 .look-user-list {
   display: flex;
@@ -2099,6 +2110,11 @@ input[type="range"]::-moz-range-thumb {
   width: min(420px, 90vw);
   box-shadow: 0 20px 60px rgba(0,0,0,0.6);
 }
+.export-location { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--text-muted); }
+.metadata-help { margin: 8px 0 0; font: 400 11px/1.5 var(--f-ui); color: var(--text-muted); }
+#metadata-seg { width: 100%; }
+#metadata-seg button { flex: 1; padding-inline: 6px; }
+
 .export-modal::backdrop { background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); }
 .export-modal-inner { padding: 22px 22px 18px; }
 .export-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
@@ -7771,4 +7787,59 @@ input.compose-vnum, .compose-vnum {
   .compose-aspect-bar { align-items: flex-start; }
   .compose-aspect-seg { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .compose-mobile-actions { bottom: 0; }
+}
+
+/* ── Phone share sheet (shareSheet.js) ─────────────────────────────────── */
+.share-modal {
+  width: 100vw; max-width: 100vw;
+  height: 100dvh; max-height: 100dvh;
+  inset: 0; margin: 0; padding: 0;
+  border: 0; overflow: hidden;
+  background: var(--bg-base); color: var(--text);
+}
+.share-inner {
+  height: 100%;
+  display: grid;
+  grid-template: "head" auto "photos" minmax(0, 1fr) "side" auto / minmax(0, 1fr);
+  gap: 14px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.share-head { grid-area: head; display: flex; align-items: center; justify-content: space-between; }
+.share-head h3 { margin: 0; font: 500 18px/1.3 var(--f-display); }
+.share-head .modal-x { width: 44px; height: 44px; }
+.share-photos { grid-area: photos; display: grid; place-items: center; min-height: 0; }
+.share-photos img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: var(--r-sm); }
+.share-photos[data-many="true"] {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-auto-rows: max-content; align-content: start; place-items: start center;
+  gap: 8px; overflow-y: auto;
+}
+.share-photos[data-many="true"] img { width: 100%; max-height: none; }
+.share-side { grid-area: side; display: flex; flex-direction: column; gap: 10px; max-width: 480px; width: 100%; justify-self: center; }
+.share-side p { margin: 0; font: 400 13px/1.5 var(--f-ui); color: var(--text-muted); }
+.share-side p[hidden] { display: none; }
+.share-errors { white-space: pre-line; max-height: 20vh; overflow-y: auto; }
+.share-location { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.share-location button {
+  flex-shrink: 0; min-height: 44px; padding: 0 12px;
+  background: none; border: 0; color: var(--accent); font: 500 13px/1 var(--f-ui);
+}
+.share-go, .share-download {
+  min-height: 50px; border-radius: var(--r-md);
+  font: 600 15px/1 var(--f-ui);
+}
+.share-go { background: var(--accent); color: #fff; border: 0; }
+.share-download { background: none; color: var(--text); border: 1px solid var(--line-strong); }
+@media (max-height: 500px) and (orientation: landscape) {
+  .share-inner { grid-template: "photos head" auto "photos side" 1fr / minmax(0, 1fr) 300px; gap: 10px 20px; }
+  .share-side { align-self: end; }
+}
+
+/* Landscape phone: one row of footer buttons, so the looks get the height. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .picker-look .picker-header { padding: 14px 18px 8px; }
+  .has-shots .look-factory-grid { grid-template-columns: repeat(4, 1fr); }
+  .look-footer { display: flex; flex-direction: row; gap: 8px; }
+  .look-footer > * { flex: 1 1 0; min-width: 0; width: auto; }
+  .look-footer .look-footer-secondary { flex: 2 1 0; }
 }

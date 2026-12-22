@@ -492,6 +492,15 @@
           <button data-val="png" role="radio" aria-checked="false">PNG</button>
         </div>
       </div>
+      <div class="picker-section">
+        <div class="picker-section-head" data-i18n="export.metadata.head">Photo info</div>
+        <div class="seg seg-format" id="metadata-seg" role="radiogroup" data-i18n-aria-label="export.metadata.head">
+          <button data-val="keep" type="button" role="radio" data-i18n="export.metadata.keep">Keep all</button>
+          <button data-val="noGps" type="button" role="radio" data-i18n="export.metadata.noGps">No location</button>
+          <button data-val="none" type="button" role="radio" data-i18n="export.metadata.none">Remove all</button>
+        </div>
+        <p class="metadata-help" id="metadata-help"></p>
+      </div>
     </div>
 
     <!-- Hidden native selects for app.js compatibility. -->
@@ -2027,7 +2036,31 @@
       </div>
       <div class="export-bar"><div class="export-bar-fill" id="export-bar-fill"></div></div>
       <div class="export-current" id="export-current">—</div>
+      <p class="export-location" id="export-location" data-i18n="export.metadata.notice" hidden></p>
       <ul class="export-errors" id="export-errors" hidden></ul>
+    </div>
+  </div>
+</dialog>
+
+<!-- PHONE SHARE SHEET — finished photos wait here for a tap (shareSheet.js) -->
+<dialog id="share-modal" class="share-modal" aria-labelledby="share-title">
+  <div class="share-inner">
+    <div class="share-head">
+      <h3 id="share-title"></h3>
+      <button id="share-close" class="modal-x" type="button" data-i18n-aria-label="export.close" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="share-photos" id="share-photos"></div>
+    <div class="share-side">
+      <p class="share-errors" id="share-errors" hidden></p>
+      <p class="share-location" id="share-location" hidden>
+        <span data-i18n="share.location"></span>
+        <button id="share-strip-location" type="button" data-i18n="share.stripLocation"></button>
+      </p>
+      <p class="share-note" id="share-note" data-i18n="share.note" hidden></p>
+      <button id="share-go" class="share-go" type="button"></button>
+      <button id="share-download" class="share-download" type="button"></button>
     </div>
   </div>
 </dialog>
@@ -2163,6 +2196,7 @@
 <script src="exporter.js"></script>
 <script src="cloudS3.js"></script>
 <script src="progressModal.js"></script>
+<script src="shareSheet.js"></script>
 <script src="app.js"></script>
 
 </body>

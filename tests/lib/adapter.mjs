@@ -8,7 +8,10 @@ export const SELECTORS = {
   batchBtn: '#batch-btn',
   frameChip: '.lookchip[data-picker="frame"]',
   frameTile: (name) => `.frame-tile[data-val="${name}"]`,
-  modalClose: '#export-modal-close'
+  modalClose: '#export-modal-close',
+  shareGo: '#share-go',
+  shareDownload: '#share-download',
+  shareClose: '#share-close'
 };
 
 // Used from Node to write and read test files.
@@ -79,6 +82,7 @@ export function adapt(win) {
     // ── UI state for the end-to-end run ──
     async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await new Promise((r) => win.setTimeout(r, 5)); },
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
+    shareSheetOpen: () => $('#share-modal').open,
     exportBusy: () => $(SELECTORS.exportBtn).disabled || $(SELECTORS.batchBtn).disabled,
     setExif(field, value) {
       const el = $('#exif-' + field);

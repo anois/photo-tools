@@ -51,7 +51,7 @@ photo-tools 是一台完全跑在浏览器里的照片成片引擎。拖入一�
 ## 30 秒一张片
 
 1. **把照片拖到画布上。** EXIF 自动解析；HEIC 通过懒加载的 libheif wasm 在浏览器内转码，iPhone 照片不用先转格式
-2. **挑一个 LOOK**（或从剪贴板粘贴别人发过来的 `#p=` 分享码）。开盒就有 6 个调到位的种子；你自己存的预设排在下面
+2. **挑一个 LOOK**，直接用你的照片预览（或从剪贴板粘贴别人发过来的 `#p=` 分享码）。开盒就有 6 个调到位的种子；你自己存的预设排在下面
 3. **导出。** 单张 → JPEG / PNG；批量 → ZIP，走 Web Worker 池。EXIF 完整保留（Make / Model / 焦距 / 光圈 / 快门 / ISO / 镜头 / 日期 / GPS）
 
 <table>
@@ -120,7 +120,7 @@ photo-tools 是一台完全跑在浏览器里的照片成片引擎。拖入一�
 | **字幕** | 4 个语法 · 9 个模板 —— Spec（`minimal-text` · `tech-stack`）/ Brand（`brand-logo` · `brand-right`）/ Editorial（`wordmark` · `headline`）/ Stamp（`date-lens` · `slate` · `passport`） |
 | **引擎** | 每个渲染参数 UI 可达 + preset 可捕获 · LOOK 种子作为一级入口 · `#p=<code>` 分享链接完整 round-trip |
 | **输入** | JPEG / PNG / HEIC（libheif 懒加载）· 自动 EXIF · `LensInfo` → 镜头型号反推 · 每张照片可独立手动覆盖 |
-| **输出** | 单张 + 批量（Web Worker 池）· JPEG / PNG · EXIF 完整 round-trip · 云相册 RAW 原图直通 |
+| **输出** | 单张 + 批量（Web Worker 池）· JPEG / PNG · 手机上直接分享或存到相册 · EXIF 可保留、去掉位置或全部去掉 · 云相册原图下载 |
 | **构图** | 拼贴 2 / 3 / 4 格 · **构图模式** 裁剪 + 任意角度旋转 + 四边距独立调整 · **无相框模式**（只导出风格化后的照片本体 —— 无边距 / 字幕 / 装饰）· 裁剪预设比例（自由 / 当前画幅 / 1:1 / 3:4 / 4:3 / 9:16 / 16:9 / 自定义 W:H）· 渲染时应用，源图不动 · GPS 自动解析 + 手填 + 地图选点（Leaflet + 高德地图，GCJ-02 ↔ WGS-84 校正） |
 | **云端** | 浏览器直签 SigV4 到你自己的 bucket（AWS S3 / Cloudflare R2 / 阿里云 OSS）· `#s3=<code>` 分享链接 · 上传 / 画廊 / 灯箱 / 多选打包下载 |
 | **平台** | 可安装 PWA · 离线壳 · 中英文 UI · 内置 Fujifilm · Sony · Leica · Nikon · Canon · Apple · Xiaomi · OPPO · Vivo · DJI · … 品牌 logo |

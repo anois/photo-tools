@@ -622,8 +622,10 @@
     const useScale = (args.customScale != null && isFinite(args.customScale))
       ? Math.max(0.05, Math.min(2, Number(args.customScale)))
       : PREVIEW_SCALE;
+    // transient: a side render (look previews) that must not push the main
+    // preview's entries out of the small bg / caption caches.
     const built = buildLayoutAndCaption(bitmap, cfg, normExif, {
-      customScale: useScale, fontFaceCss, logos, cacheCaption: true
+      customScale: useScale, fontFaceCss, logos, cacheCaption: !args.transient
     });
     let bitmaps = null;
     if (built.collage && Array.isArray(partnerFiles) && partnerFiles.length) {
@@ -632,7 +634,7 @@
       ));
       bitmaps = [bitmap, ...partnerBms];
     }
-    await compose(canvas, { bitmap, bitmaps, file, cacheBg: true, ...built });
+    await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built });
   }
 
   // Final export — renders to an OffscreenCanvas at the requested quality

@@ -75,6 +75,7 @@ When iterating on this project:
    - Pixel composition (main thread): `public/clientRender.js` (`compose()` core; `renderPreview()` and `renderFinal()` thin entry points).
    - Pixel composition (worker thread): `public/worker.js` (mirrors `compose()` for batch export).
    - Export orchestration: `public/exporter.js` (single = main thread; batch = worker pool + JSZip).
+   - Phone share sheet: `public/shareSheet.js` (`<dialog id="share-modal">` controller).
    - Progress modal: `public/progressModal.js` (`<dialog id="export-modal">` controller).
    - EXIF I/O: `public/exifio.js` (read via exifr UMD, write via piexifjs).
    - HEIC import shim: `public/heic.js` (lazy-loads libheif-js, transcodes HEIC → JPEG `File` at import).
@@ -205,6 +206,7 @@ These are authoring-time helpers, not part of the runtime path.
 │             → <script> geopicker.js       (lazy Leaflet shim — GPS map pick)│
 │             → <script> clientRender.js    (Canvas pipeline; preview + final)│
 │             → <script> exporter.js        (single + batch + ZIP + download) │
+│             → <script> shareSheet.js      (phone: share / save to Photos)    │
 │             → <script> cloudS3.js          (lazy aws4fetch shim — S3 gallery)│
 │             → <script> app.js             (UI wiring + per-photo cfg state) │
 │                                                                              │
@@ -458,6 +460,8 @@ Storage: 2MB upload cap (pre-encoding). The clear button (`#signature-clear-btn`
 **Picker delegation gotcha** (added 2026-05-09 from a wiring miss). The picker open/close click handler in `app.js` historically targeted `.lookchip[data-picker]` only. When LOOK shipped as `.lookbar-look[data-picker="look"]` (a different class on purpose — different visual rules), clicks on the LOOK chip were no-ops until the selector was extended to `.lookchip[data-picker], .lookbar-look[data-picker]`. **Rule for adding a new picker-triggering element**: grep `'\.lookchip'` across `app.js`, find every selector that filters chips, and explicitly add the new class. Three places need it today: the click-binder, the close-state cleanup (clearing `data-open`), and the resize-time anchor lookup. If any of those is missed the chip silently misbehaves (no open / stale open state / mis-positioned popover). The same trap shape is documented for cfg fields in the cfg-field checklist below — both cases are "old surfaces hardcoded a class/list and didn't notice when a sibling joined".
 
 **Mobile** (≤700px): the lookbar grid is 4 rows (`44px 44px 44px 44px`) as of 1.1 — LOOK strip (row 1, full-width) / **Compose strip (row 2, full-width)** / [import + chips] (row 3) / [export + ZIP] (row 4). The +52px height (lookbar grew from 148px to 200px content + safe-area) is the cost for putting Compose at one thumb-tap, same precedent as LOOK earned its +44px in 0.18 for the same reason. Trajectory has been: 0.17 = 104px (2 rows), 0.18 = 148px (3 rows + LOOK), 1.1 = 200px (4 rows + Compose). Workshop stays exiled to a topbar pill — it's occasional deep-config, not per-photo.
+
+**Look previews (1.17.0).** Every tile and saved-preset row holds a `.look-shot` canvas; `paintLookShots()` renders the active photo with each look, one after another, when the picker opens, the photo changes or the list changes. It uses `CR.renderPreview` with `transient: true`, which bypasses the bg / caption caches: they are small (6 / 20 entries), and six side renders would evict the main preview's entries. The emoji shows only when nothing is loaded.
 
 **Phone roll and landscape (1.16.4).** Portrait phones show the roll as a strip above the lookbar (44px thumbnails, `#rail-pos` count, `#rail-remove`); `body[data-roll]` hides it when nothing is loaded. In landscape (`max-height: 500px`) the lookbar becomes a 232px left column and the roll a right column, so `--lookbar-h` is 0 there. The status bar is a toast on phones (`statusbar.dataset.toast`). In Compose and Seal the controls share the stage: stacked under the picture in portrait, a 288px right column in landscape. `stageRoom(stage)` in app.js is the one place that works out what is left for the picture; anything new pinned to that stage must be subtracted there or it will cover the photo.
 
@@ -737,6 +741,10 @@ Pool size = `min(3, hardwareConcurrency - 1)`. If `new Worker()` throws (file://
 Errors don't abort either path — they collect into `_errors.txt` inside the ZIP and surface in the modal's error list.
 
 **Workers cannot decode SVG (1.16.4).** Chrome has no SVG image decoder in workers, so `createImageBitmap(svgBlob)` always rejects there: from the day the pool really started (1.12.0) batch exports lost their captions, badges and SVG seals. Workers now ask the main thread: `rasterize()` posts `{type:'raster'}`, exporter.js draws the SVG and transfers an ImageBitmap back. Any job that fails, or whose worker dies, is redone on the main thread. Same-named photos get `_2`, `_3` in the ZIP instead of overwriting each other, and each photo's EXIF parse (`entry.exifReady`) is awaited before it is rendered.
+
+**Phone share sheet (`public/shareSheet.js`, 1.17.0).** On touch devices whose `navigator.canShare({files})` accepts the result, both exports end in `<dialog id="share-modal">` instead of a download. iOS opens its share menu only straight from a tap, and a render outlives the tap, so sharing always needs its own button. Batch shares the files themselves; the ZIP is built only if the user asks for a download. `exportSingle` / `exportBatch` resolve to `{ errors, sheet }`. Chromium rejects more than 10 files or 50 MB per share and `canShare` doesn't say so, hence the parts in shareSheet.js.
+
+**Photo info in the file (`state.metadata`, 1.17.0).** `'keep' | 'noGps' | 'none'`, remembered in `localStorage['phototools.metadata']`, sent to both `reattachExif` copies as `cfg.metadata`. Global like format / quality, not part of a look. The default stays `keep`, so the app must say so when a location goes out: `exportsLocation(f)` drives the desktop status and the share-sheet line. HEIC sources lose their location at import; if that is ever changed, update `exportsLocation` too, or locations would go out unannounced. The worker is loaded as `worker.js?v=…` (same string in exporter.js and service-worker.js, bump both when it changes): a waiting service worker still answers with its own old `worker.js`, which would silently ignore the option.
 
 ### Progress modal (`public/progressModal.js` + `<dialog id="export-modal">`)
 

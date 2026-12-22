@@ -309,8 +309,9 @@ function buildGpsIfd(lat, lng) {
   return ifd;
 }
 
-async function reattachExif(sourceBlob, outputBlob, gpsOverride) {
-  if (outputBlob.type !== 'image/jpeg') return outputBlob;
+async function reattachExif(sourceBlob, outputBlob, gpsOverride, metadata) {
+  if (outputBlob.type !== 'image/jpeg' || metadata === 'none') return outputBlob;
+  if (metadata === 'noGps') gpsOverride = null;
   let exifObj = null;
   try {
     const srcBin = await blobToBinaryString(sourceBlob);
@@ -329,6 +330,7 @@ async function reattachExif(sourceBlob, outputBlob, gpsOverride) {
   // applied at view time. 274 is piexif.ImageIFD.Orientation.
   if (!exifObj['0th']) exifObj['0th'] = {};
   exifObj['0th'][274] = 1;
+  if (metadata === 'noGps') exifObj.GPS = {};
   if (gpsOverride) {
     const gpsIfd = buildGpsIfd(Number(gpsOverride.lat), Number(gpsOverride.lng));
     if (gpsIfd) exifObj.GPS = gpsIfd;
@@ -432,7 +434,7 @@ async function renderJob(msg) {
     const mime = format === 'png' ? 'image/png' : 'image/jpeg';
     const q = quality === 'original' ? 0.98 : quality === 'high' ? 0.95 : 0.92;
     let outBlob = await canvas.convertToBlob({ type: mime, quality: q });
-    outBlob = await reattachExif(file, outBlob, readGpsOverride(cfg));
+    outBlob = await reattachExif(file, outBlob, readGpsOverride(cfg), cfg.metadata);
     return outBlob;
   } finally {
     bitmap.close();

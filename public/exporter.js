@@ -54,10 +54,20 @@
     return { lat, lng };
   }
 
+  const toFile = (blob, name) => new File([blob], name, { type: blob.type });
+
   // Single-photo export, main thread (renderFinal already uses GPU canvas).
-  async function exportSingle(entry, cfg, assets) {
+  // Both exports resolve to { errors, sheet }: `sheet` means the photos are
+  // waiting in the phone share sheet instead of having been downloaded.
+  // entry.hasLocation: the file will say where it was taken. stripLocation:
+  // offered by the sheet in that case, exports again without it.
+  async function exportSingle(entry, cfg, assets, stripLocation) {
     const out = await renderOnMainThread({ ...entry, cfg }, assets);
-    triggerDownload(out, outName(entry.file, cfg.format));
+    const file = toFile(out, outName(entry.file, cfg.format));
+    const sheet = window.ShareSheet.available([file]);
+    if (sheet) window.ShareSheet.open([file], { hasLocation: entry.hasLocation, stripLocation, download: () => triggerDownload(file, file.name) });
+    else triggerDownload(file, file.name);
+    return { errors: [], sheet };
   }
 
   // ─── Worker pool ──────────────────────────────────────────────────────
@@ -90,11 +100,17 @@
     }
   }
 
+  // An older service worker answers from its own cache, so without a version in
+  // the URL a new page could get an old worker, one that ignores newer options
+  // such as leaving out the location. Same string in service-worker.js; bump
+  // both when worker.js changes.
+  const WORKER_URL = 'worker.js?v=1.17.0';
+
   function makePool(assets) {
     const workers = [];
     try {
       for (let i = 0; i < POOL_SIZE; i++) {
-        workers.push({ worker: new Worker('worker.js'), job: null, ready: false, dead: false });
+        workers.push({ worker: new Worker(WORKER_URL), job: null, ready: false, dead: false });
       }
     } catch {
       for (const w of workers) w.worker.terminate();
@@ -168,7 +184,7 @@
     const blob = await CR.renderFinal({
       ...toJob(e), logos: assets.logos, fontFaceCss: assets.fontFaceCss
     });
-    return ExifIO.reattachExif(e.file, blob, readGpsOverride(e.cfg));
+    return ExifIO.reattachExif(e.file, blob, readGpsOverride(e.cfg), e.cfg.metadata);
   }
 
   // Runs every entry through the worker pool, at most POOL_SIZE at a time.
@@ -206,30 +222,44 @@
     return results;
   }
 
-  async function exportBatch(entries, assets) {
+  async function zipFiles(files, errors) {
+    const zip = new window.JSZip();
+    for (const f of files) zip.file(f.name, f);
+    if (errors.length) zip.file('_errors.txt', errors.join('\n') + '\n');
+    const out = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+    triggerDownload(out, `framed_${Date.now().toString(36)}.zip`);
+  }
+
+  async function exportBatch(entries, assets, stripLocation) {
     { const m = PM(); if (m) m.open(entries.length); }
     const results = await renderAll(entries, assets, (done, name) => {
       const m = PM(); if (m) m.render(done, name);
     });
 
-    { const m = PM(); if (m) m.pack(); }
-    // Yield once so the modal repaints into the pack stage before JSZip
-    // starts its synchronous scan over all blobs.
-    await new Promise((r) => requestAnimationFrame(r));
-
-    const zip = new window.JSZip();
+    const files = [];
     const errors = [];
     const taken = new Set();
     results.forEach((r, i) => {
       const e = entries[i];
-      if (r.ok) zip.file(uniqueName(outName(e.file, e.cfg.format), taken), r.blob);
+      if (r.ok) files.push(toFile(r.blob, uniqueName(outName(e.file, e.cfg.format), taken)));
       else errors.push(`${e.file.name}: ${r.error}`);
     });
-    if (errors.length) zip.file('_errors.txt', errors.join('\n') + '\n');
-    const out = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-    triggerDownload(out, `framed_${Date.now().toString(36)}.zip`);
-    { const m = PM(); if (m) m.done(errors); }
-    return { errors };
+
+    const hasLocation = results.some((r, i) => r.ok && entries[i].hasLocation);
+
+    if (window.ShareSheet.available(files)) {
+      const m = PM(); if (m) m.close();
+      window.ShareSheet.open(files, { errors, hasLocation, stripLocation, download: () => zipFiles(files, errors) });
+      return { errors, sheet: true };
+    }
+
+    { const m = PM(); if (m) m.pack(); }
+    // Yield once so the modal repaints into the pack stage before JSZip
+    // starts its synchronous scan over all blobs.
+    await new Promise((r) => requestAnimationFrame(r));
+    await zipFiles(files, errors);
+    { const m = PM(); if (m) m.done(errors, hasLocation); }
+    return { errors, sheet: false };
   }
 
   window.Exporter = {

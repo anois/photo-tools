@@ -97,13 +97,13 @@ export default async function e2e(ctx) {
 
       // ── single export ──
       await press(S.exportBtn);
-      const single = await downloaded(/\.jpe?g$/);
+      const single = await saved(/\.jpe?g$/, 'single export');
       check('single export keeps the EXIF', ...await exifOk(fs.readFileSync(single), PHOTOS[0], TYPED_GPS));
 
       // ── batch export ──
       await page.waitFor('!__app.exportBusy()', 'the export buttons');
       await press(S.batchBtn);
-      const zip = await unzip(fs.readFileSync(await downloaded(/\.zip$/)));
+      const zip = await unzip(fs.readFileSync(await saved(/\.zip$/, 'batch export')));
       check('the ZIP holds every photo', zip.size === files.length && !zip.has('_errors.txt'), [...zip.keys()].join(', '));
       const byModel = new Map();
       for (const [name, bytes] of zip) if (/\.jpe?g$/.test(name)) byModel.set((await readExif(bytes))?.Model, bytes);
@@ -118,7 +118,7 @@ export default async function e2e(ctx) {
         check('single and batch export look the same', !r.png, `max ${r.max}  mean ${r.mean}  ${r.size}`);
         if (r.png) ctx.savePng(`${screen.name} single vs batch`, r.png);
       }
-      await press(S.modalClose);
+      if (!screen.touch) await press(S.modalClose);
 
       // Where the centre of a control is, and whether a click there reaches it.
       function spot(sel) {
@@ -155,6 +155,17 @@ export default async function e2e(ctx) {
       async function noOverflow(when) {
         const w = await page.eval('document.scrollingElement.scrollWidth');
         check(`no sideways scrolling ${when}`, w <= screen.width, `content is ${w} px wide`);
+      }
+      // Touch screens get the share sheet first; the file comes from its
+      // download button.
+      async function saved(pattern, what) {
+        if (!screen.touch) return downloaded(pattern);
+        await page.waitFor('__app.shareSheetOpen()', `the share sheet after ${what}`);
+        await usable(S.shareGo, `share button after ${what}`);
+        await press(S.shareDownload);
+        const f = await downloaded(pattern);
+        await press(S.shareClose);
+        return f;
       }
       async function downloaded(pattern) {
         // Chrome first creates an empty file, then renames the .crdownload over it.

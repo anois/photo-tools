@@ -377,7 +377,32 @@
         currentPack: '生成压缩包',
         currentDone: '已下载 ZIP',
         currentEmpty: '—',
-        close: '关闭'
+        close: '关闭',
+        metadata: {
+          head: '照片信息',
+          keep: '全部保留',
+          noGps: '去掉位置',
+          none: '全部去掉',
+          notice: '照片信息里带有拍摄位置，可在「质量」里去掉。',
+          help: {
+            keep: 'JPEG 会带上相机、镜头、时间和拍摄位置。',
+            noGps: 'JPEG 会带上相机、镜头和时间，不带拍摄位置。',
+            none: '文件里不写任何拍摄信息。画面上的文字不受影响。'
+          }
+        }
+      },
+      share: {
+        title: '照片好了',
+        titleMany: '{n} 张照片好了',
+        go: '分享 / 存到相册',
+        goMany: '分享 / 存 {n} 张到相册',
+        goPart: '分享 / 存第 {from}–{to} 张（共 {n} 张）',
+        download: '下载文件',
+        downloadZip: '下载 ZIP',
+        location: '照片信息里带有拍摄位置。',
+        stripLocation: '去掉位置',
+        note: '这个浏览器没能分享。照片还在，可以改用下载。',
+        failed: '{n} 张没有导出：'
       },
       canvas: {
         dropHint: '拖入照片以导入',
@@ -442,6 +467,7 @@
         presetEmptyName: '名字不能为空',
         exporting: '导出中…',
         exported: '已导出',
+        exportedLocation: '已导出 · 照片信息里带有拍摄位置，可在「质量」里去掉',
         exportFail: '导出失败',
         batchPrefix: '批量 · {n} 张',
         batchDone: '完成 · {n} 个错误',
@@ -962,7 +988,32 @@
         currentPack: 'Building archive',
         currentDone: 'ZIP downloaded',
         currentEmpty: '—',
-        close: 'Close'
+        close: 'Close',
+        metadata: {
+          head: 'Photo info',
+          keep: 'Keep all',
+          noGps: 'No location',
+          none: 'Remove all',
+          notice: 'The files say where the photos were taken. You can change that under Quality.',
+          help: {
+            keep: 'JPEGs carry the camera, lens, time and where the photo was taken.',
+            noGps: 'JPEGs carry the camera, lens and time, but not the location.',
+            none: 'Nothing about the shot is written to the file. Text on the picture stays.'
+          }
+        }
+      },
+      share: {
+        title: 'Your photo is ready',
+        titleMany: '{n} photos are ready',
+        go: 'Share / save to Photos',
+        goMany: 'Share / save {n} to Photos',
+        goPart: 'Share / save {from}–{to} of {n}',
+        download: 'Download file',
+        downloadZip: 'Download ZIP',
+        location: 'The file says where the photo was taken.',
+        stripLocation: 'Remove location',
+        note: 'This browser could not share them. The photos are still here: use download instead.',
+        failed: '{n} not exported:'
       },
       canvas: {
         dropHint: 'Drop photos to import',
@@ -1027,6 +1078,7 @@
         presetEmptyName: 'name cannot be empty',
         exporting: 'exporting…',
         exported: 'exported',
+        exportedLocation: 'exported · the file says where it was taken; change that under Quality',
         exportFail: 'export failed',
         batchPrefix: 'batch · {n} files',
         batchDone: 'done · {n} errors',

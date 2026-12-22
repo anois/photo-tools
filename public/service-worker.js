@@ -20,7 +20,7 @@
  * the activate handler purges any cache whose name doesn't match.
  */
 
-const CACHE_VERSION = 'v72';
+const CACHE_VERSION = 'v73';
 const CACHE_NAME = 'phototools-shell-' + CACHE_VERSION;
 
 // Files that make up the offline-capable SPA shell. Paths are relative to
@@ -38,7 +38,8 @@ const PRECACHE = [
   './heic.js',
   './geopicker.js',
   './progressModal.js',
-  './worker.js',
+  './shareSheet.js',
+  './worker.js?v=1.17.0',   // same string in exporter.js
   './shared/render.js',
   './frames/frosted-noir.js',
   './frames/gallery-white.js',

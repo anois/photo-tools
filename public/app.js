@@ -119,6 +119,7 @@ const state = {
   draftLook: null,
   format: 'jpeg',
   quality: 'standard',
+  metadata: 'keep',
   logos: null,
   fontFaceCss: '',
   rendering: false,
@@ -1845,8 +1846,7 @@ async function selectFile(idx) {
     applyOverrideToInputs(f.cfg.exifOverride);
     updateExifWarn(f.normalized);
   }
-  els.exportBtn.disabled = false;
-  els.batchBtn.disabled = state.files.length === 0;
+  refreshExportButtons();
   requestRender();
 }
 
@@ -2726,6 +2726,38 @@ syncControlsFromCfg(state.draftCfg);
 // the old <select> with a two-tier seg in C · Caption).
 els.format.addEventListener('change',   () => { state.format = els.format.value; });
 els.quality.addEventListener('change',  () => { state.quality = els.quality.value; });
+
+// What an exported JPEG says about the shot: 'keep' | 'noGps' | 'none'.
+// Remembered on this device; it isn't part of a look.
+const METADATA_KEY = 'phototools.metadata';
+const metadataSeg = document.getElementById('metadata-seg');
+function syncMetadata() {
+  setSegActive(metadataSeg, state.metadata);
+  document.getElementById('metadata-help').textContent = T('export.metadata.help.' + state.metadata);
+}
+function setMetadata(mode) {
+  state.metadata = mode;
+  try { localStorage.setItem(METADATA_KEY, mode); } catch (_) {}
+  syncMetadata();
+}
+metadataSeg.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) setMetadata(btn.dataset.val);
+});
+try {
+  const saved = localStorage.getItem(METADATA_KEY);
+  if (['keep', 'noGps', 'none'].includes(saved)) state.metadata = saved;
+} catch (_) {}
+syncMetadata();
+
+// Will this photo's export say where it was taken? HEIC sources lose their
+// location on import, so for those only typed coordinates count.
+function exportsLocation(f) {
+  if (state.metadata !== 'keep' || state.format !== 'jpeg') return false;
+  const typed = f.cfg.exifOverride || {};
+  if (typed.latitude && typed.longitude) return true;
+  return !f.heicSource && !!f.normalized && f.normalized.latitude != null;
+}
 
 els.padding.addEventListener('input', () => {
   const v = Number(els.padding.value);
@@ -3629,6 +3661,7 @@ function buildConfigForFile(f) {
   const cfg = {
     format: state.format,
     quality: state.quality,
+    metadata: state.metadata,
     showFields: { ...c.showFields },
     exif: exifPayload
   };
@@ -3661,32 +3694,43 @@ function buildConfigForFile(f) {
 
 const assets = () => ({ logos: state.logos, fontFaceCss: state.fontFaceCss });
 
-els.exportBtn.addEventListener('click', async () => {
-  const active = state.files[state.activeIdx];
-  if (!active) return;
-  els.exportBtn.disabled = true;
+let exporting = false;   // one export at a time
+function refreshExportButtons() {
+  els.exportBtn.disabled = exporting || state.activeIdx < 0;
+  els.batchBtn.disabled = exporting || state.files.length === 0;
+}
+
+async function runExport(active = state.files[state.activeIdx]) {
+  if (!active || exporting) return;
+  exporting = true;
+  refreshExportButtons();
   setStatus('status.exporting', 'busy');
   try {
     await active.exifReady;
     const cfg = buildConfigForFile(active);
-    await window.Exporter.exportSingle(
-      { file: active.file, normExif: buildExifForFile(active), partnerFiles: active.partnerFiles || [] },
-      cfg, assets()
+    const hasLocation = exportsLocation(active);
+    const { sheet } = await window.Exporter.exportSingle(
+      { file: active.file, normExif: buildExifForFile(active), partnerFiles: active.partnerFiles || [], hasLocation },
+      cfg, assets(),
+      () => { setMetadata('noGps'); runExport(active); }
     );
-    setStatus('status.exported', null);
-    setTimeout(() => setStatus('status.ready'), 1500);
+    if (sheet) { setStatus('status.ready'); return; }
+    setStatus(hasLocation ? 'status.exportedLocation' : 'status.exported', null);
+    setTimeout(() => setStatus('status.ready'), hasLocation ? 5000 : 1500);
   } catch (err) {
     console.error('[export]', err);
     setStatus(err.message || T('status.exportFail'), 'err');
   } finally {
-    els.exportBtn.disabled = false;
+    exporting = false;
+    refreshExportButtons();
   }
-});
+}
+els.exportBtn.addEventListener('click', () => runExport());
 
 async function runBatch() {
-  if (state.files.length === 0) return;
-  els.batchBtn.disabled = true;
-  els.exportBtn.disabled = true;
+  if (state.files.length === 0 || exporting) return;
+  exporting = true;
+  refreshExportButtons();
   setStatus('status.batchPrefix', 'busy', { n: state.files.length });
   try {
     // Exporting right after an import must not drop captions still parsing.
@@ -3695,19 +3739,25 @@ async function runBatch() {
       file: f.file,
       normExif: buildExifForFile(f),
       cfg: buildConfigForFile(f),
-      partnerFiles: f.partnerFiles || []
+      partnerFiles: f.partnerFiles || [],
+      hasLocation: exportsLocation(f)
     }));
     // Exporter drives the progress modal directly via window.ProgressModal —
     // status bar just gets the final result.
-    const { errors } = await window.Exporter.exportBatch(entries, assets());
-    setStatus('status.batchDone', errors.length ? 'err' : null, { n: errors.length });
+    const { errors, sheet } = await window.Exporter.exportBatch(entries, assets(), () => {
+      setMetadata('noGps');
+      runBatch();
+    });
+    if (sheet) { setStatus('status.ready'); return; }
+    if (errors.length) setStatus('status.batchDone', 'err', { n: errors.length });
+    else setStatus('status.exported', null);
     setTimeout(() => setStatus('status.ready'), 2000);
   } catch (err) {
     console.error('[batch]', err);
     setStatus(err.message || T('status.batchFail'), 'err');
   } finally {
-    els.batchBtn.disabled = false;
-    els.exportBtn.disabled = state.activeIdx < 0;
+    exporting = false;
+    refreshExportButtons();
   }
 }
 els.batchBtn.addEventListener('click', runBatch);
@@ -4246,6 +4296,7 @@ function applyPresetByName(preset, label, opts) {
     id: (opts && opts.id) || null
   });
   requestRender();
+  if (preset.customLogo) paintLookShots();   // the seal shows in every tile
   setStatus('status.presetApplied', null, { name: label });
   setTimeout(() => setStatus('status.ready'), 1500);
   return true;
@@ -4268,6 +4319,55 @@ function resetActivePhoto() {
   setTimeout(() => setStatus('status.ready'), 1500);
 }
 
+// ── Look previews: the active photo wearing each look ─────────────────
+// Every tile holds a canvas; they are painted one after another whenever the
+// picker opens (or changes underneath), at drag resolution. Seal, custom
+// background, crop and rotation stay the photo's own, as when applying.
+const LOOK_SHOT_SCALE = 0.2;
+const lookShots = new WeakMap();   // canvas → preset
+let lookShotRun = 0;
+function lookShot(preset) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'look-shot';
+  canvas.setAttribute('aria-hidden', 'true');
+  lookShots.set(canvas, preset);
+  return canvas;
+}
+async function paintLookShots() {
+  const run = ++lookShotRun;
+  const picker = document.getElementById('picker-look');
+  if (picker.hidden || document.getElementById('picker-overlay').dataset.open !== 'true') return;
+  const active = state.files[state.activeIdx];
+  const ready = !!active && !!state.logos;
+  picker.classList.toggle('has-shots', ready);
+  if (!ready) return;
+  await active.exifReady;
+  const normExif = buildExifForFile(active);
+  for (const canvas of picker.querySelectorAll('.look-shot')) {
+    if (run !== lookShotRun) return;
+    const cfg = cloneCfg(active.cfg);
+    if (!applyPresetToCfg(lookShots.get(canvas), cfg)) continue;
+    const shot = document.createElement('canvas');
+    try {
+      await CR.renderPreview(shot, {
+        file: active.file,
+        partnerFiles: active.partnerFiles || [],
+        cfg: snapshotCfgForRender(cfg),
+        normExif,
+        logos: state.logos,
+        fontFaceCss: state.fontFaceCss,
+        customScale: LOOK_SHOT_SCALE,
+        transient: true
+      });
+    } catch (err) { console.warn('[look preview]', err); continue; }
+    if (run !== lookShotRun) return;
+    canvas.width = shot.width;
+    canvas.height = shot.height;
+    canvas.getContext('2d').drawImage(shot, 0, 0);
+  }
+}
+document.addEventListener('phototools:photo-switched', paintLookShots);
+
 // ── Render: factory grid (curated seeds) ──────────────────────────────
 function renderLookFactoryGrid() {
   const root = els.lookFactoryGrid;
@@ -4279,6 +4379,7 @@ function renderLookFactoryGrid() {
     btn.className = 'look-tile';
     btn.dataset.id = f.id;
     btn.setAttribute('role', 'listitem');
+    const shot = lookShot(f.preset);
     const emoji = document.createElement('span');
     emoji.className = 'look-tile-emoji';
     emoji.textContent = f.iconEmoji;
@@ -4287,8 +4388,7 @@ function renderLookFactoryGrid() {
     label.className = 'look-tile-label';
     label.dataset.i18n = f.nameKey;
     label.textContent = T(f.nameKey);
-    btn.appendChild(emoji);
-    btn.appendChild(label);
+    btn.append(shot, emoji, label);
     btn.addEventListener('click', () => {
       applyPresetByName(f.preset, T(f.nameKey), { isFactory: true, iconEmoji: f.iconEmoji, id: f.id });
     });
@@ -4360,6 +4460,7 @@ function renderLookUserList() {
       setTimeout(() => setStatus('status.ready'), 1500);
     });
 
+    row.appendChild(lookShot(preset));
     row.appendChild(text);
     row.appendChild(shareAction);
     row.appendChild(delAction);
@@ -4367,6 +4468,7 @@ function renderLookUserList() {
     root.appendChild(row);
   }
   highlightActiveLookInPicker();
+  paintLookShots();
 }
 
 renderLookFactoryGrid();
@@ -4490,6 +4592,7 @@ renderRail();
 bundlePromise.then(() => {
   setStatus('status.ready');
   if (state.activeIdx >= 0) requestRender();
+  paintLookShots();
 }).catch((err) => {
   setStatus('status.bundleFail', 'err', { msg: err.message });
   console.error(err);
@@ -4802,8 +4905,10 @@ checkChangelogBadge();
     if (anchor) anchor.setAttribute('data-open', 'true');
     setActiveChipGlow(anchor);
     positionPicker(el, anchor);
+    if (name === 'look') paintLookShots();
   }
   function closePicker(silent) {
+    lookShotRun++;   // stops previews still being painted
     overlay.dataset.open = 'false';
     overlay.setAttribute('aria-hidden', 'true');
     document.querySelectorAll('.lookchip, .lookbar-look').forEach((c) => c.removeAttribute('data-open'));

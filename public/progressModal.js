@@ -5,7 +5,7 @@
  *   open(total)           — show modal in "rendering" stage with totals
  *   render(done, name)    — bump per-file progress
  *   pack()                — switch to "packing" stage (indeterminate-ish)
- *   done(errors)          — switch to "done" stage; reveal close button
+ *   done(errors, hasLocation) — switch to "done" stage; reveal close button
  *   close()               — hide
  *
  * Strings come from window.I18N so the modal follows the active locale.
@@ -24,6 +24,7 @@
     fill:     document.getElementById('export-bar-fill'),
     current:  document.getElementById('export-current'),
     errors:   document.getElementById('export-errors'),
+    location: document.getElementById('export-location'),
     closeBtn: document.getElementById('export-modal-close')
   };
 
@@ -80,6 +81,7 @@
     els.fill.style.width = '0%';
     els.errors.hidden = true;
     els.errors.innerHTML = '';
+    els.location.hidden = true;
     els.closeBtn.hidden = true;
     paintStage();
     if (typeof els.dialog.showModal === 'function') els.dialog.showModal();
@@ -100,7 +102,9 @@
     paintStage();
   }
 
-  function done(errors) {
+  // hasLocation: the exported files say where the photos were taken.
+  function done(errors, hasLocation) {
+    els.location.hidden = !hasLocation;
     stage = 'done';
     errorCount = (errors && errors.length) || 0;
     els.fill.style.width = '100%';

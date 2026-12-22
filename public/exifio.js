@@ -115,8 +115,11 @@
   // GPS IFD is replaced with these coords — including for sources that had
   // no EXIF at all (we synthesize a fresh segment so the user-provided GPS
   // still makes it into the export).
-  async function reattachExif(sourceFile, outputBlob, gpsOverride) {
-    if (outputBlob.type !== 'image/jpeg') return outputBlob;
+  // metadata: 'keep' (default) | 'noGps' (all but the location) | 'none'.
+  // worker.js carries a copy of this function; change both.
+  async function reattachExif(sourceFile, outputBlob, gpsOverride, metadata) {
+    if (outputBlob.type !== 'image/jpeg' || metadata === 'none') return outputBlob;
+    if (metadata === 'noGps') gpsOverride = null;
     let exifObj = null;
     try {
       const srcBin = await fileToBinaryString(sourceFile);
@@ -140,6 +143,7 @@
     // window.piexif lookup on every export.
     if (!exifObj['0th']) exifObj['0th'] = {};
     exifObj['0th'][274] = 1;
+    if (metadata === 'noGps') exifObj.GPS = {};
     if (gpsOverride) {
       const gpsIfd = buildGpsIfd(Number(gpsOverride.lat), Number(gpsOverride.lng));
       if (gpsIfd) exifObj.GPS = gpsIfd;
