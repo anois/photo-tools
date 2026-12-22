@@ -83,7 +83,7 @@ export default async function undo(ctx) {
 
 // Runs in the page. Returns [name, what went wrong or null] pairs.
 async function gestures() {
-  const { adapt } = await import('/t/adapter.mjs');
+  const { adapt, KNOBS, FIELDS } = await import('/t/adapter.mjs');
   const app = adapt(window);
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const jpeg = async (n, w, h) => {
@@ -126,27 +126,27 @@ async function gestures() {
     return null;
   }
 
-  await check('a drag past its start is one step', () => oneStep(() => drag('#padding', [120, 90, app.cfg().padding, 50, 30])));
+  await check('a drag past its start is one step', () => oneStep(() => drag(KNOBS.margin, [120, 90, app.cfg().padding, 50, 30])));
   await check('a drag back to its start is no step', async () => {
     const start = app.cfg().padding;
-    await drag('#padding', [start + 20, start + 40, start]); await pause(60);
+    await drag(KNOBS.margin, [start + 20, start + 40, start]); await pause(60);
     await undo();
     return app.photoCount() ? 'left an empty step' : null;
   });
   await check('correcting a typing mistake is one step', async () => {
-    app.type('#exif-make', 'Leica'); await pause(60);
+    app.type(FIELDS.make, 'Leica'); await pause(60);
     return oneStep(async () => {
-      app.focus('#exif-make');
-      for (const v of ['Leic', 'Leica', 'Leica M']) { app.input('#exif-make', v); await pause(5); }
+      app.focus(FIELDS.make);
+      for (const v of ['Leic', 'Leica', 'Leica M']) { app.input(FIELDS.make, v); await pause(5); }
     });
   });
   await check('margins over edge margins from Compose is one step', async () => {
     app.set('paddingTop', 20); await pause(60);
-    return oneStep(() => drag('#padding', [90, 120, 160]));
+    return oneStep(() => drag(KNOBS.margin, [90, 120, 160]));
   });
   await check('saving a look is no step and joins no other', async () => {
     app.saveLook('mine'); await pause(60);
-    const wrong = await oneStep(() => drag('#padding', [90, 120, 160]));
+    const wrong = await oneStep(() => drag(KNOBS.margin, [90, 120, 160]));
     if (wrong) return wrong;
     if (app.lookName() !== 'mine') return 'the undo took the saved name off';
     app.saveLook('mine'); await pause(60);   // something to redo, then saved again

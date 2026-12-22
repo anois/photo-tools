@@ -105,6 +105,7 @@ export default async function e2e(ctx) {
       await usable(S.batchBtn, 'batch export button');
 
       // ── edit the first photo ──
+      await openTab('edit');
       await press(S.frameChip);
       await press(S.frameTile('torn'));
       await page.waitFor('__app.painted()');
@@ -113,12 +114,14 @@ export default async function e2e(ctx) {
       await sleep(400);   // picker closing animation
 
       // ── single export ──
+      await page.eval(`__app.openPage('export')`);
       await press(S.exportBtn);
       const single = await saved(/\.jpe?g$/, 'single export');
       check('single export keeps the EXIF', ...await exifOk(fs.readFileSync(single), PHOTOS[0], TYPED_GPS));
 
       // ── batch export ──
       await page.waitFor('!__app.exportBusy()', 'the export buttons');
+      await page.eval(`__app.openPage('export')`);
       await press(S.batchBtn);
       const zip = await unzip(fs.readFileSync(await saved(/\.zip$/, 'batch export')));
       check('the ZIP holds every photo', zip.size === files.length && !zip.has('_errors.txt'), [...zip.keys()].join(', '));
@@ -168,6 +171,9 @@ export default async function e2e(ctx) {
         }
         check(`can press ${sel}`, false, last.why || 'is disabled');
         await page.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
+      }
+      async function openTab(name) {
+        if (S.tab(name)) await press(S.tab(name));
       }
       async function noOverflow(when) {
         const w = await page.eval('document.scrollingElement.scrollWidth');

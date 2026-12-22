@@ -11,8 +11,13 @@ export const SELECTORS = {
   modalClose: '#export-modal-close',
   shareGo: '#share-go',
   shareDownload: '#share-download',
-  shareClose: '#share-close'
+  shareClose: '#share-close',
+  tab: (name) => null   // the button that opens a page of the panel; none before 2.0
 };
+
+// Controls the suites use by hand, by meaning.
+export const KNOBS = { margin: '#padding' };
+export const FIELDS = { make: '#exif-make' };
 
 // Used from Node to write and read test files.
 export const VENDOR = { piexif: 'vendor/piexif.js', exifr: 'vendor/exifr.umd.js' };
@@ -132,13 +137,13 @@ export function adapt(win) {
       frame: () => press('#frame-seg [data-val="torn"]'),
       template: () => press('#template [data-val="slate"], #template-seg [data-val="slate"]'),
       aspect: () => press('#aspect-seg [data-val="1:1"]'),
-      margins: () => drag('#padding', [90, 100, 110]),
+      margins: () => drag(KNOBS.margin, [90, 100, 110]),
       radius: () => drag('#radius', [20, 10, 0]),
       shadow: () => drag('#shadow-blur', [20, 60]),
       knob: () => drag('#torn-jitter', [8, 12]),
       field: () => press('#show-fields input[type=checkbox]'),
       badge: () => press('#top-template-seg [data-val="wordmark"]'),
-      exif: () => type('#exif-make', 'LEICA'),
+      exif: () => type(FIELDS.make, 'LEICA'),
       exifToAll: () => press('#apply-exif-all-btn'),
       look: () => press('#look-factory-grid > :nth-child(3)'),
       seal: () => pick('#signature-input', [file('seal.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><path d="M0 0h9v9z"/></svg>')]),
@@ -176,6 +181,7 @@ export function adapt(win) {
     canvasBlank() { const c = $('#preview-canvas'); return !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); },
 
     // ── UI state for the end-to-end run ──
+    openPage(name) {},   // every control is reachable without it before 2.0
     async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await pause(5); },
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     shareSheetOpen: () => $('#share-modal').open,

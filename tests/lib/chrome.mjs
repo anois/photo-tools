@@ -109,6 +109,17 @@ export async function launch() {
     }
     await cdp('Page.bringToFront');
 
+    // A pause after each event, or Chrome merges the moves into one.
+    let held = null;
+    const fingers = async (type, at) => {
+      await cdp('Input.dispatchTouchEvent', { type, touchPoints: at.flatMap((p, id) => p ? { x: p.x, y: p.y, id } : []) });
+      await sleep(16);
+    };
+    const mouse = async (type, { x, y }, buttons = 1) => {
+      await cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+      await sleep(16);
+    };
+
     const page = {
       errors: own, cdp,
       on: (f) => listen(sessionId, f),
@@ -146,6 +157,35 @@ export async function launch() {
           }
         }
       },
+      // One finger, or the mouse with its button down, along the points. `end`:
+      // 'cancel' loses the finger, 'hold' keeps it down for a look at the page;
+      // page.release() lifts it.
+      async drag(points, { end = 'release' } = {}) {
+        const [first, ...rest] = points;
+        if (touch) {
+          await fingers('touchStart', [first]);
+          for (const p of rest) await fingers('touchMove', [p]);
+        } else {
+          await mouse('mouseMoved', first, 0);
+          await mouse('mousePressed', first);
+          for (const p of rest) await mouse('mouseMoved', p);
+        }
+        held = points.at(-1);
+        if (end !== 'hold') await page.release(end === 'cancel');
+      },
+      async release(cancel = false) {
+        if (touch) await fingers(cancel ? 'touchCancel' : 'touchEnd', []);
+        else await mouse('mouseReleased', held, 0);
+      },
+      // Two fingers, each along its own points. When one list ends first, that
+      // finger lifts and the other goes on.
+      async pinch(a, b) {
+        for (let n = 0; n < Math.max(a.length, b.length); n++) await fingers(n ? 'touchMove' : 'touchStart', [a[n], b[n]]);
+        await fingers('touchEnd', []);
+      },
+      // `ctrl` is also how a trackpad pinch arrives.
+      wheel: ({ x, y }, deltaY, { deltaX = 0, ctrl = false } = {}) =>
+        cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX, deltaY, modifiers: ctrl ? 2 : 0 }),
       async screenshot(file) {
         const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(file, Buffer.from(data, 'base64'));
