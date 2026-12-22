@@ -16,7 +16,7 @@ Reference assets live in two places:
 - When the user asks to bundle a brand asset or scrape a source, do it. Don't hedge with "consider commercial implications".
 - Bug reports here take precedence over theoretical legal purity.
 
-**Product model = DIY render engine + user / community look library.** The end-game isn't "a fixed set of frames + a few sliders" — it's an engine where every render parameter (frame × template × bg × shadow × radius × caption placement × signature) is reachable from cfg / UI / preset, so users can compose looks we never anticipated and share them via share-codes (and eventually a community gallery). The 7 factory presets are **seeds / showcases**, not ready-made skins. Whenever a render parameter is added, ask "can a user reach this on the UI and capture it in a preset?" — if yes, it lives on cfg + LOOK_KEYS; if no, it stays a frame default. Drift toward more knobs being user-controllable, not fewer.
+**Product model = DIY render engine + user / community look library.** The end-game isn't "a fixed set of frames + a few sliders" — it's an engine where every render parameter (frame × template × bg × shadow × radius × caption placement × signature) is reachable from cfg / UI / preset, so users can compose looks we never anticipated and share them via share-codes (and eventually a community gallery). The factory presets are **seeds / showcases**, not ready-made skins. Whenever a render parameter is added, ask "can a user reach this on the UI and capture it in a preset?" — if yes, it lives on cfg + LOOK_KEYS; if no, it stays a frame default. Drift toward more knobs being user-controllable, not fewer.
 
 ## Claude Code rules
 
@@ -34,6 +34,7 @@ When iterating on this project:
 3. **Browser verification — light by default, heavy only when warranted. The user does the final acceptance locally; don't push to cloud until they've signed off (rule 16).** No automated CI since the backend is gone, but that doesn't mean every change needs a full chrome-devtools MCP regression sweep. The previous "MCP-first, verify everything" stance produced too much process for a personal-use tool. New default:
 
    - **Default verification = `npm run dev` + leave it running for the user.** For most changes (UI tweaks, copy, frame/template edits, bug fixes the user reported), bring up `http://localhost:3000`, sanity-check that the dev server is healthy and the change compiles + boots, then hand off to the user for visual acceptance. The user is going to look at it anyway before approving a PR — duplicating that work via MCP is wasted motion.
+   - **`npm test`** (about a minute, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Four suites in `tests/`: `golden` (235 renders, pixel by pixel, working tree against `main`), `parity` (batch export in workers against the main thread), `compat` (every historical preset / share-code shape), `e2e` (import → look → export at 1440×900, 768×1024, 390×844 and 844×390). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
    - **`npm run smoke`** → `http://localhost:3001/smoke.html`. Run when you've touched the **render pipeline math** specifically: layout, rotation, collage cell rects, caption zone, padding, font subsetting, EXIF reattach. Visual-regression diff against `data/*_framed.jpg` baselines. ~0.5% baseline noise is expected; flag anything >3%. Skip for non-pipeline changes (CSS, copy, event wiring) — smoke won't catch those.
    - **chrome-devtools MCP — escalation only, not the default.** Reach for it when one of these is true: (a) the user is reporting a symptom you can't reproduce by reading the code and need to drive the UI to see it; (b) you've made a non-trivial render-path or PWA/service-worker change and want a quick scripted smoke; (c) you genuinely cannot tell whether the code is correct without observing rendered output. Don't reach for it because "it's the most thorough option" — thoroughness has a cost (rounds, tokens, time) the project doesn't want to pay by default.
    - **When you do use MCP, the gotchas still apply** (kept here so you don't re-learn them):
@@ -119,7 +120,7 @@ When iterating on this project:
     - **Design both surfaces deliberately, in the same pass.** Sketch the mobile composition AND the desktop composition before writing CSS. They share components (frame picker, EXIF chips, slider semantics) but rearrange them with different interaction grammars. Don't derive one from the other — each gets its own design pass and its own native flourishes.
     - **Native idioms per surface — use them, don't mash them up:**
       - **Mobile**: bottom sheets for control panels (one section at a time, snap-points like Apple Maps); swipe between photos in the filmstrip; thumb-zone primary CTAs (Export pinned bottom-right, within thumb arc); fullscreen canvas mode; tap-and-hold for what would be hover (long-press for tooltips / context); pinch + double-tap to zoom canvas; haptic-style confirmations.
-      - **Desktop**: persistent multi-pane composition (sidebar + canvas + filmstrip); hover-revealed affordances; right-click context menus where useful; rich keyboard shortcuts (J/K, Cmd+E, Cmd+1..7, [); drag-and-drop import; tooltips on hover; dense control layout with optional power-user flourishes (chord shortcuts, bulk select).
+      - **Desktop**: persistent multi-pane composition (sidebar + canvas + filmstrip); hover-revealed affordances; right-click context menus where useful; keyboard shortcuts (J/K, Cmd+E, Cmd+O, Cmd+K); drag-and-drop import; tooltips on hover; dense control layout with optional power-user flourishes (chord shortcuts, bulk select).
     - **Anti-patterns:**
       - Hover-only chrome on touch (invisible to mobile users).
       - 290px-wide desktop sidebar squeezed into a 390px phone (overflows or shrinks unusably).
@@ -198,7 +199,7 @@ These are authoring-time helpers, not part of the runtime path.
 │                                                                              │
 │  HTML index → <script> vendored libs (exifr, piexif, jszip)                 │
 │             → <script> shared/render.js   (layout + caption SVG + helpers)  │
-│             → <script> frames/<name>.js   (6× one per style; self-register) │
+│             → <script> frames/<name>.js   (8× one per style; self-register) │
 │             → <script> exifio.js          (parse + write JPEG EXIF)         │
 │             → <script> heic.js            (lazy libheif-js shim — HEIC→JPEG)│
 │             → <script> geopicker.js       (lazy Leaflet shim — GPS map pick)│
@@ -351,7 +352,7 @@ Each frame carries a `shadowDefault` (drop shadow under the rounded foreground p
 - `topPaddingBoost` / `bottomPaddingBoost` (base-1440 units): symmetric vertical extension. `film-35` uses both to make room for sprocket rows; instant frames historically used only the bottom variant via `extraBottom` (which boosts the *caption zone*, not the padding).
 - `extraRightInset` (base-1440 units): carves a strip out of the right side of the canvas for asymmetric editorial layouts. When > 0, the foreground anchors to left padding instead of centering, so the right strip becomes a clean vertical zone.
 - `fgXOffset` (base-1440 units): horizontal shift of the centered photo, ignored when `extraRightInset` is in effect.
-- `captionPrefer`: `'right' | 'left' | 'top'` — overrides the default bottom-priority caption routing. Editorial uses `'right'` so caption auto-routes into the wide right strip even though the bottom strip would also fit. `'top'` is opt-in (never the auto fallback) — needed when a frame has top padding free and wants caption above the photo. Falls back to default priority order when the preferred zone's gap is too small.
+- `captionPrefer`: `'right' | 'left' | 'top'` — overrides the default bottom-priority caption routing; falls back to the default order when the preferred zone's gap is too small. **No shipped frame sets it, nor `extraRightInset` / `extraLeftInset` / `fgXOffset`** (their only users, the editorial frames, were retired in 0.22).
 
 ### Render parameter resolution (`resolveRenderParams`)
 
@@ -360,7 +361,7 @@ Each frame carries a `shadowDefault` (drop shadow under the rounded foreground p
 - `bgBlur` (0–120) / `bgBrightness` (0.5–1.2) / `bgSaturation` (0.5–1.6) — only for `frame.bg.type === 'frosted'`. Frame switch resets to `null` (use preset).
 - `shadowBlur` (0–160) / `shadowOffsetY` (0–80) / `shadowOpacity` (0–0.8) — for any frame. Frame switch resets to `frame.shadowDefault`.
 
-`darken` and `grainOpacity` of the frosted bg are intentionally **not** UI-exposed.
+`darken` and `grainOpacity` of the frosted bg are user-tunable too (`#bg-darken` / `#bg-grain` in the `frosted-noir` instrument card, `bgDarken` / `bgGrain` in its `frame.cfg`).
 
 ### Top-of-frame badge (`cfg.topTemplate`, 0.22+)
 
@@ -450,13 +451,15 @@ Storage: 2MB upload cap (pre-encoding). The clear button (`#signature-clear-btn`
 
 **Looks** are first-class meta-primitives, not a workshop sub-tab. The lookbar's LOOK chip (the dashed-border block above the four fine-tune chips) is the single one-tap entry to the entire preset library; clicking it opens the **Looks picker** (`#picker-look`) which contains the factory grid + user-saved list + save / share / paste-share-code actions in one cohesive panel. The workshop drawer no longer has a Library tab — workshop is for "deep adjust", LOOK is for "swap the whole vibe".
 
-**The chip's modified state** drives "you've forked this look" awareness. After `applyPresetByName(preset, label, opts)` runs, the cfg snapshot at that moment lives in `lookState.baseline` (LOOK_KEYS + showFields only — orthogonal asset choices like customLogo / customBg / collage are deliberately excluded from divergence detection so swapping a signature doesn't lie about the look having changed). `requestRender()` then calls `syncLookValueDisplay()` on every cfg-mutating event; `cfgDivergesFromBaseline(cfg, lookState.baseline)` is a shallow `LOOK_KEYS.every(k => cfg[k] == baseline[k])` (loose `==` so legacy share-codes' missing-additive-field landings don't read as drift). When divergence is detected, the chip surfaces a 1.6s breathing accent dot — the user can keep tweaking, save as a new preset, or apply another Look to reset.
+**The chip's modified state** drives "you've forked this look" awareness. After `applyPresetByName(preset, label, opts)` runs, the cfg snapshot at that moment lives in the photo's own `entry.look` (`{ name, baseline }`; `state.draftLook` when nothing is loaded; read through `activeLook()`) (LOOK_KEYS + showFields only — orthogonal asset choices like customLogo / customBg / collage are deliberately excluded from divergence detection so swapping a signature doesn't lie about the look having changed). `requestRender()` then calls `syncLookValueDisplay()` on every cfg-mutating event; `cfgDivergesFromBaseline(cfg, look.baseline)` is a shallow `LOOK_KEYS.every(k => cfg[k] == baseline[k])` (loose `==` so legacy share-codes' missing-additive-field landings don't read as drift). When divergence is detected, the chip surfaces a 1.6s breathing accent dot — the user can keep tweaking, save as a new preset, or apply another Look to reset.
 
 **Why LOOK is its own row, not a 5th lookchip**: the four fine-tune chips (Frame / Template / Aspect / Quality) are individual primitives in a stacked group with shared border + flush separators. LOOK is a meta-decision that *composes* those primitives, so giving it visual weight (Fraunces italic + ✦ glyph + dashed-then-solid border + accent backdrop) communicates the hierarchy: "this is the lead choice, the four below are how you twist it". Putting it as a 5th chip in the same group would flatten that hierarchy.
 
 **Picker delegation gotcha** (added 2026-05-09 from a wiring miss). The picker open/close click handler in `app.js` historically targeted `.lookchip[data-picker]` only. When LOOK shipped as `.lookbar-look[data-picker="look"]` (a different class on purpose — different visual rules), clicks on the LOOK chip were no-ops until the selector was extended to `.lookchip[data-picker], .lookbar-look[data-picker]`. **Rule for adding a new picker-triggering element**: grep `'\.lookchip'` across `app.js`, find every selector that filters chips, and explicitly add the new class. Three places need it today: the click-binder, the close-state cleanup (clearing `data-open`), and the resize-time anchor lookup. If any of those is missed the chip silently misbehaves (no open / stale open state / mis-positioned popover). The same trap shape is documented for cfg fields in the cfg-field checklist below — both cases are "old surfaces hardcoded a class/list and didn't notice when a sibling joined".
 
 **Mobile** (≤700px): the lookbar grid is 4 rows (`44px 44px 44px 44px`) as of 1.1 — LOOK strip (row 1, full-width) / **Compose strip (row 2, full-width)** / [import + chips] (row 3) / [export + ZIP] (row 4). The +52px height (lookbar grew from 148px to 200px content + safe-area) is the cost for putting Compose at one thumb-tap, same precedent as LOOK earned its +44px in 0.18 for the same reason. Trajectory has been: 0.17 = 104px (2 rows), 0.18 = 148px (3 rows + LOOK), 1.1 = 200px (4 rows + Compose). Workshop stays exiled to a topbar pill — it's occasional deep-config, not per-photo.
+
+**Phone roll and landscape (1.16.4).** Portrait phones show the roll as a strip above the lookbar (44px thumbnails, `#rail-pos` count, `#rail-remove`); `body[data-roll]` hides it when nothing is loaded. In landscape (`max-height: 500px`) the lookbar becomes a 232px left column and the roll a right column, so `--lookbar-h` is 0 there. The status bar is a toast on phones (`statusbar.dataset.toast`). In Compose and Seal the controls share the stage: stacked under the picture in portrait, a 288px right column in landscape. `stageRoom(stage)` in app.js is the one place that works out what is left for the picture; anything new pinned to that stage must be subtracted there or it will cover the photo.
 
 **Save / share / paste flow** (single panel, no dialogs):
 - ✚ Save — prompt for name, snapshot cfg via `presetFromCfg(activeCfg(), { includeCustomLogo: true })`, write to `localStorage['phototools.presets']`, then `setLookActive` adopts the just-saved preset as the current applied look (so the modified-pulse clears immediately).
@@ -490,6 +493,8 @@ Schema:
 
 **Schema v:1 stays additive.** New fields like `radiusOverride` / `captionForceOverlay` are introduced without bumping `v` — old presets / share-codes that don't carry them simply default to null / false on apply, so backwards compat holds. Bump to `v: 2` only when changing the *meaning* of an existing field or when removing a field whose absence used to imply something different.
 
+**Applying a look starts from defaults (1.16.4).** `applyPresetToCfg` writes every LOOK_KEYS field: fields the preset lacks get the frame's default (`lookDefaults(frame)`), never the photo's previous value. Before that, the same look gave different results depending on what the photo had been through. Seal, custom background, crop, rotation, collage and typed EXIF are left alone.
+
 **Apply scope**: applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports inherit, but **does not** mutate other already-loaded photos. Users propagate via "Apply frame to all" if needed (matches the existing one-look-many-photos flow).
 
 **Hash boot**: `applyHashPresetIfPresent()` runs once after `loadBundle()` — decodes `#p=…`, applies to draftCfg, `history.replaceState`'s the hash away (so refresh doesn't reapply, and the URL doesn't leak into the user's next share). Auto-apply, no confirmation dialog. Decode failure surfaces `status.presetHashBad`.
@@ -510,7 +515,7 @@ Adding / editing a factory preset:
 - `captionForceOverlay` likewise.
 - `topTemplate` + `captionOverlayTextLift` (0.22) were unlocked as new cfg+UI knobs specifically because the curated `torn-paper-stack` preset wanted "FUJIFILM · X-T5" at the top and `film-35-stack` wanted the watermark lifted 32px from the bottom edge — neither was reachable before, so both knobs landed first, then the seeds.
 
-**0.22.0 preset rework**: the library was cut from 7 generic seeds (`film-35-authentic`, `magazine-editorial`, `hasselblad-tribute`, `leica-side-rail`, `kodak-professional`, `polaroid-classic`, `frosted-classic`) to 4 tuned ones — `frosted-noir-stack`, `torn-paper-stack`, `film-35-stack`, `film-mf-print`. The old seeds were "frame × template combinations with mostly-default knobs"; the new ones each commit to a finished aesthetic (every LOOK_KEYS field set deliberately, every new knob exercised). User-saved presets in localStorage are untouched.
+**0.22.0 preset rework**: the library was cut from 7 generic seeds to a few tuned ones that each commit to a finished aesthetic (every LOOK_KEYS field set deliberately). Six ship today; `FACTORY_PRESETS` is the list. User-saved presets in localStorage are untouched.
 
 ### Custom background image (`cfg.customBg`)
 
@@ -566,6 +571,8 @@ Reasons each mode looks different from the others:
 
 **Performance — low-res drag rendering + GPU compositor handles**: while any handle is being dragged (or the rot slider thumb is being moved), `COMPOSE.isDragging = true` and `CR.renderPreview` is invoked with `customScale: 0.2` instead of the default `PREVIEW_SCALE: 0.5`. The canvas drawing buffer drops from ~720×1280 (922K px) to ~288×512 (147K px) — ~6.3× pixel reduction — and per-frame render time falls from 50-80ms range into the 10ms range, restoring 60fps drag feel. `cfg` is resolution-independent (crop normalized 0..1, padding in base-1440 px, rotation in degrees) so geometry stays correct across scales; only sharpness differs during drag. On `pointerup` a 120ms settle timer fires one full-scale re-render. Independently, all handle positioning uses `style.transform = translate3d(...)` (not `style.left/top`) and `will-change: transform` is set on every handle — promotes each to its own compositor layer so position updates skip layout + paint and stay GPU-side.
 
+**Drag geometry never depends on the painting scale (1.16.4).** Layout, handles and pointer maths always use `COMPOSE_SCALE_REST`; only the painted canvas drops to 0.2. `stageScale` is frozen during a drag (refitting mid-drag moves the picture under the finger), and a crop drag keeps the view still, showing the new rect in `#compose-crop-live` until release. Pad bars follow the photo edge they touch: pulling the top bar down widens the top margin. The dialog commits to the photo it was opened for (`COMPOSE.entry`), not to whichever is active at Apply.
+
 **`frame.minPadding` soft warnings**: each frame def can declare `{ top?, right?, bottom?, left? }` in base-1440 px (e.g. film-35: `{ top: 70, bottom: 90 }` for sprocket rows; slide-mount: `{ top: 100, right: 80, bottom: 120, left: 80 }` for the leather bevel). When the user's padding on an edge dips below the recommended minimum:
 - a soft red dashed band appears on that edge of the canvas (in the warning region)
 - the corresponding bench number turns red
@@ -600,7 +607,7 @@ Common mobile UX choices (apply across all three modes):
 
 Touch-coarse rules (`@media (pointer: coarse)`) further enlarge crop corner / edge / pad / rot handles for any pointer:coarse device regardless of width — that block is independent of the mobile media query and applies to touch-capable laptops too.
 
-**Arbitrary rotation**: the engine has always supported any rotation degree (`R.inscribedSafeArea(bm, rot)` returns the rotation-aware safe area + `srcRectFromCropRotation` handles arbitrary angles in `compose()`). Compose just exposes this through the rotation knob — `Shift` flips from 90° snap to 1° steps. Crop is normalized in the rotation-dependent inscribed safe area as before, so a small visual discrepancy can appear at non-90° angles between the ghost (full rotated source bbox) and the actually-croppable region (inscribed safe area) — the user gets the intuition; the engine clamps the math at render time.
+**Arbitrary rotation**: the engine accepts any rotation degree (`R.inscribedSafeArea(bm, rot)` returns the rotation-aware safe area + `srcRectFromCropRotation` handles arbitrary angles in `compose()`). Compose exposes it as a -180..180 slider in 0.5° steps plus ±90° buttons. Crop is normalized in the rotation-dependent inscribed safe area, so at non-90° angles the ghost (full rotated source bbox) is larger than the croppable region; the engine clamps at render time.
 
 ### Rotation (`cfg.rotation`)
 
@@ -729,6 +736,8 @@ Pool size = `min(3, hardwareConcurrency - 1)`. If `new Worker()` throws (file://
 
 Errors don't abort either path — they collect into `_errors.txt` inside the ZIP and surface in the modal's error list.
 
+**Workers cannot decode SVG (1.16.4).** Chrome has no SVG image decoder in workers, so `createImageBitmap(svgBlob)` always rejects there: from the day the pool really started (1.12.0) batch exports lost their captions, badges and SVG seals. Workers now ask the main thread: `rasterize()` posts `{type:'raster'}`, exporter.js draws the SVG and transfers an ImageBitmap back. Any job that fails, or whose worker dies, is redone on the main thread. Same-named photos get `_2`, `_3` in the ZIP instead of overwriting each other, and each photo's EXIF parse (`entry.exifReady`) is awaited before it is rendered.
+
 ### Progress modal (`public/progressModal.js` + `<dialog id="export-modal">`)
 
 A native `<dialog>` is the host. The controller exposes a stage-based API consumed only by `exporter.js`:
@@ -809,7 +818,7 @@ Gallery refresh lists `<prefix>/_thumbs/`, derives each original key by strippin
 
 **Share URL semantics** (`#s3=<base64url(JSON)>`):
 - Bundles the full config object including read/write credentials. The UI surfaces a hard warning on copy ("此链接含读写凭证") so the user isn't surprised.
-- Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash from the URL via `history.replaceState` → auto-opens the modal on the Gallery tab → triggers `refreshGallery()`.
+- Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash from the URL via `history.replaceState` → opens the gallery pane (it replaces the canvas; the modal is configuration only) → triggers `refreshGallery()`.
 - Coexists with `#p=` preset-share independently — they're separate boot calls. Cannot combine both in one URL.
 
 **Provider quirks (handled in `resolveEndpoint` + `signingRegion`)**:
@@ -824,7 +833,7 @@ Gallery refresh lists `<prefix>/_thumbs/`, derives each original key by strippin
 - For files >50MB AWS S3 recommends multipart; we don't implement it. Single-file PUT works up to several hundred MB on modern browsers but stalls if the connection drops mid-stream.
 - Thumbnail is generated client-side via `createImageBitmap` → OffscreenCanvas.convertToBlob; if the source can't be decoded (corrupt JPEG, unsupported format) the upload aborts before the original PUT so the bucket never ends up with an original-without-thumbnail.
 
-**Export-original button** (`Exporter.exportOriginal(entry)` in `public/exporter.js`): a third button in the lookbar export group (`#export-original-btn`, label "RAW"). Bypasses `compose()` entirely and just streams `entry.file` through the same `triggerDownload` helper as framed exports. Useful in the cloud-pull workflow ("get my photo back unedited") but works on any rail entry.
+**Original download** exists only in the cloud gallery. There is no "RAW" button in the export group.
 
 ### PWA / offline (`public/service-worker.js` + `public/manifest.json`)
 
@@ -850,6 +859,8 @@ Net effect: deploy lands → user navigates → browser fetches HTML from origin
 **Bumping the cache**: when you change shell behavior (new precache asset, change to render pipeline that breaks compat with old cached files), bump `CACHE_VERSION` in `service-worker.js`. The activate handler purges caches that don't match. **Pre-commit check (twice-missed trap)**: if `git diff --name-only` for the commit touches ANY precached file (index.html, any `public/*.js`/`*.css`, frames/*, vendored libs), the same commit must bump `CACHE_VERSION` — the 1.13.0–1.16.0 run shipped four shell-changing commits without a bump, so previously-installed SWs served stale/mixed assets during local acceptance and the user re-reported an already-fixed bug.
 
 **Upgrade UX**: the install handler does **not** call `skipWaiting()` automatically — silently swapping JS mid-session leads to weird half-loaded states. Instead, when `app.js` detects a `installed` SW waiting (via `registration.updatefound` + `statechange`), it surfaces the `#update-banner` ("New version available · Refresh"). Click → `waitingSw.postMessage({type:'SKIP_WAITING'})` → SW activates → `controllerchange` fires → page reloads cleanly. There's a `message` listener in the SW that translates that postMessage into `self.skipWaiting()`.
+
+**Reload only on request (1.16.4).** `controllerchange` also fires when the very first SW claims the page. Reloading there threw away photos imported in the first seconds of a first visit, so the page reloads only after the user pressed Refresh (`updateRequested`).
 
 **Dev caveat**: the SW caches files aggressively. During development run with DevTools "Update on reload" enabled, or unregister the SW via DevTools → Application → Service Workers. Otherwise edits to `app.js` etc. won't show up until the next stale-while-revalidate cycle completes.
 
@@ -901,7 +912,7 @@ If the source has no EXIF (social-platform-stripped images), the function silent
 2. `loadBundle()` → `CR.loadAssets()` → fetches `logos.json` + `fonts.css` in parallel. Stored on `state.logos` / `state.fontFaceCss`.
 3. UI is interactive immediately. No file loaded yet → `state.draftCfg` accepts slider tweaks; first imported photo inherits.
 4. On file import: `mergeFiles()` clones `activeCfg()` per new file (with empty `exifOverride`) and assigns. `selectFile(idx)` runs `ExifIO.parseExif(file)` once per photo, caches `f.normalized`, syncs controls.
-5. Slider/seg/EXIF input → write to `activeCfg()` → `requestRender()` (debounced 40ms) → `renderPreview()` to the on-screen `<canvas>`.
+5. Slider/seg/EXIF input → write to `activeCfg()` → `requestRender()` (one render per animation frame) → `renderPreview()` to the on-screen `<canvas>`.
 
 ## Extending
 
@@ -940,8 +951,9 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 
 ## Pitfalls discovered during build
 
+- **Fallbacks and per-job failures must be visible, and batch output must be compared with single output.** The batch pool once never started (1.12.0 note below), and once it did, its captions silently went missing for months because the SVG failure was swallowed by a try/catch. When touching export, render the same photos through both paths and diff the pixels; "the ZIP downloaded" proves nothing.
+- **Two copies of "is this a phone?" drift.** Compose had a private `isMobileViewport` narrower than the CSS query, so landscape phones got the phone CSS with the desktop crop logic. JS uses `PHONE_QUERY` (app.js), identical to the media query in styles.css.
 - **Content-anchored CSS-block removal can silently take a SHARED rule that physically sits inside the range.** When deleting a feature's CSS by splicing from one comment-anchor to another (e.g. the 1.10.7 crop-modal removal spliced "Crop modal — darkroom enlarger" → "EXIF GPS row"), a base/shared rule authored inside that block disappears as collateral. The crop-modal section happened to contain the shared `.modal-x` base rule (the circular ✕ used by *every* modal head), so removing the crop CSS unstyled all 6 modal close buttons across the app — only surfaced weeks later when a user opened the changelog modal and saw a default browser box. The splice's region-safety check confirmed the range *contained* crop selectors but didn't check it *also* contained selectors used elsewhere. **Before splicing out a feature's CSS block, grep the to-be-removed range for any selector referenced outside that feature** (shared primitives like `.modal-x`, `.btn`, `.chip`, base form rules). If found, hoist it out first. Contextual overrides that assume a base (`.export-modal-head .modal-x { width: 36px }`) are a tell that a base rule exists somewhere and must survive.
-- **`data/old.jpg` has no embedded EXIF** — the reference is already a processed image. Expect parse to return empty fields for it.
 - **WeChat / social-platform images have zero EXIF** — those platforms strip all metadata on upload/download. The frontend detects all-empty normalized EXIF and shows a `#exif-warn` banner. If a user reports "EXIF lost," this is the top suspect.
 - **`LensModel` may be absent while `LensInfo` is present.** Many cameras (notably some Sony/Fujifilm bodies + third-party lenses, and any social-platform-stripped image that retained the LensInfo array) write `LensInfo: [minFocal, maxFocal, minMaxAp, maxMaxAp]` but no `LensModel` string. `normalizeExif` falls back to `lensInfoToModel(LensInfo)` and synthesizes `"18-50mm F2.8"` / `"50mm F1.4"` / `"24-70mm F2.8-4"` so the lens chip still surfaces something. Lens **brand** can't be derived from numbers alone, so `lensMake` stays empty and no lens-brand logo is rendered in this fallback case.
 - **`exif.flashFired` is the canonical flag**, not `exif.flash`. exifr emits `Flash` as a string (`"Flash fired"`), an object (`{ Fired: true, ... }`), or a numeric byte depending on source — `flashWasFired()` in `public/shared/render.js` collapses all three into the boolean `flashFired`. The string `flash` field is kept for display compatibility but templates should gate on `flashFired`.
@@ -976,4 +988,4 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 - RAW inputs are not supported.
 - `brand-logo` template renders the brand as text when no SVG slug matches — bundle more SVGs to expand coverage.
 - Job batching is in-memory only; for very large batches (50+ photos at original quality) the browser may run out of memory.
-- No automated test suite; verify changes by browser smoke (load → preview → export single → export batch → check EXIF round-trip).
+- `npm test` covers Chrome only: no Safari, Firefox or real phones, no HEIC, pinch, cloud, Compose or Seal dialogs.

@@ -23,9 +23,9 @@ Pick a seed · fork it in the workshop · share by URL. 100% in the browser.
 
 ---
 
-photo-tools is a photo-finishing engine that lives entirely in your browser. Drop in a photo (JPEG / PNG / HEIC), pick one of seven finishing aesthetics — silver darkroom print, mounted Kodachrome slide, 35mm negative with sprocket holes, torn paper edge, frosted-glass card, gallery passe-partout, instant print — then either keep the seed as-is or open the workshop and rewrite every render parameter yourself. A "look" is just a JSON snapshot, so you save your own, share by `#p=...` URL, and back-load via a personal S3 / R2 / OSS bucket if you want. Nothing leaves your device unless you ask it to.
+photo-tools is a photo-finishing engine that lives entirely in your browser. Drop in a photo (JPEG / PNG / HEIC), pick one of eight finishing aesthetics — silver darkroom print, mounted Kodachrome slide, 35mm negative with sprocket holes, torn paper edge, frosted-glass card, gallery passe-partout, instant print, two-ink halftone — then either keep the seed as-is or open the workshop and rewrite every render parameter yourself. A "look" is just a JSON snapshot, so you save your own, share by `#p=...` URL, and back-load via a personal S3 / R2 / OSS bucket if you want. Nothing leaves your device unless you ask it to.
 
-## 7 finishing aesthetics, one engine
+## 8 finishing aesthetics, one engine
 
 These are not skins. Each one is a tuned starting point — every render parameter (frame · template · padding · radius · caption placement · top-badge · grain · shadow · …) is reachable from the workshop and capturable into your own LOOK.
 
@@ -51,13 +51,13 @@ These are not skins. Each one is a tuned starting point — every render paramet
 ## The 30-second loop
 
 1. **Drop a photo onto the canvas.** EXIF gets parsed automatically; HEIC transcodes in the browser via a lazy-loaded libheif wasm shim, so iPhone shots work without conversion.
-2. **Pick a LOOK** from the picker (or paste a `#p=` share-code from a friend). Five tuned seeds ship with the app; user-saved presets list right below.
+2. **Pick a LOOK** from the picker (or paste a `#p=` share-code from a friend). Six tuned seeds ship with the app; user-saved presets list right below.
 3. **Export.** Single photo → JPEG / PNG; batch → ZIP via a web-worker pool. EXIF round-trips intact (Make / Model / focal / aperture / shutter / ISO / lens / date / GPS).
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/01-desktop-main.png" alt="Main canvas with photo loaded" /></td>
-    <td width="50%"><img src="docs/screenshots/02-desktop-look-picker.png" alt="LOOK picker open with 5 factory seeds" /></td>
+    <td width="50%"><img src="docs/screenshots/02-desktop-look-picker.png" alt="LOOK picker open with the factory seeds" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Main canvas — sidebar / canvas / filmstrip</sub></td>
@@ -69,7 +69,7 @@ These are not skins. Each one is a tuned starting point — every render paramet
 
 The product model is **engine + community look library**, not "fixed frames + a few sliders". When a seed isn't quite your photo's vibe, the workshop opens with every knob the engine exposes: corner radius, caption-inside-photo with sub-pixel lift, torn-paper jitter/density/edge, vintage-print age scalar, top-of-frame badge picker, custom background image, drop-shadow tuple, and a freely-placed seal/signature you drag anywhere on the composition (onto the photo or into the frame margin) with rotation, horizontal flip and blend modes. Every change becomes a new LOOK you can save, share by URL, or apply to the whole rail.
 
-And adjusting is proofing, darkroom-style: grip any knob and the workshop itself dims away so the photo takes the light — the value floats over the canvas, an amber hairline outlines the exact region you're changing, and the drag renders at 60fps. Hold ◐ to flip back to how the photo looked when you opened the bench; press ◫ to sweep the last knob into a four-stop test strip on a single sheet and tap the band you like.
+And adjusting is proofing, darkroom-style: grip any knob and the workshop itself dims away so the photo takes the light — the value floats over the canvas and the drag renders at 60fps. Hold ◐ to flip back to how the photo looked when you opened the bench; press ◫ to sweep the last knob into a four-stop test strip on a single sheet and tap the band you like.
 
 <table>
   <tr>
@@ -117,7 +117,7 @@ A LOOK is a base64url-encoded JSON snapshot. Copy `#p=<code>`, send it as a chat
 | Axis | What's there |
 |---|---|
 | **Frames** | 8 hand-tuned styles in 5 families — Editorial (`frosted-noir`) · Gallery (`gallery-white`) · Instant (`instax` · `torn`) · Film (`film-35` · `film-mf` · `slide-mount`) · Print (`halftone` — two-ink riso screen with ink / paper / pitch / grain / angle / shape / tone knobs) |
-| **Captions** | 11 templates in 4 grammars — Spec (`minimal-text` · `tech-stack` · `spec-grid` · `spec-rail`) · Brand (`brand-logo` · `brand-right`) · Editorial (`wordmark` · `headline`) · Stamp (`date-lens` · `slate` · `passport`) |
+| **Captions** | 9 templates in 4 grammars — Spec (`minimal-text` · `tech-stack`) · Brand (`brand-logo` · `brand-right`) · Editorial (`wordmark` · `headline`) · Stamp (`date-lens` · `slate` · `passport`) |
 | **Engine** | Every render parameter UI-reachable + preset-capturable · LOOK seeds as first-class entries · `#p=<code>` share-link round-trip |
 | **Input** | JPEG / PNG / HEIC (libheif lazy-loaded) · auto EXIF · `LensInfo` → lens-model fallback · per-photo manual override |
 | **Output** | Single + batch (web-worker pool) · JPEG / PNG · EXIF round-trip preserved · RAW pass-through from cloud gallery |

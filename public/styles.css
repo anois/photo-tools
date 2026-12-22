@@ -35,6 +35,7 @@ html, body { margin: 0; padding: 0; height: 100%; }
   --f-display: 'Fraunces', 'New York', Georgia, serif;
   --f-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --f-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  --f-stamp: 'Special Elite', var(--f-mono);
 
   /* Geometry */
   --r-sm: 4px;
@@ -335,7 +336,7 @@ kbd {
   margin-top: 6px;
   padding: 6px 8px;
   border-radius: 6px;
-  font: 400 11px/1.45 var(--f-sans);
+  font: 400 11px/1.45 var(--f-ui);
   color: var(--text-dim);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
@@ -1812,7 +1813,7 @@ input[type="range"]::-moz-range-thumb {
    the map, but Gaode's pastel land-cover plus that filter washed everything
    into a near-uniform dark grey — labels became unreadable. Trust the
    tile's native palette. */
-.geo-map.leaflet-container { background: #f1ece2; font-family: var(--f-sans); }
+.geo-map.leaflet-container { background: #f1ece2; font-family: var(--f-ui); }
 /* Leaflet ships `mix-blend-mode: plus-lighter` on tile imgs as a workaround
    for a Chromium-2016 subpixel-seam bug (crbug 600120). The bug is long-
    gone but the workaround still ships — and on any non-white backdrop it
@@ -2817,10 +2818,20 @@ input[type="range"]::-moz-range-thumb {
   justify-content: center;
   gap: 14px;
   color: var(--text-dim);
-  pointer-events: none;
   padding: 40px;
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 .empty[hidden] { display: none; }
+.empty:hover .empty-title { color: var(--text); }
+.empty:focus-visible { outline: 1px solid var(--accent-line); outline-offset: -12px; }
+.empty-sub-touch { display: none; }
+@media (hover: none) {
+  .empty-sub-touch { display: inline; }
+  .empty-sub-drop { display: none; }
+}
 .empty-aperture {
   color: var(--accent);
   opacity: 0.55;
@@ -3021,6 +3032,10 @@ input[type="range"]::-moz-range-thumb {
   background: var(--accent);
   box-shadow: 0 0 12px var(--accent-glow);
 }
+
+/* Position + remove. Phones only: on desktop the head counts and the
+   right-click menu removes. */
+.rail-tools { display: none; }
 
 .rail-empty {
   display: flex;
@@ -4343,13 +4358,13 @@ body {
          row 3 — [import + chips]
          row 4 — [export + ZIP]
        Each row is 44px to hit the WCAG touch-target floor. Total content
-       200px (8 padding + 4×44 + 3×8 gap + 0) plus safe-area-inset for
-       home-indicator devices. The +52px cost over 1.0 is the price for
+       209px (1 border + 8 padding + 4×44 + 3×8 gap) plus safe-area-inset
+       for home-indicator devices. The +52px cost over 1.0 is the price for
        putting Compose (per-photo crop / rotate / margin tool) at one
        thumb-tap from the photo — same precedent as LOOK earned its +44
        in 0.18. Workshop stays exiled to a topbar pill since it's
        occasional deep-config, not per-photo. */
-    --lookbar-h: calc(200px + max(8px, env(safe-area-inset-bottom)));
+    --lookbar-h: calc(209px + max(8px, env(safe-area-inset-bottom)));
   }
   body {
     /* On phones, the lookbar reverts to a bottom sheet so the workspace
@@ -4377,11 +4392,54 @@ body {
   .workshop-pill-mobile { display: inline-flex; }
 
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
+  /* The roll is a strip under the photo: tap to jump, position and remove
+     at its end. Nothing to show before the first import. */
   .pane-rail { display: none; }
+  body[data-roll="on"] .pane-rail {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .rail-head, .rail-foot { display: none; }
+  .rail-items {
+    flex-direction: row;
+    min-width: 0;
+    padding: 4px 10px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .rail-items::-webkit-scrollbar { display: none; }
+  .rail-item { flex: 0 0 44px; height: 44px; }
+  .rail-item.active::before { top: auto; right: 0; width: auto; height: 3px; }
+  .rail-tools {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding-right: max(4px, env(safe-area-inset-right));
+  }
+  .rail-pos {
+    font: 500 11px/1 var(--f-mono);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .rail-remove {
+    display: grid;
+    place-items: center;
+    width: 44px; height: 44px;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+  }
 
   .pane-canvas{ padding: 12px; }
+  .canvas-stage { padding: 0; }
+  /* The chips right below say the same; up here it would cover the photo. */
+  .canvas-frame-badge { display: none; }
   .file-drop-hint-desktop { display: none; }
 
   /* Lookbar becomes a bottom sheet: 4-row grid in 1.1+.
@@ -4491,7 +4549,7 @@ body {
   .lookchip { flex: 1; padding: 11px 8px; min-width: 0; min-height: 44px; }
   .lookchip-icon { width: 18px; height: 12px; }
   .lookchip-key { font-size: 7.5px; letter-spacing: 0.14em; }
-  .lookchip-value { font-size: 12px; max-width: none; }
+  .lookchip-value { font-size: 12px; max-width: 100%; }
   .lookchip-caret { display: none; }
   .lookchip[data-open="true"]::after {
     /* Underline rule replaces the right-edge accent for horizontal mobile. */
@@ -4620,8 +4678,32 @@ body {
   .btn { padding: 13px 14px; font-size: 13px; min-height: 44px; }
   .btn-ghost { padding: 10px 14px; font-size: 11px; min-height: 38px; }
 
-  /* No statusbar on phone — handled by --statusbar-h: 0 above + this hide */
-  .statusbar { display: none; }
+  /* No status bar on phones: the same element becomes a toast under the
+     topbar, visible while setStatus() has something to say. */
+  .statusbar {
+    position: fixed;
+    z-index: 90;
+    top: calc(var(--topbar-h) + 10px);
+    left: 50%;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    height: auto;
+    min-height: 36px;
+    padding: 9px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    background: var(--bg-elev);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    transform: translate(-50%, -8px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
+  }
+  .statusbar[data-toast="on"] { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+  .statusbar.err { border-color: var(--accent); background: var(--bg-elev); animation: none; }
+  .statusbar-spacer, .statusbar-hints { display: none; }
+  #status { line-height: 1.4; color: var(--text); }
 
   /* ── Changelog modal: bottom sheet on phone ─────────────────────── */
   .changelog-modal {
@@ -4702,7 +4784,7 @@ body {
   .lookbar { padding: 8px 10px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .lookbar-import-glyph { width: 18px; height: 18px; }
   .lookchip { padding: 10px 6px; gap: 6px; }
-  .lookchip-icon { width: 16px; height: 11px; }
+  .lookchip-icon { display: none; }   /* room for a five-character frame name */
   .lookchip-key { font-size: 7px; letter-spacing: 0.12em; }
   .lookchip-value { font-size: 11.5px; }
   .topbar-meta .topbar-pill { width: 32px; height: 30px; }
@@ -4713,32 +4795,62 @@ body {
   .picker-title { font-size: 18px; }
 }
 
-/* Landscape-phone refinement: a 112px lookbar still eats ~28% of a
-   390px-tall landscape viewport. Compress button heights from 44 to
-   38px so the bar stays usable but shrinks to ~92px. Touch targets
-   slightly under the 44px floor on the lookbar specifically —
-   acceptable trade because (a) landscape is transient on phones,
-   (b) two-handed grip improves finger accuracy, (c) the alternative
-   is having no canvas at all. iPad's landscape height is always ≥768,
-   well above 500, so iPad doesn't match. */
+/* Landscape phone: height is the scarce axis, so the controls stand in a
+   column on the left and the photo gets the full height beside them. The
+   roll turns into a column on the right. */
 @media (max-height: 500px) and (orientation: landscape) {
-  :root { --lookbar-h: calc(92px + max(4px, env(safe-area-inset-bottom))); }
-  .lookbar {
-    grid-template-columns: 38px 1fr;
-    grid-template-rows: 38px 38px;
-    padding: 4px 14px;
-    gap: 4px;
+  :root {
+    --lookbar-h: 0px;
+    --lookbar-w: calc(232px + env(safe-area-inset-left));
   }
-  .lookbar::before { top: 3px; }
-  .lookbar-import-group { display: contents; }
-  .lookbar-import-cloud { display: none; }
-  .lookbar-import { width: 38px; height: 38px; }
-  .lookbar-import-glyph { width: 18px; height: 18px; }
-  .lookchip { padding: 6px 6px; min-height: 38px; }
-  .lookchip-key { font-size: 7px; letter-spacing: 0.1em; }
-  .lookchip-value { font-size: 11px; }
-  .export-btn { height: 38px; font-size: 11.5px; padding: 0 10px; }
-  .export-btn-secondary { padding: 0 10px; }
+  body { grid-template-rows: var(--topbar-h) minmax(0, 1fr); }
+  .workspace {
+    margin-left: var(--lookbar-w);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .lookbar {
+    top: var(--topbar-h);
+    right: auto;
+    width: var(--lookbar-w);
+    height: auto;
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-rows: 44px 44px auto 44px;
+    align-content: start;
+    gap: 6px;
+    padding: 6px 10px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    border-top: 0;
+    border-right: 1px solid var(--line-strong);
+    border-radius: 0;
+    overflow-y: auto;
+  }
+  .lookbar::before { display: none; }
+  .chip-group { grid-row: 3; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+  .chip-group .lookchip + .lookchip { border-left: 0; }
+  .chip-group .lookchip:nth-child(even) { border-left: 1px solid var(--line); }
+  .chip-group .lookchip:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .lookbar-import { grid-row: 4; grid-column: 1; }
+  .export-group { grid-row: 4; grid-column: 2; }
+  .export-btn, .export-btn-secondary { min-width: 0; padding: 0 8px; font-size: 12px; }
+
+  body[data-roll="on"] .pane-rail {
+    flex-direction: column;
+    width: calc(60px + env(safe-area-inset-right));
+    padding-right: env(safe-area-inset-right);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  .rail-items { flex-direction: column; padding: 8px; overflow: hidden auto; }
+  .rail-item.active::before { top: 0; right: auto; width: 3px; height: auto; }
+  .rail-tools { flex-direction: column; padding: 4px 0 0; }
+
+  .picker, .picker-narrow {
+    left: var(--lookbar-w);
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - var(--topbar-h));
+  }
 }
 
 /* =========================================================
@@ -5087,6 +5199,20 @@ body {
   pointer-events: none;
 }
 .compose-handles > * { pointer-events: auto; }
+
+/* Crop rect while a handle is dragged. The view holds still, so this shades
+   what is about to be cut. The stage's drop-shadow filter is off meanwhile:
+   it would have to trace the 9999px shade. */
+.compose-crop-live {
+  position: absolute; display: none;
+  outline: 1px solid rgba(212,165,116,0.9);
+  box-shadow: 0 0 0 9999px rgba(8,6,4,0.62);
+}
+.compose-handles > .compose-crop-live { pointer-events: none; }
+.compose-stage-inner.is-cropping { filter: none; }
+.compose-stage-inner.is-cropping .compose-crop-live { display: block; }
+/* Fingers drag things in here; never let the browser claim the gesture. */
+.compose-stage-inner, .compose-aperture-shell { touch-action: none; }
 
 /* Crop corner brackets — sit on the photo's edge, inside the frame paper */
 .compose-crop-corner {
@@ -7606,4 +7732,43 @@ input.compose-vnum, .compose-vnum {
     width: 20px;
     height: 20px;
   }
+}
+
+/* Compose + Seal on phones: while cropping, the photo takes the stage except
+   for the mode pills. (JS sizes the stage-inner to the framed canvas inline,
+   which is much smaller, hence !important.) */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .compose-stage.aperture-active .compose-stage-inner {
+    width: calc(100% - 78px) !important;
+    align-self: flex-start;
+  }
+}
+
+/* Landscape phone: controls stand in a column on the right, as wide as the
+   padding stageRoom() subtracts; the pills move to the left edge. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .compose-stage {
+    --side: 288px;
+    padding-left: calc(80px + env(safe-area-inset-left));
+    padding-right: calc(var(--side) + env(safe-area-inset-right));
+    justify-content: center;
+  }
+  .seal-stage { padding-left: env(safe-area-inset-left); }
+  .compose-stage.aperture-active .compose-stage-inner { width: 100% !important; }
+  .compose-mode-pills { right: auto; left: calc(8px + env(safe-area-inset-left)); gap: 2px; }
+  .compose-aspect-bar,
+  .compose-rot-bar,
+  .compose-mobile-pad-strip,
+  .compose-mobile-actions {
+    position: absolute;
+    right: env(safe-area-inset-right);
+    width: var(--side);
+    border-left: 1px solid var(--c-ink-3);
+  }
+  .compose-aspect-bar,
+  .compose-rot-bar,
+  .compose-mobile-pad-strip { top: 0; bottom: calc(56px + max(10px, env(safe-area-inset-bottom))); border-top: 0; align-content: start; overflow-y: auto; }
+  .compose-aspect-bar { align-items: flex-start; }
+  .compose-aspect-seg { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .compose-mobile-actions { bottom: 0; }
 }

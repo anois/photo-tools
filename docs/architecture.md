@@ -11,7 +11,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │                                                                              │
 │  HTML index → <script> vendored libs (exifr, piexif, jszip)                  │
 │             → <script> shared/render.js   (layout + caption SVG + helpers)   │
-│             → <script> frames/<name>.js   (7× one per style; self-register)  │
+│             → <script> frames/<name>.js   (8× one per style; self-register)  │
 │             → <script> exifio.js          (parse + write JPEG EXIF)          │
 │             → <script> heic.js            (lazy libheif-js shim — HEIC→JPEG) │
 │             → <script> geopicker.js       (lazy Leaflet shim — GPS picker)   │
@@ -37,7 +37,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`) | live UI preview while the user adjusts sliders |
 | `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-resolution export, returns a Blob |
 
-Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)) — `compose()` is mirrored verbatim there. Pool size = `min(3, hardwareConcurrency - 1)`; fallback to main-thread looping if `new Worker()` throws.
+Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); `compose()` is mirrored there. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG seals. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
 
 Browser GPU does the heavy lifting:
 
@@ -46,7 +46,7 @@ Browser GPU does the heavy lifting:
 - `ctx.shadowBlur` for the floating-card shadow under the rounded foreground is GPU
 - `canvas.toBlob('image/jpeg', q)` / `OffscreenCanvas.convertToBlob` for encoding
 
-Captions are rendered as SVG (via `R.buildCaptionSvg`) and rasterized via `createImageBitmap(svgBlob)` → `drawImage`. Same SVG markup is used in main thread and worker — one source of truth in [`public/shared/render.js`](../public/shared/render.js).
+Captions are rendered as SVG (via `R.buildCaptionSvg`), rasterized on the main thread through an `<img>` and drawn with `drawImage`. Preview, single export and batch export share the same markup — one source of truth in [`public/shared/render.js`](../public/shared/render.js).
 
 ### Caches (preview hot path)
 
@@ -91,7 +91,7 @@ Two storage paths:
 | Named local presets | `localStorage['phototools.presets']` | yes | long-term personal library |
 | Share code | URL hash `#p=<base64url-encoded-JSON>` | no | one-shot link to a friend |
 
-Schema v:1 stays additive — new fields are introduced without bumping `v`. Old presets / share-codes that don't carry a new field default it to null / false on apply. The version bumps only when an existing field's *meaning* changes.
+Schema v:1 stays additive — new fields are introduced without bumping `v`. A field that an old preset or share-code doesn't carry takes the frame's default on apply. The version bumps only when an existing field's *meaning* changes.
 
 Applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports inherit, but does not mutate other already-loaded photos. The user propagates via "Apply frame to all" if needed.
 
@@ -107,7 +107,7 @@ Applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports i
 
 Each frame style is a single self-contained file under [`public/frames/`](../public/frames/). It runs an IIFE on load and calls `R.registerFrame(name, definition)` to slot itself into the shared `FRAMES` registry. `shared/render.js` only holds the empty registry + `resolveFrame(name)` lookup — no frame data.
 
-The 7 shipped frames sit in 4 families:
+The 8 shipped frames sit in 5 families:
 
 | Family | Frame | Look |
 |---|---|---|
@@ -118,10 +118,11 @@ The 7 shipped frames sit in 4 families:
 | Film | `film-35` | solid `#100c08`, sprocket-hole rows top+bottom + cream "BRAND · ISOT · DX" edge print + EXIF-day frame number |
 | Film | `film-mf` | solid `#e8d7ab` (aged amber fiber paper), aged gelatin-silver-print decorate baked in (sepia tint, diagonal partial fade, corner vignette, 18 deterministic foxing spots) |
 | Film | `slide-mount` | solid `#e6dac0` cream cardstock with pebbled-leather pattern + deep-wine outer border + recessed photo aperture with embossed caption |
+| Print | `halftone` | the photo itself screened into two inks; no caption |
 
 A frame definition is `{ bg, textStyle, layout, shadowDefault, decorate? }`. Fields:
 
-- `bg.type` is `'frosted'` (blur the photo itself as background) or `'solid'` (solid color). For frosted, `bgDarken` / `bgGrain` are baked frame defaults; bg blur / brightness / saturation are cfg-overrideable.
+- `bg.type` is `'frosted'` (blur the photo itself as background) or `'solid'` (solid color). For frosted, blur / brightness / saturation / darken / grain are all cfg-overrideable.
 - `textStyle` is `'light'` or `'dark'` — picks default caption text color.
 - `layout` carries asymmetric layout options: `topPaddingBoost` / `bottomPaddingBoost` (vertical extension), `extraRightInset` (carves a strip out of the right for editorial layouts), `captionPrefer: 'right' | 'left' | 'top'` (overrides default bottom-priority caption routing).
 - `shadowDefault` is the drop-shadow tuple under the rounded foreground photo. cfg can override per photo.

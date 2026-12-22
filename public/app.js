@@ -10,6 +10,10 @@ const DEFAULT_FRAME = 'frosted-noir';
 // holds its complete render configuration (frame/aspect/template/padding/bg/
 // shadow/showFields/exif). Output format and quality stay global on `state`
 // because they apply uniformly to a batch.
+// The phone layout, same query as styles.css: portrait phones and any screen
+// shorter than 500px in landscape. Tablets stay on the desktop layout.
+const PHONE_QUERY = '(max-width: 700px), (max-height: 500px) and (orientation: landscape)';
+
 function defaultCfg() {
   const sd = R.FRAMES[DEFAULT_FRAME].shadowDefault;
   const base = {
@@ -112,6 +116,7 @@ const state = {
   files: [],            // { file, url, exif, normalized, cfg }
   activeIdx: -1,
   draftCfg: defaultCfg(),  // referenced via activeCfg() when no files are loaded
+  draftLook: null,
   format: 'jpeg',
   quality: 'standard',
   logos: null,
@@ -120,17 +125,13 @@ const state = {
   pendingRender: false
 };
 
-// LOOK system state — declared early so syncControlsFromCfg() (which boots
-// at module load, before the LOOK section runs) can safely reach for it.
-// Mutated by setLookActive() / applyPresetByName() further down. See the
-// "LOOK system" comment block for what each field means.
-const lookState = {
-  baseline: null,
-  label: null,
-  iconEmoji: null,
-  isFactory: false,
-  id: null
-};
+// Which look a photo carries: { baseline, label, iconEmoji, isFactory, id }.
+// Each photo entry has its own (`entry.look`); state.draftLook is the one the
+// next import starts from. null = no named look. See the "LOOK system" block.
+function activeLook() {
+  const f = state.files[state.activeIdx];
+  return (f ? f.look : state.draftLook) || null;
+}
 
 function activeCfg() {
   const f = state.files[state.activeIdx];
@@ -346,11 +347,12 @@ const pad2 = (n) => String(n).padStart(2, '0');
 // switch can re-render the bar without losing what message is currently up.
 let currentStatus = { key: 'status.ready', vars: null, mode: null };
 
+let statusToastTimer = 0;
 function setStatus(keyOrText, mode, vars) {
   // Back-compat: callers used to pass a literal string. If the argument is
   // not a known status key, render it raw and clear the persisted state so
   // a locale switch shows 'ready' instead of an outdated literal.
-  if (typeof keyOrText === 'string' && !keyOrText.startsWith('status.')) {
+  if (typeof keyOrText === 'string' && T(keyOrText, vars) === keyOrText) {
     els.status.textContent = keyOrText;
     currentStatus = { key: 'status.ready', vars: null, mode: mode || null };
   } else {
@@ -360,6 +362,14 @@ function setStatus(keyOrText, mode, vars) {
   }
   els.statusbar.classList.toggle('busy', mode === 'busy');
   els.statusbar.classList.toggle('err', mode === 'err');
+  // Phones have no status bar: there the same element is a toast, shown while
+  // it has something to say (styles.css). Errors nobody clears time out.
+  clearTimeout(statusToastTimer);
+  const idle = currentStatus.key === 'status.ready' && els.status.textContent === T('status.ready');
+  els.statusbar.dataset.toast = idle ? 'off' : 'on';
+  if (!idle && mode !== 'busy') {
+    statusToastTimer = setTimeout(() => { els.statusbar.dataset.toast = 'off'; }, 5000);
+  }
 }
 
 // Number + dim unit ('70 px' rendered as `70` strong + `PX` dim·smaller).
@@ -550,6 +560,9 @@ function renderRail() {
     const active = els.thumbRail.querySelector('.rail-item.active');
     if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+  document.body.dataset.roll = state.files.length ? 'on' : 'off';
+  const pos = document.getElementById('rail-pos');
+  if (pos) pos.textContent = `${Math.max(0, state.activeIdx + 1)} / ${state.files.length}`;
   els.railCount.textContent = pad2(state.files.length);
   els.countTotal.textContent = pad2(state.files.length);
   els.countCurrent.textContent = pad2(Math.max(0, state.activeIdx + 1));
@@ -608,6 +621,7 @@ async function doRender() {
   }
 }
 
+let refreshComposeChip = () => {};   // set by the Compose block below
 function requestRender() {
   // LOOK chip's "modified" pulse is driven by diffing cfg against the last-
   // applied preset's baseline. Every render request implies a cfg mutation
@@ -616,6 +630,7 @@ function requestRender() {
   // is loaded yet (then the early-return below skips the actual render but
   // we still want the chip's draft-cfg state to update).
   if (typeof syncLookValueDisplay === 'function') syncLookValueDisplay();
+  refreshComposeChip();
   if (state.activeIdx < 0 || !state.logos) return;
   // Test-strip build window: the ladder drives the real sliders (their
   // handlers write cfg + call here), but those frames must never race the
@@ -1035,6 +1050,9 @@ const TESTSTRIP = (() => {
   function ladder(el) {
     const min = Number(el.min), max = Number(el.max);
     const orig = el.value;
+    // The knob's own handler may write more than its field (Padding clears the
+    // four edges), so the whole cfg is put back afterwards.
+    const cfg = activeCfg(), before = cloneCfg(cfg);
     const vals = [], labs = [], cfgs = [];
     benchStrip.busy = true;
     try {
@@ -1052,6 +1070,8 @@ const TESTSTRIP = (() => {
         Math.abs(Number(v) - on) < Math.abs(Number(vals[best]) - on) ? i : best, 0);
       el.value = orig;
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      Object.assign(cfg, before);
+      syncControlsFromCfg(cfg);
     } finally {
       benchStrip.busy = false;
     }
@@ -1885,7 +1905,7 @@ async function mergeFiles(newFiles) {
     // entry.heicSource (if set) keeps the original HEIC file around for
     // exifr — exifr can parse HEIC EXIF directly, but the bitmap pipeline
     // works on the transcoded JPEG (entry.file).
-    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, heicSource: null };
+    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, look: activeLook(), heicSource: null };
     added.push(entry);
   }
 
@@ -1949,7 +1969,7 @@ async function mergeFiles(newFiles) {
     if (entry._broken) continue;
     if (!entry.normalized) {
       const exifSource = entry.heicSource || entry.file;
-      uploadForExif(exifSource).then((r) => { entry.normalized = r.normalized; entry.rawExif = r.slim; }).catch(() => {});
+      entry.exifReady = uploadForExif(exifSource).then((r) => { entry.normalized = r.normalized; entry.rawExif = r.slim; }).catch(() => {});
     }
   }
 
@@ -1960,6 +1980,8 @@ async function mergeFiles(newFiles) {
     setStatus(msg, 'err');
     if (rejected.length > 1) console.warn('[import] rejected files:', rejected);
     setTimeout(() => setStatus('status.ready'), 4000);
+  } else {
+    setStatus('status.ready');
   }
   return { addedCount: added.length - rejected.length, rejected };
 }
@@ -2707,7 +2729,11 @@ els.quality.addEventListener('change',  () => { state.quality = els.quality.valu
 
 els.padding.addEventListener('input', () => {
   const v = Number(els.padding.value);
-  activeCfg().padding = v;
+  const cfg = activeCfg();
+  cfg.padding = v;
+  // Margins set edge by edge in Compose override this one; moving it takes
+  // over again, otherwise the slider would do nothing.
+  cfg.paddingTop = cfg.paddingRight = cfg.paddingBottom = cfg.paddingLeft = null;
   setReadoutNum(els.paddingVal, v, 'px');
   requestRender();
 });
@@ -3197,6 +3223,7 @@ function applyFrameToAll(src) {
   for (const f of state.files) {
     if (f === src) continue;
     for (const k of LOOK_KEYS) f.cfg[k] = src.cfg[k];
+    f.look = src.look;
     // showFields / customLogo / customBg aren't in LOOK_KEYS (they're
     // tracked separately on the preset schema); copy explicitly.
     f.cfg.showFields = { ...src.cfg.showFields };
@@ -3246,6 +3273,11 @@ els.applyExifAllBtn.addEventListener('click', () => {
 });
 
 // ─── Keyboard nav ────────────────────────────────────────────────────────
+document.getElementById('rail-remove').addEventListener('click', () => {
+  const f = state.files[state.activeIdx];
+  if (f && window.confirm(T('rail.removeConfirm', { name: f.file.name }))) removeFile(state.activeIdx);
+});
+
 function moveSelection(delta) {
   if (!state.files.length) return;
   const next = (state.activeIdx + delta + state.files.length) % state.files.length;
@@ -3259,6 +3291,15 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') t.blur();
     return;
   }
+  // An open dialog edits one photo. Switching photos behind it would make its
+  // Apply land on the wrong one.
+  if (document.querySelector('dialog[open]')) return;
+  const chord = e.metaKey || e.ctrlKey;
+  if (chord && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault(); els.fileInput.click();
+    return;
+  }
+  if ((chord || e.altKey) && e.key.toLowerCase() !== 'e') return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'j' || e.key === 'J') {
     e.preventDefault(); moveSelection(1);
   } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'k' || e.key === 'K') {
@@ -3626,6 +3667,7 @@ els.exportBtn.addEventListener('click', async () => {
   els.exportBtn.disabled = true;
   setStatus('status.exporting', 'busy');
   try {
+    await active.exifReady;
     const cfg = buildConfigForFile(active);
     await window.Exporter.exportSingle(
       { file: active.file, normExif: buildExifForFile(active), partnerFiles: active.partnerFiles || [] },
@@ -3647,6 +3689,8 @@ async function runBatch() {
   els.exportBtn.disabled = true;
   setStatus('status.batchPrefix', 'busy', { n: state.files.length });
   try {
+    // Exporting right after an import must not drop captions still parsing.
+    await Promise.all(state.files.map((f) => f.exifReady));
     const entries = state.files.map((f) => ({
       file: f.file,
       normExif: buildExifForFile(f),
@@ -4037,24 +4081,32 @@ function presetFromCfg(cfg, opts) {
   return out;
 }
 
+// Every look field at its default for `frameName`. Shadow is the one frame
+// default that lives on cfg as a number instead of null.
+function lookDefaults(frameName) {
+  const cfg = defaultCfg();
+  const sd = R.FRAMES[frameName].shadowDefault;
+  cfg.frame = frameName;
+  cfg.shadowBlur = sd.blur;
+  cfg.shadowOffsetY = sd.offsetY;
+  cfg.shadowOpacity = sd.opacity;
+  return cfg;
+}
+
+// A look is applied onto its frame's defaults, never onto whatever the photo
+// had before: a field the preset doesn't carry (older share-codes, or knobs
+// added later) goes back to its default. So one look gives one result.
 function applyPresetToCfg(preset, cfg) {
   if (!preset || preset.v !== PRESET_SCHEMA_VERSION) return false;
-  for (const k of LOOK_KEYS) if (k in preset) cfg[k] = preset[k];
-  if (preset.showFields) cfg.showFields = { ...preset.showFields };
-  // 0.22.0 frame retirements: when an old share-code or stored preset
-  // references a frame that no longer exists, walk it forward to the
-  // closest survivor via the central FRAME_ALIASES table. Rendering
-  // would resolve the alias anyway (resolveFrame falls through), but
-  // migrating cfg.frame at apply time keeps the UI (seg button, swatch,
-  // future preset re-saves) coherent with the surviving frame name.
-  const aliases = R.FRAME_ALIASES || {};
-  if (cfg.frame && !R.FRAMES[cfg.frame] && aliases[cfg.frame]) {
-    cfg.frame = aliases[cfg.frame];
-  }
-  // customLogo is optional in the preset; only applied when present so a
-  // share code without the signature doesn't wipe a local one the user has.
-  // Run through migrateCustomLogo so older presets / share-codes that
-  // serialized the legacy string position upgrade on the way in.
+  // Frames retired in 0.22.0 resolve to their closest survivor.
+  const wanted = (R.FRAME_ALIASES || {})[preset.frame] || preset.frame;
+  const base = lookDefaults(R.FRAMES[wanted] ? wanted : DEFAULT_FRAME);
+  for (const k of LOOK_KEYS) cfg[k] = k in preset && k !== 'frame' ? preset[k] : base[k];
+  // A hand-edited link can hold a ratio no layout exists for.
+  if (!R.resolveAspectPreset(cfg.aspect)) cfg.aspect = base.aspect;
+  cfg.showFields = { ...base.showFields, ...preset.showFields };
+  // Applied only when the preset carries one, so a share code (which never
+  // does) doesn't wipe the seal the user has. Older shapes are migrated.
   if (preset.customLogo) cfg.customLogo = migrateCustomLogo({ ...preset.customLogo });
   return true;
 }
@@ -4069,8 +4121,8 @@ function loadPresets() {
 }
 
 function savePresets(map) {
-  try { localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(map)); }
-  catch (_) { /* private mode / quota — non-fatal */ }
+  try { localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(map)); return true; }
+  catch (_) { return false; }   // private mode or storage full
 }
 
 // Base64url codec for the share code. JSON → UTF-8 → base64 → +/= swap.
@@ -4104,14 +4156,10 @@ function nowDefaultPresetName() {
 // LOOK chip; the chip itself shows the currently-applied preset's name and
 // pulses an accent dot when the user has dialed away from that baseline.
 
-// ── Applied-preset state (lookState declared at top of module so
-// syncControlsFromCfg can safely touch it during boot) ──────────────────
-//
-// The "baseline" stored on lookState is a snapshot of look-relevant cfg
-// fields captured at the moment a preset was applied. cfgDivergesFromBaseline
-// then asks "does the active cfg still match what was applied?". When it
-// doesn't, the LOOK chip surfaces a status pulse — the user has forked the
-// look in their head; we just reflect that.
+// ── Applied look ─────────────────────────────────────────────────────────
+// `look.baseline` is a snapshot of the look-relevant cfg right after the look
+// was applied. syncLookValueDisplay() compares the live cfg against it and
+// shows the "modified" dot once the user has dialed away from it.
 
 function captureLookBaseline(preset) {
   // showFields is included because divergence in field toggles also reads as
@@ -4139,22 +4187,12 @@ function cfgDivergesFromBaseline(cfg, baseline) {
   return false;
 }
 
-function setLookActive(opts) {
-  // Centralised setter so save / paste / apply / clear paths all funnel
-  // through one place. Pass null to clear.
-  if (!opts) {
-    lookState.baseline = null;
-    lookState.label = null;
-    lookState.iconEmoji = null;
-    lookState.isFactory = false;
-    lookState.id = null;
-  } else {
-    lookState.baseline = opts.baseline;
-    lookState.label = opts.label || null;
-    lookState.iconEmoji = opts.iconEmoji || null;
-    lookState.isFactory = !!opts.isFactory;
-    lookState.id = opts.id || null;
-  }
+// Every path that names a look (apply / save / paste) goes through here. The
+// draft follows along so the next import inherits it.
+function setLookActive(look) {
+  const f = state.files[state.activeIdx];
+  if (f) f.look = look;
+  state.draftLook = look;
   syncLookValueDisplay();
 }
 
@@ -4163,31 +4201,25 @@ function syncLookValueDisplay() {
   const valueEl = els.lookbarLookValue;
   const statusEl = els.lookbarLookStatus;
   if (!lookEl || !valueEl) return;
-  const cfg = activeCfg();
-  if (lookState.label) {
-    valueEl.textContent = (lookState.iconEmoji ? lookState.iconEmoji + '  ' : '') + lookState.label;
-    lookEl.removeAttribute('data-empty');
-    const modified = cfgDivergesFromBaseline(cfg, lookState.baseline);
-    if (statusEl) statusEl.hidden = !modified;
-    lookEl.dataset.modified = modified ? 'true' : 'false';
-  } else {
-    valueEl.textContent = T('look.empty');
-    lookEl.setAttribute('data-empty', 'true');
-    if (statusEl) statusEl.hidden = true;
-    lookEl.dataset.modified = 'false';
-  }
+  const look = activeLook();
+  const modified = !!look && cfgDivergesFromBaseline(activeCfg(), look.baseline);
+  valueEl.textContent = look ? (look.iconEmoji ? look.iconEmoji + '  ' : '') + look.label : T('look.empty');
+  lookEl.dataset.empty = look ? 'false' : 'true';
+  lookEl.dataset.modified = modified ? 'true' : 'false';
+  if (statusEl) statusEl.hidden = !modified;
   highlightActiveLookInPicker();
 }
 
 function highlightActiveLookInPicker() {
+  const look = activeLook();
   if (els.lookFactoryGrid) {
     els.lookFactoryGrid.querySelectorAll('.look-tile').forEach((t) => {
-      t.classList.toggle('active', !!lookState.label && lookState.isFactory && t.dataset.id === lookState.id);
+      t.classList.toggle('active', !!look && !!look.isFactory && t.dataset.id === look.id);
     });
   }
   if (els.lookUserList) {
     els.lookUserList.querySelectorAll('.look-user-row').forEach((r) => {
-      r.classList.toggle('active', !!lookState.label && !lookState.isFactory && r.dataset.name === lookState.label);
+      r.classList.toggle('active', !!look && !look.isFactory && r.dataset.name === look.label);
     });
   }
 }
@@ -4207,7 +4239,7 @@ function applyPresetByName(preset, label, opts) {
   // panel just re-syncs from cfg (preview + blend + flip + opacity + Place CTA).
   syncSignatureFromCfg(target);
   setLookActive({
-    baseline: captureLookBaseline(preset),
+    baseline: captureLookBaseline(target),
     label: label,
     iconEmoji: (opts && opts.iconEmoji) || null,
     isFactory: !!(opts && opts.isFactory),
@@ -4217,6 +4249,23 @@ function applyPresetByName(preset, label, opts) {
   setStatus('status.presetApplied', null, { name: label });
   setTimeout(() => setStatus('status.ready'), 1500);
   return true;
+}
+
+// Put the active photo back to its frame's defaults: look, caption fields,
+// typed EXIF, crop, rotation and collage. The seal and the custom background
+// stay, because they belong to the whole roll.
+function resetActivePhoto() {
+  const cfg = activeCfg();
+  const active = state.files[state.activeIdx];
+  const { customLogo, customBg } = cfg;
+  Object.assign(cfg, lookDefaults(cfg.frame), { customLogo, customBg });
+  if (active) { active.partnerFiles = []; active.look = null; }
+  else state.draftLook = null;
+  syncControlsFromCfg(cfg);
+  populateExifInputs(active && active.normalized);
+  requestRender();
+  setStatus('status.photoReset');
+  setTimeout(() => setStatus('status.ready'), 1500);
 }
 
 // ── Render: factory grid (curated seeds) ──────────────────────────────
@@ -4301,8 +4350,11 @@ function renderLookUserList() {
       const m = loadPresets();
       delete m[name];
       savePresets(m);
-      // If we just deleted the currently-applied preset, clear the chip too.
-      if (lookState.label === name && !lookState.isFactory) setLookActive(null);
+      // Photos wearing the deleted look keep their settings, not its name.
+      const gone = (l) => l && !l.isFactory && l.label === name;
+      for (const f of state.files) if (gone(f.look)) f.look = null;
+      if (gone(state.draftLook)) state.draftLook = null;
+      syncLookValueDisplay();
       renderLookUserList();
       setStatus('status.presetDeleted', null, { name });
       setTimeout(() => setStatus('status.ready'), 1500);
@@ -4357,7 +4409,11 @@ if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
   }
   const map = loadPresets();
   map[name] = presetFromCfg(activeCfg(), { includeCustomLogo: true });
-  savePresets(map);
+  if (!savePresets(map)) {
+    setStatus('status.presetSaveFail', 'err');
+    setTimeout(() => setStatus('status.ready'), 4000);
+    return;
+  }
   // Adopt the just-saved preset as the current applied look so the chip
   // shows the new name and modified-state clears.
   setLookActive({ baseline: captureLookBaseline(map[name]), label: name, isFactory: false });
@@ -4413,7 +4469,7 @@ function applyHashPresetIfPresent() {
   // Adopt the hash-supplied preset as the current look so the chip reflects
   // it (and modifies-from-baseline detection works correctly when the user
   // starts dialing things).
-  setLookActive({ baseline: captureLookBaseline(preset), label: T('look.pastedLabel'), isFactory: false });
+  setLookActive({ baseline: captureLookBaseline(state.draftCfg), label: T('look.pastedLabel'), isFactory: false });
   // Strip the hash so a refresh doesn't reapply (and so the user doesn't
   // accidentally copy the preset URL into their next share).
   history.replaceState(null, '', location.pathname + location.search);
@@ -4856,13 +4912,14 @@ checkChangelogBadge();
   //     shadow knobs landed in Caliper but the user's "edges" mental
   //     model is now "open workshop, see instrument first")
   //   exif / caption  → notation
-  //   sign / tile / mark → seal
+  //   sign / mark     → seal
+  //   tile            → arrange
   const WORKSHOP_TAB_TO_TOOL = {
     // rev.0 4-tab names
     tweak:      'instrument',
     exif:       'notation',
     sign:       'seal',
-    tile:       'seal',
+    tile:       'arrange',
     // rev.1 5-section names
     edges:      'caliper',
     instrument: 'instrument',
@@ -4900,17 +4957,10 @@ checkChangelogBadge();
   document.querySelectorAll('.bench-tool-btn').forEach((b) => {
     b.addEventListener('click', () => setBenchTool(b.dataset.tool));
   });
-  // Reset-all footer button — Phase 10 stub. Wires existing reset-each-
-  // section actions in sequence (no new cfg semantics introduced). Each
-  // frame's onFrameChange handler already resets that frame's knobs;
-  // here we just trigger it on the active cfg.
   const wsResetAllBtn = document.getElementById('ws-reset-all-btn');
   if (wsResetAllBtn) wsResetAllBtn.addEventListener('click', () => {
-    const cfg = activeCfg();
-    if (cfg && cfg.frame) {
-      onFrameChange(cfg.frame);
-      requestRender();
-    }
+    if (!window.confirm(T('workshop.resetAllConfirm'))) return;
+    resetActivePhoto();
   });
 
   // ── Bottom-sheet swipe-dismiss (mobile only).
@@ -4919,7 +4969,7 @@ checkChangelogBadge();
   // velocity > 0.55 px/ms. Only active when the layout is in bottom-sheet
   // mode (matches the CSS breakpoint), so iPad-class tablets (which keep
   // the desktop drawer/picker) ignore the gesture.
-  const SHEET_MQ_QUERY = '(max-width: 700px), (max-height: 500px) and (orientation: landscape)';
+  const SHEET_MQ_QUERY = PHONE_QUERY;
   const sheetMQ = window.matchMedia(SHEET_MQ_QUERY);
   function inSheetMode() { return sheetMQ.matches; }
   function wireSheetSwipeDismiss(sheetEl, closeFn) {
@@ -4985,6 +5035,7 @@ checkChangelogBadge();
   const fileInput = document.getElementById('file-input');
   if (importBtn && fileInput) {
     importBtn.addEventListener('click', () => fileInput.click());
+    els.empty.addEventListener('click', () => fileInput.click());
   }
 
   // ── Command palette (⌘K / Ctrl+K).
@@ -5105,6 +5156,7 @@ checkChangelogBadge();
     // ⌘K / Ctrl+K → toggle command palette
     if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
       if (cmdkOverlay.dataset.open === 'true') closeCmdk(); else openCmdk();
       return;
     }
@@ -5206,11 +5258,11 @@ if ('serviceWorker' in navigator) {
           }
         });
       });
-      let reloading = false;
+      // Reload only where the user pressed Refresh. The first install also
+      // fires controllerchange (clients.claim), and so does a refresh in
+      // another tab: reloading there would throw away the imported photos.
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloading) return;
-        reloading = true;
-        location.reload();
+        if (updateRequested) location.reload();
       });
     } catch (err) {
       console.warn('[sw] register failed', err);
@@ -5218,11 +5270,15 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+let updateRequested = false;
 function showUpdateBanner(waitingSw) {
   const banner = document.getElementById('update-banner');
   if (!banner) return;
   banner.hidden = false;
   document.getElementById('update-banner-btn').onclick = () => {
+    updateRequested = true;
+    // Already activated from another tab: no controllerchange will follow.
+    if (waitingSw.state === 'activated') { location.reload(); return; }
     waitingSw.postMessage({ type: 'SKIP_WAITING' });
   };
   document.getElementById('update-banner-dismiss').onclick = () => {
@@ -5256,7 +5312,7 @@ function showUpdateBanner(waitingSw) {
   syncActive();
 })();
 
-// ─── S3 cloud gallery — config, upload, gallery, share, export-original ──
+// ─── S3 cloud gallery — config, upload, gallery, share ──
 // Self-contained block. Reuses outer-scope helpers (setStatus, T, state,
 // activeCfg, mergeFiles). All DOM lookups are local to keep `els` lean.
 // Storage / dataflow / share-code semantics are documented in CLAUDE.md.
@@ -6215,6 +6271,21 @@ function showUpdateBanner(waitingSw) {
   applyHashS3IfPresent();
 })();
 
+// Room left for the picture on a Compose / Seal stage. On phones the controls
+// share the stage: stacked under the picture in portrait, in a side column
+// (reserved as padding) in landscape.
+function stageRoom(stage) {
+  const cs = getComputedStyle(stage);
+  let w = (stage.clientWidth || window.innerWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  let h = stage.clientHeight || window.innerHeight;
+  if (window.matchMedia(PHONE_QUERY).matches) {
+    stage.querySelectorAll('.compose-aspect-bar, .compose-rot-bar, .compose-mobile-pad-strip, .compose-mobile-actions').forEach((bar) => {
+      if (bar.offsetHeight && getComputedStyle(bar).position !== 'absolute') h -= bar.offsetHeight;
+    });
+  }
+  return { w, h };
+}
+
 // ────────────────────────────────────────────────────────────────────────
 // COMPOSE MODE (1.1+) — direct-manipulation surface unifying crop /
 // rotation / per-edge padding on a darkroom-aesthetic full-bleed dialog.
@@ -6230,6 +6301,7 @@ function showUpdateBanner(waitingSw) {
 
   const COMPOSE = {
     open: false,
+    entry: null,          // the photo being edited, fixed while the dialog is open
     cfg: null,            // working cfg — mutated by handles, committed on Apply
     origCfg: null,        // snapshot for Cancel
     bm: null,             // active photo bitmap
@@ -6270,6 +6342,7 @@ function showUpdateBanner(waitingSw) {
     ghost: document.getElementById('compose-ghost-img'),
     canvas: document.getElementById('compose-canvas'),
     handles: document.getElementById('compose-handles'),
+    cropLive: document.getElementById('compose-crop-live'),
     // Crop aspect chip bar
     aspectBar: document.getElementById('compose-aspect-bar'),
     aspectCustomLabel: document.getElementById('compose-aspect-custom-label'),
@@ -6337,6 +6410,7 @@ function showUpdateBanner(waitingSw) {
       el.chipValue.textContent = T('compose.empty');
     }
   }
+  refreshComposeChip = refreshTriggerEnabled;
   // Photo-switch / rail-mutate triggers a chip refresh. MutationObserver on
   // the rail is cheap and avoids invasive edits to selectFile() — the rail
   // mutates on add/remove/select via class toggles, which the observer sees.
@@ -6362,9 +6436,7 @@ function showUpdateBanner(waitingSw) {
     };
   }
   function commitWorkingToActive() {
-    const active = state.files[state.activeIdx];
-    if (!active) return;
-    const target = active.cfg;
+    const target = COMPOSE.entry.cfg;
     const w = COMPOSE.cfg;
     target.crop = w.crop ? { ...w.crop } : null;
     target.rotation = w.rotation || 0;
@@ -6388,10 +6460,9 @@ function showUpdateBanner(waitingSw) {
     return `≈${best[0]}:${best[1]}`;
   }
 
-  // Active customScale for the current render — flips between REST and DRAG
-  // values driven by the isDragging flag. Same value is used both here for
-  // layout math AND passed to CR.renderPreview so the painted canvas and
-  // the JS-computed handle positions reference the same scale space.
+  // Render scale only. Geometry (layout, handles, drag maths) always uses
+  // COMPOSE_SCALE_REST, so the picture keeps its size on screen while a drag
+  // paints low-res frames into it.
   function currentScale() {
     return COMPOSE.isDragging ? COMPOSE_SCALE_DRAG : COMPOSE_SCALE_REST;
   }
@@ -6411,8 +6482,9 @@ function showUpdateBanner(waitingSw) {
       padding: cfg.padding,
       captionHeight: cfg.captionHeight,
       ...frame.layout,
-      customScale: currentScale()
+      customScale: COMPOSE_SCALE_REST
     };
+    if (cfg.instaxSlab != null && cfg.frame === 'instax') layoutOpts.extraBottom = Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
     if (cfg.radiusOverride != null) layoutOpts.radiusOverride = cfg.radiusOverride;
     if (cfg.captionForceOverlay) layoutOpts.captionForceOverlay = true;
     if (cfg.captionOverlayTextLift != null) layoutOpts.captionOverlayTextLift = cfg.captionOverlayTextLift;
@@ -6443,12 +6515,14 @@ function showUpdateBanner(waitingSw) {
     // always sees stage background framing the composition — without this, a
     // 16:9 / landscape canvas fills the entire stage edge-to-edge and the
     // "framed photo as a discrete element" intent disappears visually.
-    const margin = 90;
+    const margin = isMobileViewport() ? 14 : 90;
     const fitS = Math.min((stageW - margin * 2) / sceneW, (stageH - margin * 2) / sceneH);
     // Hard cap at 0.85 = canvas never takes >85% of either stage dimension.
     // Lower bound 0.15 = even if stage hasn't laid out yet, we still produce
     // a visible canvas (better tiny than invisible).
-    return { layout, stageScale: Math.max(0.15, Math.min(0.85, fitS)) };
+    // Held during a drag: the fit depends on the margins and crop being
+    // dragged, and re-fitting would move the picture under the cursor.
+    return { layout, stageScale: COMPOSE.isDragging ? COMPOSE.stageScale : Math.max(0.15, Math.min(0.85, fitS)) };
   }
 
   // ── ghost <img> positioning ─────────────────────────────────────────
@@ -6462,36 +6536,30 @@ function showUpdateBanner(waitingSw) {
     const crop = cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
     const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
 
-    // Full uncropped source display dims (in stage coords) such that the
-    // cropped portion matches fg. Rotation around fg center will spin the
-    // ghost in place; the cropped portion stays anchored to fg.
-    const fullW = fgW / Math.max(crop.w, 0.01);
-    const fullH = fgH / Math.max(crop.h, 0.01);
-    const ghostX = fgX - crop.x * fullW;
-    const ghostY = fgY - crop.y * fullH;
-
-    el.ghost.style.width = fullW + 'px';
-    el.ghost.style.height = fullH + 'px';
-    el.ghost.style.left = ghostX + 'px';
-    el.ghost.style.top = ghostY + 'px';
-    if (rot) {
-      const fgCenterX = fgX + fgW / 2;
-      const fgCenterY = fgY + fgH / 2;
-      el.ghost.style.transform = `rotate(${rot}deg)`;
-      el.ghost.style.transformOrigin = `${fgCenterX - ghostX}px ${fgCenterY - ghostY}px`;
-    } else {
-      el.ghost.style.transform = '';
-      el.ghost.style.transformOrigin = '';
-    }
+    // The crop is a sub-rect of the safe area, which shares its center with
+    // the source at any angle. So: scale the source like the visible crop,
+    // put its center there, and spin it in place.
+    const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
+    const safeW = fgW / crop.w, safeH = fgH / crop.h;
+    const k = safeW / safe.w;
+    const w = COMPOSE.bm.width * k, h = COMPOSE.bm.height * k;
+    const cx = fgX + (0.5 - crop.x) * safeW;
+    const cy = fgY + (0.5 - crop.y) * safeH;
+    el.ghost.style.width = w + 'px';
+    el.ghost.style.height = h + 'px';
+    el.ghost.style.left = (cx - w / 2) + 'px';
+    el.ghost.style.top = (cy - h / 2) + 'px';
+    el.ghost.style.transform = rot ? `rotate(${rot}deg)` : '';
   }
 
   // ── handle positioning ──────────────────────────────────────────────
-  function updateHandles() {
+  // `live` = photo rect in stage px while a crop drag is in flight.
+  function updateHandles(live) {
     const layout = COMPOSE.layout;
     if (!layout) return;
     const ss = COMPOSE.stageScale;
-    const fgX = layout.fgLeft * ss, fgY = layout.fgTop * ss;
-    const fgW = layout.fgW * ss, fgH = layout.fgH * ss;
+    const fgX = live ? live.x : layout.fgLeft * ss, fgY = live ? live.y : layout.fgTop * ss;
+    const fgW = live ? live.w : layout.fgW * ss, fgH = live ? live.h : layout.fgH * ss;
     const cvW = layout.canvas.W * ss, cvH = layout.canvas.H * ss;
 
     // Position handles via `transform: translate3d()` instead of style.left/
@@ -6569,14 +6637,11 @@ function showUpdateBanner(waitingSw) {
     if (renderingPreview) { pendingPreview = true; return; }
     renderingPreview = true;
     try {
-      const stage = el.stage;
       // Dialog layout can lag by 1-2 frames after showModal in some browsers
-      // (Safari especially). Fall back to viewport dims if stage hasn't
-      // measured yet — the ResizeObserver below will fire a follow-up render
-      // once the real dims land.
-      const sw = stage.clientWidth || window.innerWidth || 1200;
-      const sh = (stage.clientHeight || window.innerHeight) - 0;
-      const lr = computeComposeLayout(sw, sh);
+      // (Safari especially). stageRoom falls back to viewport dims until the
+      // stage has measured; the ResizeObserver below then renders again.
+      const room = stageRoom(el.stage);
+      const lr = computeComposeLayout(room.w, room.h);
       if (!lr) return;
       COMPOSE.layout = lr.layout;
       COMPOSE.stageScale = lr.stageScale;
@@ -6586,14 +6651,13 @@ function showUpdateBanner(waitingSw) {
       el.stageInner.style.width = (lr.layout.canvas.W * lr.stageScale) + 'px';
       el.stageInner.style.height = (lr.layout.canvas.H * lr.stageScale) + 'px';
       // Center stageInner in stage (use absolute positioning)
-      const active = state.files[state.activeIdx];
-      if (!active) return;
+      const active = COMPOSE.entry;
       const cfgProjection = composeProjection(COMPOSE.cfg);
       await CR.renderPreview(el.canvas, {
         file: active.file,
         partnerFiles: active.partnerFiles || [],
         cfg: cfgProjection,
-        normExif: buildCurrentExif(),
+        normExif: buildExifForFile(active),
         logos: state.logos,
         fontFaceCss: state.fontFaceCss,
         customScale: currentScale()
@@ -6686,12 +6750,10 @@ function showUpdateBanner(waitingSw) {
   }
 
   // ── HUD helpers ─────────────────────────────────────────────────────
-  // Mobile breakpoint check matches the CSS media query so the HUD
-  // positioning math knows whether the user's touching with a finger
-  // (offset bubble away from contact point) or pointing with a mouse
-  // (bubble centered on cursor).
+  // Phone layout, same query as the CSS. Decides the aperture crop and
+  // whether the HUD bubble has to dodge a finger.
   function isMobileViewport() {
-    return window.matchMedia('(max-width: 700px), (max-height: 500px) and (orientation: landscape)').matches;
+    return window.matchMedia(PHONE_QUERY).matches;
   }
   function showHud(key, val, unit, aux, x, y, warn) {
     el.hudKey.textContent = key;
@@ -6734,6 +6796,7 @@ function showUpdateBanner(waitingSw) {
   }
 
   // ── drag helpers ────────────────────────────────────────────────────
+  // onMove returning true means it painted its own feedback: skip the render.
   function bindDrag(elem, onMove, onUp) {
     elem.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
@@ -6741,8 +6804,8 @@ function showUpdateBanner(waitingSw) {
       try { elem.setPointerCapture(e.pointerId); } catch {}
       elem.classList.add('is-dragging');
       beginDrag();
-      const start = { x: e.clientX, y: e.clientY, cfg: snapshotCfg(COMPOSE.cfg) };
-      const move = (ev) => { onMove(ev, start); requestComposeRender(); };
+      const start = { x: e.clientX, y: e.clientY, cfg: snapshotCfg(COMPOSE.cfg), view: cropView() };
+      const move = (ev) => { if (!onMove(ev, start)) requestComposeRender(); };
       const up = (ev) => {
         try { elem.releasePointerCapture(e.pointerId); } catch {}
         elem.classList.remove('is-dragging');
@@ -6759,17 +6822,45 @@ function showUpdateBanner(waitingSw) {
     });
   }
 
+  // ── Crop drags ──────────────────────────────────────────────────────
+  // The view stays put while a crop handle moves: the crop rect is drawn over
+  // the current picture (ghost outside, shade over what is being cut) and the
+  // photo re-fits on release. Re-fitting on every move would slide the photo
+  // out from under the cursor.
+  // cropView(): on-screen rect of the crop, and px size of the whole safe area
+  // it is a fraction of.
+  function cropView() {
+    const l = COMPOSE.layout, ss = COMPOSE.stageScale;
+    if (!l) return null;
+    const crop = COMPOSE.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
+    const w = l.fgW * ss, h = l.fgH * ss;
+    return { x: l.fgLeft * ss, y: l.fgTop * ss, w, h, fullW: w / crop.w, fullH: h / crop.h, crop };
+  }
+  function showLiveCrop(view) {
+    const c = COMPOSE.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
+    const live = {
+      x: view.x + (c.x - view.crop.x) * view.fullW,
+      y: view.y + (c.y - view.crop.y) * view.fullH,
+      w: c.w * view.fullW, h: c.h * view.fullH
+    };
+    el.stageInner.classList.add('is-cropping');
+    Object.assign(el.cropLive.style, {
+      left: live.x + 'px', top: live.y + 'px', width: live.w + 'px', height: live.h + 'px'
+    });
+    updateHandles(live);
+    updateBench();
+    return true;
+  }
+  function endLiveCrop() { el.stageInner.classList.remove('is-cropping'); }
+
   // ── Padding handle drags ────────────────────────────────────────────
   function bindPadHandle(side, sign, axis) {
     const h = el.handles.querySelector(`[data-h="pad:${side}"]`);
     if (!h) return;
     bindDrag(h, (e, start) => {
-      // Each handle drags inward/outward. Convert pointer delta from
-      // scene px → base-1440 px via stageScale and computeLayout's customScale.
-      // layout's customScale is 0.5, so layout px = base * 0.5. Stage px = layout * stageScale.
-      // → base = stagePx / stageScale / 0.5
+      // Stage px → base-1440 px: base × COMPOSE_SCALE_REST × stageScale = stage.
       const deltaScene = axis === 'y' ? (e.clientY - start.y) : (e.clientX - start.x);
-      const deltaBase = (deltaScene / COMPOSE.stageScale / 0.5) * sign;
+      const deltaBase = (deltaScene / COMPOSE.stageScale / COMPOSE_SCALE_REST) * sign;
       const key = 'padding' + side.charAt(0).toUpperCase() + side.slice(1);
       // Starting value from cfg snapshot; if null, derive effective.
       const frameLayout = R.resolveFrame(start.cfg.frame).layout || {};
@@ -6840,16 +6931,11 @@ function showUpdateBanner(waitingSw) {
     const sx = corner.includes('l') ? -1 : 1;
     const sy = corner.includes('t') ? -1 : 1;
     bindDrag(h, (e, start) => {
-      const dxBase = (e.clientX - start.x) / COMPOSE.stageScale / 0.5;
-      const dyBase = (e.clientY - start.y) / COMPOSE.stageScale / 0.5;
-      // Convert base-px deltas to crop normalized space. crop is normalized
-      // in the inscribed safe area; layout's foreground in base px equals
-      // safe × crop, so dragging by Δbase corresponds to Δcrop = Δbase / safe.
       const rot = ((Number(start.cfg.rotation) || 0) % 360 + 360) % 360;
       const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
       const startCrop = start.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
-      const dcw = dxBase / safe.w;
-      const dch = dyBase / safe.h;
+      const dcw = (e.clientX - start.x) / start.view.fullW;
+      const dch = (e.clientY - start.y) / start.view.fullH;
       const lockR = resolveCropPixelRatio();   // null = free aspect
 
       let c = { ...startCrop };
@@ -6897,18 +6983,17 @@ function showUpdateBanner(waitingSw) {
       COMPOSE.cfg.crop = (c.x === 0 && c.y === 0 && c.w >= 0.999 && c.h >= 0.999) ? null : c;
       const w = Math.round(safe.w * c.w), hh = Math.round(safe.h * c.h);
       showHud(T('compose.hud.crop'), `${w} × ${hh}`, 'PX', simplifyRatio(w, hh), e.clientX, e.clientY);
-    });
+      return showLiveCrop(start.view);
+    }, endLiveCrop);
   }
   function bindCropEdge(side) {
     const h = el.handles.querySelector(`[data-h="crop:${side}"]`);
     if (!h) return;
     bindDrag(h, (e, start) => {
-      const dxBase = (e.clientX - start.x) / COMPOSE.stageScale / 0.5;
-      const dyBase = (e.clientY - start.y) / COMPOSE.stageScale / 0.5;
       const rot = ((Number(start.cfg.rotation) || 0) % 360 + 360) % 360;
       const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-      const dcw = dxBase / safe.w;
-      const dch = dyBase / safe.h;
+      const dcw = (e.clientX - start.x) / start.view.fullW;
+      const dch = (e.clientY - start.y) / start.view.fullH;
       const startCrop = start.cfg.crop || { x: 0, y: 0, w: 1, h: 1 };
       let c = { ...startCrop };
       if (side === 't') { const ny = Math.max(0, Math.min(c.y + c.h - 0.05, startCrop.y + dch)); c.h = startCrop.h + (startCrop.y - ny); c.y = ny; }
@@ -6922,7 +7007,8 @@ function showUpdateBanner(waitingSw) {
       COMPOSE.cfg.crop = (c.x === 0 && c.y === 0 && c.w >= 0.999 && c.h >= 0.999) ? null : c;
       const w = Math.round(safe.w * c.w), hh = Math.round(safe.h * c.h);
       showHud(T('compose.hud.crop'), `${w} × ${hh}`, 'PX', simplifyRatio(w, hh), e.clientX, e.clientY);
-    });
+      return showLiveCrop(start.view);
+    }, endLiveCrop);
   }
 
   // ──────────────────────────────────────────────────────────────────
@@ -6951,10 +7037,6 @@ function showUpdateBanner(waitingSw) {
     panStart: null,
     pinch: null,         // { dist0, midX0, midY0, photoLocalX, photoLocalY, scale0 }
   };
-
-  function isMobileViewport() {
-    return window.matchMedia('(max-width: 700px)').matches;
-  }
 
   // Pre-render the source bitmap into the aperture photo canvas with
   // cfg.rotation baked in. Called once on crop-mode entry; subsequent
@@ -7009,11 +7091,8 @@ function showUpdateBanner(waitingSw) {
     const cropWpx = crop.w * APERTURE.bmW;
     const cropHpx = crop.h * APERTURE.bmH;
     const aspect = cropWpx / cropHpx;
-    // Aperture rect: max area centered with tight margins. The shell sits
-    // INSIDE compose-stage-inner (whose width is already < stage width
-    // because the stage-inner is sized to canvas dims by the preview
-    // layout). The floating mode-pill column lives absolute on the stage,
-    // OUTSIDE this shell, so we don't need to reserve space for it here.
+    // Aperture rect: max area centered with tight margins. CSS sizes the
+    // shell to the stage minus the mode pills.
     const MARGIN = 12;
     const maxW = Math.max(60, sw - MARGIN * 2);
     const maxH = Math.max(60, sh - MARGIN * 2);
@@ -7081,7 +7160,7 @@ function showUpdateBanner(waitingSw) {
     cy = Math.max(0, Math.min(1, cy));
     cw = Math.max(0.05, Math.min(1 - cx, cw));
     ch = Math.max(0.05, Math.min(1 - cy, ch));
-    COMPOSE.cfg.crop = (cx === 0 && cy === 0 && cw >= 0.999 && ch >= 0.999)
+    COMPOSE.cfg.crop = (cw >= 0.999 && ch >= 0.999)
       ? null : { x: cx, y: cy, w: cw, h: ch };
   }
 
@@ -7250,7 +7329,7 @@ function showUpdateBanner(waitingSw) {
         const tok = btn.dataset.aspect;
         if (tok === 'custom') {
           openAspectModal({
-            onApply: (w, h) => applyAspectChipMobile(`${w}:${h}`),
+            onApply: (token) => applyAspectChipMobile(token),
           });
           return;
         }
@@ -7332,6 +7411,7 @@ function showUpdateBanner(waitingSw) {
     // after pointerup so we can also force a settle render then.
     el.rotSlider.addEventListener('pointerdown', () => beginDrag());
     el.rotSlider.addEventListener('pointerup',   () => endDrag());
+    el.rotSlider.addEventListener('pointercancel', () => endDrag());
     el.rotSlider.addEventListener('input', () => setRotationDeg(el.rotSlider.value, 'slider'));
     if (el.rotCcw) el.rotCcw.addEventListener('click', () => {
       let next = (Number(COMPOSE.cfg.rotation) || 0) - 90;
@@ -7436,6 +7516,8 @@ function showUpdateBanner(waitingSw) {
     // for all three modes — gate strictly to mobile viewport.
     if (f === 'crop' && isMobileViewport()) activateAperture();
     else deactivateAperture();
+    // Each mode's strip has its own height, so the picture is fitted again.
+    if (COMPOSE.open && isMobileViewport()) requestComposeRender();
   }
   function bindModSelectors() {
     document.querySelectorAll('.compose-mod').forEach(m => m.addEventListener('click', (e) => {
@@ -7742,10 +7824,15 @@ function showUpdateBanner(waitingSw) {
   async function openCompose() {
     const active = state.files[state.activeIdx];
     if (!active) { setStatus('compose.requirePhoto', 'busy'); setTimeout(() => setStatus('status.ready'), 1500); return; }
+    // Bitmap (full source — full-res for accurate inscribedSafeArea)
+    const bm = await CR.loadBitmap(active.file);
+    // The decode can take a second; the user may have moved on meanwhile.
+    if (dlg.open || state.files[state.activeIdx] !== active) return;
+    COMPOSE.entry = active;
     COMPOSE.origCfg = snapshotCfg(active.cfg);
     COMPOSE.cfg = snapshotCfg(active.cfg);
-    // Bitmap (full source — full-res for accurate inscribedSafeArea)
-    COMPOSE.bm = await CR.loadBitmap(active.file);
+    COMPOSE.isDragging = false;
+    COMPOSE.bm = bm;
     COMPOSE.sourceW = COMPOSE.bm.width;
     COMPOSE.sourceH = COMPOSE.bm.height;
     // Ghost <img> source: use a blob URL of the original file
@@ -7762,7 +7849,7 @@ function showUpdateBanner(waitingSw) {
     }
     if (el.leaderDim) el.leaderDim.textContent = `${COMPOSE.sourceW} × ${COMPOSE.sourceH}`;
     if (el.meta) {
-      const ne = buildCurrentExif();
+      const ne = buildExifForFile(active);
       const bits = [ne.cameraMake, ne.cameraModel, ne.focalLengthInfo, ne.apertureInfo, ne.shutterInfo, ne.isoInfo].filter(Boolean);
       el.meta.textContent = bits.join(' · ') || '—';
     }
@@ -7793,7 +7880,6 @@ function showUpdateBanner(waitingSw) {
     if (commit) {
       commitWorkingToActive();
       requestRender();
-      refreshTriggerEnabled();
     }
     COMPOSE.open = false;
     if (COMPOSE.ghostUrl) { URL.revokeObjectURL(COMPOSE.ghostUrl); COMPOSE.ghostUrl = null; }
@@ -7810,12 +7896,9 @@ function showUpdateBanner(waitingSw) {
   document.addEventListener('keydown', onComposeKey);
 
   ['top', 'right', 'bottom', 'left'].forEach((side) => {
-    // Outward push = larger padding. Top: drag UP shrinks; drag DOWN grows.
-    // Top edge handle sits ABOVE the photo; dragging it DOWN (positive Y)
-    // means moving the handle toward the photo, which from the user's POV
-    // means SHRINKING the top margin — so sign = -1 for top, +1 for bottom,
-    // -1 for left, +1 for right.
-    const sign = (side === 'top' || side === 'left') ? -1 : 1;
+    // Each bar moves with the photo edge next to it: pushing a bar towards
+    // the photo widens that margin.
+    const sign = (side === 'top' || side === 'left') ? 1 : -1;
     const axis = (side === 'top' || side === 'bottom') ? 'y' : 'x';
     bindPadHandle(side, sign, axis);
   });
@@ -7855,13 +7938,10 @@ function showUpdateBanner(waitingSw) {
     beginDrag();
     const startCrop = COMPOSE.cfg.crop ? { ...COMPOSE.cfg.crop } : { x: 0, y: 0, w: 1, h: 1 };
     const start = { x: e.clientX, y: e.clientY };
+    const view = cropView();
     const move = (ev) => {
-      const rot = ((Number(COMPOSE.cfg.rotation) || 0) % 360 + 360) % 360;
-      const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
-      const dxBase = -(ev.clientX - start.x) / COMPOSE.stageScale / 0.5;
-      const dyBase = -(ev.clientY - start.y) / COMPOSE.stageScale / 0.5;
-      const dcx = dxBase / safe.w;
-      const dcy = dyBase / safe.h;
+      const dcx = -(ev.clientX - start.x) / view.fullW;
+      const dcy = -(ev.clientY - start.y) / view.fullH;
       let nx = Math.max(0, Math.min(1 - startCrop.w, startCrop.x + dcx));
       let ny = Math.max(0, Math.min(1 - startCrop.h, startCrop.y + dcy));
       COMPOSE.cfg.crop = { x: nx, y: ny, w: startCrop.w, h: startCrop.h };
@@ -7937,7 +8017,7 @@ function showUpdateBanner(waitingSw) {
   let rendering = false, pending = false;
 
   const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
-  const isMobile = () => window.matchMedia('(max-width: 700px), (max-height: 500px) and (orientation: landscape)').matches;
+  const isMobile = () => window.matchMedia(PHONE_QUERY).matches;
 
   // ── render the live composition (with the working seal) onto the stage ──
   function requestSealRender() {
@@ -7976,10 +8056,9 @@ function showUpdateBanner(waitingSw) {
   function fitCanvas() {
     const bw = el.canvas.width, bh = el.canvas.height;
     if (!bw || !bh) return;
-    const sw = el.stage.clientWidth || window.innerWidth || 1200;
-    const sh = el.stage.clientHeight || window.innerHeight || 800;
-    const margin = isMobile() ? 26 : 84;
-    const fit = Math.min((sw - margin * 2) / bw, (sh - margin * 2) / bh);
+    const room = stageRoom(el.stage);
+    const margin = isMobile() ? 14 : 84;
+    const fit = Math.min((room.w - margin * 2) / bw, (room.h - margin * 2) / bh);
     const cssW = Math.max(40, bw * fit), cssH = Math.max(40, bh * fit);
     SEAL.cssW = cssW; SEAL.cssH = cssH;
     el.canvas.style.width = cssW + 'px';
@@ -8027,6 +8106,17 @@ function showUpdateBanner(waitingSw) {
   function ptCss(e) { const r = canvasRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function centerCss() { return { x: clamp(SEAL.working.cx, 0, 1) * SEAL.cssW, y: clamp(SEAL.working.cy, 0, 1) * SEAL.cssH }; }
 
+  // Is the pointer on the seal's own box, minus a rim left to the handles?
+  function insideSeal(e) {
+    const p = ptCss(e), c = centerCss();
+    const a = -(Number(SEAL.working.rotation) || 0) * Math.PI / 180;
+    const dx = p.x - c.x, dy = p.y - c.y;
+    const x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a);
+    const w = el.box.offsetWidth, h = el.box.offsetHeight;
+    const rim = Math.min(8, w * 0.15, h * 0.15);
+    return Math.abs(x) <= w / 2 - rim && Math.abs(y) <= h / 2 - rim;
+  }
+
   function beginDrag() {
     if (!SEAL.dragging) { SEAL.dragging = true; requestSealRender(); }
     if (SEAL.settleTimer) { clearTimeout(SEAL.settleTimer); SEAL.settleTimer = 0; }
@@ -8045,8 +8135,11 @@ function showUpdateBanner(waitingSw) {
 
   function gestureStart(e) {
     if (!SEAL.working || !SEAL.working.data) return;
-    const isRot = e.target.closest && e.target.closest('[data-h="rot"]');
-    const isCorner = e.target.closest && e.target.closest('.seal-corner');
+    // On touch the corner hit areas are larger than a small seal and would
+    // cover it, so a press on the seal itself is always a move.
+    const onSeal = insideSeal(e);
+    const isRot = !onSeal && e.target.closest && e.target.closest('[data-h="rot"]');
+    const isCorner = !onSeal && e.target.closest && e.target.closest('.seal-corner');
     let mode = 'move';
     if (isRot) mode = 'rotate';
     else if (isCorner) mode = 'scale';

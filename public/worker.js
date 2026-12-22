@@ -4,8 +4,10 @@
  * re-attach) entirely off the main thread. Spawned by `exporter.js` for
  * batch exports; main thread handles UI updates and ZIP packaging.
  *
- * No DOM available here — caption SVG goes through createImageBitmap(blob)
- * instead of `new Image()`, and FileReader is replaced by Blob.arrayBuffer().
+ * No DOM available here: FileReader is replaced by Blob.arrayBuffer(), and
+ * every SVG (caption, top badge, SVG seal) is rasterized by the main thread
+ * on request. createImageBitmap() rejects SVG blobs in Chrome workers, so
+ * there is no way to decode one in here (see rasterize()).
  */
 /* eslint-disable no-restricted-globals */
 
@@ -27,6 +29,19 @@ const R = self.PhotoRender;
 let logos = null;
 let fontFaceCss = '';
 let initialized = false;
+
+// ─── SVG rasterizing, delegated to the main thread ───────────────────────
+// Posts { type:'raster', rid, … } and resolves with the ImageBitmap that
+// exporter.js transfers back. Rejects when the main thread can't decode it.
+let nextRasterId = 1;
+const rasterWaits = new Map();   // rid → { resolve, reject }
+function rasterize(req) {
+  return new Promise((resolve, reject) => {
+    const rid = nextRasterId++;
+    rasterWaits.set(rid, { resolve, reject });
+    self.postMessage({ type: 'raster', rid, ...req });
+  });
+}
 
 // ─── Grain tile (one per worker, lazily) ─────────────────────────────────
 let grainTile = null;
@@ -208,10 +223,7 @@ async function compose(canvas, args) {
   // re-stamp the caption. Defer cap.close() until after decorate runs.
   let captionImg = null;
   if (captionSvg) {
-    const blob = new Blob([captionSvg], { type: 'image/svg+xml;charset=utf-8' });
-    // Workers can't use new Image(); createImageBitmap accepts SVG blobs in
-    // Chrome/Firefox. Safari worker SVG support landed in 17.4.
-    captionImg = await createImageBitmap(blob);
+    captionImg = await rasterize({ svg: captionSvg, w: W, h: H });
     ctx.drawImage(captionImg, 0, 0);
   }
   args.captionImg = captionImg;
@@ -223,13 +235,8 @@ async function compose(canvas, args) {
   // re-stamp it on top; close() is deferred until end of compose.
   let topBadgeImg = null;
   if (args.topBadgeSvg) {
-    try {
-      const tbBlob = new Blob([args.topBadgeSvg], { type: 'image/svg+xml;charset=utf-8' });
-      topBadgeImg = await createImageBitmap(tbBlob);
-      ctx.drawImage(topBadgeImg, 0, 0);
-    } catch (err) {
-      console.warn('[worker] top badge rasterize failed:', err);
-    }
+    topBadgeImg = await rasterize({ svg: args.topBadgeSvg, w: W, h: H });
+    ctx.drawImage(topBadgeImg, 0, 0);
   }
   args.topBadgeImg = topBadgeImg;
 
@@ -254,7 +261,10 @@ async function compose(canvas, args) {
     let bm = null;
     try {
       const sigBlob = await fetch(args.customLogo.data).then((r) => r.blob());
-      bm = await createImageBitmap(sigBlob);
+      // An SVG seal comes back already rasterized at its drawn size.
+      bm = /svg/.test(sigBlob.type)
+        ? await rasterize({ seal: args.customLogo, layout })
+        : await createImageBitmap(sigBlob);
     } catch (err) {
       // Decoding a user seal should never abort the export — log and skip.
       console.warn('[worker customLogo] decode failed', err);
@@ -432,6 +442,12 @@ async function renderJob(msg) {
 
 self.onmessage = async (e) => {
   const msg = e.data;
+  if (msg.type === 'rastered') {
+    const wait = rasterWaits.get(msg.rid);
+    rasterWaits.delete(msg.rid);
+    if (wait) msg.bitmap ? wait.resolve(msg.bitmap) : wait.reject(new Error(msg.error));
+    return;
+  }
   if (msg.type === 'init') {
     logos = msg.logos;
     fontFaceCss = msg.fontFaceCss;

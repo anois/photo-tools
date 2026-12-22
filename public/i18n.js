@@ -122,7 +122,8 @@
         footerSummaryFmt: '{total} 件工具 · {n} 处修改',
         footerSummaryNone: '{total} 件工具 · 全部默认',
         resetAll: '全部重置',
-        resetAllTitle: '本张照片的全部设置回到当前相框出厂默认'
+        resetAllTitle: '这张照片回到当前相框的默认样子（印章和自定义背景不变）',
+        resetAllConfirm: '把这张照片恢复成当前相框的默认样子？\n\n风格、水印字段、手填的 EXIF、裁剪、旋转和拼贴都会清掉，且不能撤销。印章和自定义背景会保留。'
       },
       topTemplate: {
         none: '关闭',
@@ -380,8 +381,9 @@
       },
       canvas: {
         dropHint: '拖入照片以导入',
-        emptyTitle: '尚未载入照片',
-        emptySubLookbar: '从顶栏导入，或直接把照片拖到画布。',
+        emptyTitle: '添加照片',
+        emptySub: '点这里选择照片',
+        emptySubDrop: '点这里选择，或把照片拖进来',
         rendering: '渲染中'
       },
       statusbar: {
@@ -395,7 +397,8 @@
         ariaPane: '照片胶卷',
         applyFrameFromHere: '把这张的相框设置应用到全部',
         applyExifFromHere: '把这张的 EXIF 应用到全部',
-        removeOne: '从胶卷中移除'
+        removeOne: '从胶卷中移除',
+        removeConfirm: '从胶卷中移除「{name}」？这张照片上的调整也会一起丢掉，原文件不受影响。'
       },
       status: {
         ready: '就绪',
@@ -428,6 +431,8 @@
         collagePartnerSet: '第 {n} 张照片已设置：{name}',
         collagePartnerFail: '拼贴照片读取失败：{msg}',
         presetSaved: '已保存预设「{name}」',
+        presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的预设，或清除印章再存。',
+        photoReset: '这张照片已恢复默认',
         presetApplied: '已应用预设「{name}」',
         presetDeleted: '已删除预设「{name}」',
         presetShareCopied: '分享链接已复制到剪贴板',
@@ -703,7 +708,8 @@
         footerSummaryFmt: '{total} tools · {n} modified',
         footerSummaryNone: '{total} tools · clean',
         resetAll: 'Reset all',
-        resetAllTitle: "Revert this photo's everything to the active frame's factory defaults"
+        resetAllTitle: "Put this photo back to its frame's defaults (seal and custom background stay)",
+        resetAllConfirm: "Put this photo back to its frame's defaults?\n\nLook, caption fields, typed EXIF, crop, rotation and collage are cleared, and this can't be undone. The seal and custom background stay."
       },
       topTemplate: {
         none: 'None',
@@ -960,8 +966,9 @@
       },
       canvas: {
         dropHint: 'Drop photos to import',
-        emptyTitle: 'No photo loaded',
-        emptySubLookbar: 'Import from the topbar, or drop here.',
+        emptyTitle: 'Add photos',
+        emptySub: 'Tap here to choose',
+        emptySubDrop: 'Click to choose, or drop them here',
         rendering: 'rendering'
       },
       statusbar: {
@@ -975,7 +982,8 @@
         ariaPane: 'Photo roll',
         applyFrameFromHere: "Apply this photo's frame to all",
         applyExifFromHere: "Apply this photo's EXIF to all",
-        removeOne: 'Remove from roll'
+        removeOne: 'Remove from roll',
+        removeConfirm: 'Remove "{name}" from the roll? Its edits are lost too. The original file is not touched.'
       },
       status: {
         ready: 'ready',
@@ -1008,6 +1016,8 @@
         collagePartnerSet: 'photo #{n} set: {name}',
         collagePartnerFail: 'collage photo read failed: {msg}',
         presetSaved: 'saved preset "{name}"',
+        presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a preset you no longer use, or clear the seal, then try again.',
+        photoReset: 'photo reset to defaults',
         presetApplied: 'applied preset "{name}"',
         presetDeleted: 'deleted preset "{name}"',
         presetShareCopied: 'share link copied to clipboard',

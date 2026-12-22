@@ -205,8 +205,8 @@
         <span class="pulse-dot" aria-hidden="true"></span>
         <span data-i18n="canvas.rendering">rendering</span>
       </div>
-      <div id="empty" class="empty">
-        <div class="empty-aperture" aria-hidden="true">
+      <button type="button" id="empty" class="empty">
+        <span class="empty-aperture" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="64" height="64">
             <g fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="32" cy="32" r="22" opacity="0.35"/>
@@ -215,10 +215,11 @@
               <circle cx="32" cy="32" r="1.5" fill="currentColor" stroke="none"/>
             </g>
           </svg>
-        </div>
-        <p class="empty-title" data-i18n="canvas.emptyTitle">No photo loaded</p>
-        <p class="empty-sub" data-i18n="canvas.emptySubLookbar">Import from the topbar, or drop here.</p>
-      </div>
+        </span>
+        <span class="empty-title" data-i18n="canvas.emptyTitle">Add photos</span>
+        <span class="empty-sub empty-sub-touch" data-i18n="canvas.emptySub">Tap here to choose</span>
+        <span class="empty-sub empty-sub-drop" data-i18n="canvas.emptySubDrop">Click to choose, or drop them here</span>
+      </button>
     </div>
   </section>
 
@@ -296,6 +297,12 @@
       <span class="rail-head-count" id="rail-count">00</span>
     </div>
     <ol class="rail-items" id="thumb-rail" role="listbox" data-i18n-aria-label="rail.ariaList" tabindex="0"></ol>
+    <div class="rail-tools">
+      <span class="rail-pos" id="rail-pos"></span>
+      <button type="button" class="rail-remove" id="rail-remove" data-i18n-aria-label="rail.removeOne" data-i18n-title="rail.removeOne">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+      </button>
+    </div>
     <div class="rail-foot">
       <span><kbd>↑</kbd><kbd>↓</kbd></span>
       <span data-i18n="rail.navigate">navigate</span>
@@ -1603,6 +1610,7 @@
         </div>
 
         <div class="compose-handles" id="compose-handles">
+          <div class="compose-crop-live" id="compose-crop-live" aria-hidden="true"></div>
           <div class="compose-handle compose-crop-corner" data-h="crop:tl"></div>
           <div class="compose-handle compose-crop-corner" data-h="crop:tr"></div>
           <div class="compose-handle compose-crop-corner" data-h="crop:br"></div>
@@ -2128,7 +2136,7 @@
 </div>
 
 <!-- STATUS BAR -->
-<div id="statusbar" class="statusbar">
+<div id="statusbar" class="statusbar" role="status">
   <span id="status" data-i18n="status.ready">ready</span>
   <span class="statusbar-spacer"></span>
   <span class="statusbar-hints" data-i18n-html data-i18n="statusbar.hints"><kbd>J</kbd> / <kbd>K</kbd> photo · <kbd>⌘K</kbd> search · <kbd>⌘E</kbd> export · space peek · esc close</span>

@@ -540,6 +540,7 @@
     // hit FRAMES directly and never reach this table.)
     'frosted':          'frosted-noir',     // light variant → dark variant (lossy: bg dim differs)
     'polaroid':         'instax',           // sibling instant-print frame
+    'black':            'frosted-noir',     // pre-0.10 solid black → the remaining dark frame
     'gallery-noir':     'gallery-white',    // dark gallery → light gallery (lossy: color invert)
     'kodak-pro':        'gallery-white',    // cream bg closest survivor; brand wordmark moves to cfg.topTemplate
     'editorial':        'gallery-white',    // asymmetric layout retired; default to clean gallery
@@ -2401,8 +2402,8 @@
 
     // Layout
     BASE_PRESETS: BASE_PRESETS,
-    resolveAspectPreset: resolveAspectPreset,
     parseAspectRatio: parseAspectRatio,
+    resolveAspectPreset: resolveAspectPreset,
     computeLayout: computeLayout,
     computeCaptionZone: computeCaptionZone,
 
