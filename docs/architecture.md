@@ -21,6 +21,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> progressModal.js   (<dialog> controller)              │
 │             → <script> history.js         (undo / redo)                      │
 │             → <script> ui/knobs.js        (panel rows built from schemas)   │
+│             → <script> ui/toast.js        (messages on the photo)           │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)       │

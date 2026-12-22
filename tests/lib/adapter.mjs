@@ -12,6 +12,8 @@ export const SELECTORS = {
   shareGo: '#share-go',
   shareDownload: '#share-download',
   shareClose: '#share-close',
+  toast: '#toast',
+  toastUndo: '#toast .toast-undo',
   tab: (name) => null   // the button that opens a page of the panel; none before 2.0
 };
 
@@ -154,6 +156,7 @@ export function adapt(win) {
       background: async () => pick('#custom-bg-input', [file('bg.png', 'image/png', await png())]),
       collage: () => choose('#collage-layout', 'h2'),
       partner: async () => pick('#collage-slots input[type=file]', [file('partner.png', 'image/png', await png())]),
+      clearPartner: () => press('#collage-slots button'),
       compose: async () => {
         press('#compose-trigger');
         await wait(() => $('#compose-modal').open && !$('#compose-apply').disabled);
@@ -163,6 +166,8 @@ export function adapt(win) {
       lookToAll: () => press('#apply-frame-all-btn'),
       removeOne: () => press('#rail-remove'),
       reset: () => press('#ws-reset-all-btn'),
+      clearSeal: () => press('#signature-clear-btn'),
+      clearBackground: () => press('#custom-bg-clear-btn'),
       add: async () => self.importFiles([file('late.png', 'image/png', await png())])
     },
 
@@ -177,6 +182,10 @@ export function adapt(win) {
     saveLook(name) { win.prompt = () => name; press('#look-save-btn'); },
     deleteLook: () => press('#look-user-list .look-user-row-action.is-danger'),
     remove: (n) => app('removeFile')(n),
+    beginStep: () => app('HISTORY').begin(),
+    toast: () => ({ shown: !$(SELECTORS.toast).hidden, undo: !$(SELECTORS.toastUndo).hidden, text: $(SELECTORS.toast).querySelector('.toast-text').textContent }),
+    pressToastUndo: () => press(SELECTORS.toastUndo),
+    say: (key, mode) => app('setStatus')(key, mode),
     openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
     undoKey: () => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })),
     menuRemove: () => $('#rail-context-menu [data-action=remove]').click(),
@@ -194,6 +203,7 @@ export function adapt(win) {
     dimmed: () => 'benchLive' in win.document.body.dataset,
     async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await pause(5); },
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
+    showDialog: (on) => $('#changelog-modal')[on ? 'showModal' : 'close'](),
     shareSheetOpen: () => $('#share-modal').open,
     exportBusy: () => $(SELECTORS.exportBtn).disabled || $(SELECTORS.batchBtn).disabled,
     setExif(field, value) {

@@ -210,8 +210,6 @@ const els = {
   clearExifBtn: document.getElementById('clear-exif-btn'),
   applyExifAllBtn: document.getElementById('apply-exif-all-btn'),
   copyRawExifBtn: document.getElementById('copy-raw-exif-btn'),
-  status: document.getElementById('status'),
-  statusbar: document.querySelector('.statusbar'),
   canvasPane: document.getElementById('canvas-pane'),
   canvas: document.getElementById('preview-canvas'),
   previewLoading: document.getElementById('preview-loading'),
@@ -241,33 +239,16 @@ const els = {
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
-// status holds the i18n key + vars instead of a literal string, so a locale
-// switch can re-render the bar without losing what message is currently up.
-let currentStatus = { key: 'status.ready', vars: null, mode: null };
-
-let statusToastTimer = 0;
-function setStatus(keyOrText, mode, vars) {
-  // Back-compat: callers used to pass a literal string. If the argument is
-  // not a known status key, render it raw and clear the persisted state so
-  // a locale switch shows 'ready' instead of an outdated literal.
-  if (typeof keyOrText === 'string' && T(keyOrText, vars) === keyOrText) {
-    els.status.textContent = keyOrText;
-    currentStatus = { key: 'status.ready', vars: null, mode: mode || null };
-  } else {
-    const key = keyOrText || 'status.ready';
-    currentStatus = { key, vars: vars || null, mode: mode || null };
-    els.status.textContent = T(key, vars);
-  }
-  els.statusbar.classList.toggle('busy', mode === 'busy');
-  els.statusbar.classList.toggle('err', mode === 'err');
-  // Phones have no status bar: there the same element is a toast, shown while
-  // it has something to say (styles.css). Errors nobody clears time out.
-  clearTimeout(statusToastTimer);
-  const idle = currentStatus.key === 'status.ready' && els.status.textContent === T('status.ready');
-  els.statusbar.dataset.toast = idle ? 'off' : 'on';
-  if (!idle && mode !== 'busy') {
-    statusToastTimer = setTimeout(() => { els.statusbar.dataset.toast = 'off'; }, 5000);
-  }
+// 'status.ready' means the work is over: it takes away a 'busy' message and
+// leaves every other one its time.
+const TOAST = window.createToast({
+  el: document.getElementById('toast'),
+  newest: () => HISTORY.top(),
+  undo: () => travel('undo')
+});
+function setStatus(key, mode, vars) {
+  if (key === 'status.ready') TOAST.settle();
+  else TOAST.show(key, mode, vars);
 }
 
 // Number + dim unit ('70 px' rendered as `70` strong + `PX` dim·smaller).
@@ -278,7 +259,7 @@ function setReadoutNum(el, value, unit) {
 }
 
 function refreshLocaleSensitive() {
-  els.status.textContent = T(currentStatus.key, currentStatus.vars);
+  TOAST.repaint();
   const cfg = activeCfg();
   paintKnobs(cfg);
   // Aspect seg's Custom button label is either i18n'd ("自定义"/"⋯") or the
@@ -1335,6 +1316,7 @@ function renderCollageSlots(layout, active) {
         active.partnerFiles[i] = null;
         renderCollageSlots(layout, active);
         requestRender();
+        setStatus('status.collagePartnerRemoved', null, { name: file.name });
       });
       row.appendChild(name);
       row.appendChild(btn);
@@ -1361,7 +1343,6 @@ function renderCollageSlots(layout, active) {
           syncCollageFromActive();
           requestRender();
           setStatus('status.collagePartnerSet', null, { n: i + 2, name: partner.name });
-          setTimeout(() => setStatus('status.ready'), 1500);
         } catch (err) {
           console.error('[collage]', err);
           setStatus('status.collagePartnerFail', 'err', { msg: err.message });
@@ -1535,7 +1516,6 @@ async function selectFile(idx) {
   syncControlsFromCfg(f.cfg);
   if (!f.normalized) {
     try {
-      setStatus('status.readingExif', 'busy');
       // HEIC was already transcoded to JPEG; exifr can parse the original
       // HEIC's metadata directly, so feed it the source when present.
       const r = await uploadForExif(f.heicSource || f.file);
@@ -1544,7 +1524,6 @@ async function selectFile(idx) {
       populateExifInputs(f.normalized);
       applyOverrideToInputs(f.cfg.exifOverride);
       updateExifWarn(f.normalized);
-      setStatus('status.ready');
     } catch (err) {
       f.normalized = {};
       updateExifWarn(null);
@@ -1580,7 +1559,6 @@ function removeFile(idx) {
   const [removed] = state.files.splice(idx, 1);
   CR.forgetBitmaps(removed.file);
   setStatus('status.photoRemoved', null, { name: removed.file.name });
-  setTimeout(() => setStatus('status.ready'), 2500);
   if (state.files.length === 0) {
     clearActivePreview();
     syncControlsFromCfg(state.draftCfg);
@@ -1652,7 +1630,7 @@ async function mergeFiles(newFiles) {
   // Probe each new file via createImageBitmap before adding to state.files.
   // Truncated downloads and renamed non-image files all surface here.
   // Probing in parallel keeps it fast for big batches; failures are dropped
-  // with a friendly localized error message reported via the status bar.
+  // with a friendly localized error message shown as a toast.
   const rejected = [];
   await Promise.all(added.map(async (entry) => {
     if (entry._heicFail) {
@@ -1688,7 +1666,6 @@ async function mergeFiles(newFiles) {
       : T('status.decodeFailMany', { n: rejected.length });
     setStatus(msg, 'err');
     if (rejected.length > 1) console.warn('[import] rejected files:', rejected);
-    setTimeout(() => setStatus('status.ready'), 4000);
   } else {
     setStatus('status.ready');
   }
@@ -2046,7 +2023,6 @@ els.signatureInput.addEventListener('change', async () => {
   if (!file) return;
   if (file.size > SIGNATURE_MAX_BYTES) {
     setStatus('status.signatureTooBig', 'err', { mb: (file.size / 1024 / 1024).toFixed(1) });
-    setTimeout(() => setStatus('status.ready'), 3000);
     return;
   }
   try {
@@ -2071,7 +2047,6 @@ els.signatureInput.addEventListener('change', async () => {
     syncSignatureFromCfg(activeCfg());
     requestRender();
     setStatus('status.signatureLoaded');
-    setTimeout(() => setStatus('status.ready'), 1500);
   } catch (err) {
     console.error('[signature]', err);
     setStatus('status.signatureFail', 'err', { msg: err.message });
@@ -2082,6 +2057,7 @@ els.signatureClearBtn.addEventListener('click', () => {
   applyCustomLogoEverywhere(null);
   syncSignatureFromCfg(activeCfg());
   requestRender();
+  setStatus('status.sealRemoved');
 });
 
 // The seal is a single GLOBAL identity (1.11.0): any field edit cascades to
@@ -2247,7 +2223,6 @@ els.customBgInput.addEventListener('change', async () => {
   if (!file) return;
   if (file.size > CUSTOMBG_HARD_CAP) {
     setStatus('status.customBgTooBig', 'err', { mb: (file.size / 1024 / 1024).toFixed(1) });
-    setTimeout(() => setStatus('status.ready'), 3000);
     return;
   }
   setStatus('status.customBgCompressing', 'busy');
@@ -2257,7 +2232,6 @@ els.customBgInput.addEventListener('change', async () => {
     syncCustomBgFromCfg(activeCfg());
     requestRender();
     setStatus('status.customBgLoaded');
-    setTimeout(() => setStatus('status.ready'), 1500);
   } catch (err) {
     console.error('[customBg]', err);
     setStatus('status.customBgFail', 'err', { msg: err.message });
@@ -2268,6 +2242,7 @@ els.customBgClearBtn.addEventListener('click', () => {
   applyCustomBgEverywhere(null);
   syncCustomBgFromCfg(activeCfg());
   requestRender();
+  setStatus('status.customBgRemoved');
 });
 
 (function hydrateCustomBg() {
@@ -2340,7 +2315,7 @@ els.copyRawExifBtn.addEventListener('click', async () => {
     return;
   }
   if (!f.rawExif) {
-    setStatus('status.exifLoading', 'busy');
+    setStatus('status.exifLoading');
     return;
   }
   const json = JSON.stringify(f.rawExif, null, 2);
@@ -2359,7 +2334,6 @@ els.copyRawExifBtn.addEventListener('click', async () => {
     document.body.removeChild(ta);
     setStatus('status.copiedRawFallback');
   }
-  setTimeout(() => setStatus('status.ready'), 2500);
 });
 
 els.clearExifBtn.addEventListener('click', () => {
@@ -2389,7 +2363,6 @@ function applyFrameToAll(src) {
   if (!src) return;
   if (state.files.length <= 1) {
     setStatus('status.onlyOne', 'err');
-    setTimeout(() => setStatus('status.ready'), 1500);
     return;
   }
   for (const f of state.files) {
@@ -2409,7 +2382,6 @@ function applyFrameToAll(src) {
   }
   requestRender();
   setStatus('status.appliedFrame', null, { n: state.files.length - 1 });
-  setTimeout(() => setStatus('status.ready'), 1800);
 }
 els.applyFrameAllBtn.addEventListener('click', () => {
   applyFrameToAll(state.files[state.activeIdx]);
@@ -2426,7 +2398,6 @@ function applyExifToAll(src) {
   const keys = Object.keys(ov);
   if (state.files.length <= 1) {
     setStatus('status.onlyOne', 'err');
-    setTimeout(() => setStatus('status.ready'), 1500);
     return;
   }
   for (const f of state.files) {
@@ -2438,7 +2409,6 @@ function applyExifToAll(src) {
   }
   requestRender();
   setStatus('status.appliedExif', null, { n: keys.length, m: state.files.length - 1 });
-  setTimeout(() => setStatus('status.ready'), 1800);
 }
 els.applyExifAllBtn.addEventListener('click', () => {
   applyExifToAll(state.files[state.activeIdx]);
@@ -2485,6 +2455,7 @@ function refreshHistoryButtons() {
   for (const b of document.querySelectorAll('[data-history]')) {
     b.disabled = !HISTORY[b.dataset.history === 'undo' ? 'canUndo' : 'canRedo']();
   }
+  TOAST.stepsChanged();
 }
 
 function travel(direction) {   // 'undo' | 'redo'
@@ -2512,7 +2483,6 @@ function travel(direction) {   // 'undo' | 'redo'
   refreshExportButtons();
   requestRender();
   setStatus(direction === 'undo' ? 'status.undone' : 'status.redone', null, { what: historyLabel(step.diff) });
-  setTimeout(() => setStatus('status.ready'), 2500);
 }
 for (const b of document.querySelectorAll('[data-history]')) b.addEventListener('click', () => travel(b.dataset.history));
 
@@ -2926,8 +2896,8 @@ async function runExport(active = state.files[state.activeIdx]) {
       () => { setMetadata('noGps'); runExport(active); }
     );
     if (sheet) { setStatus('status.ready'); return; }
-    setStatus(hasLocation ? 'status.exportedLocation' : 'status.exported', null);
-    setTimeout(() => setStatus('status.ready'), hasLocation ? 5000 : 1500);
+    if (hasLocation) setStatus('status.exportedLocation', 'long');
+    else setStatus('status.exported');
   } catch (err) {
     console.error('[export]', err);
     setStatus(err.message || T('status.exportFail'), 'err');
@@ -2942,7 +2912,6 @@ async function runBatch() {
   if (state.files.length === 0 || exporting) return;
   exporting = true;
   refreshExportButtons();
-  setStatus('status.batchPrefix', 'busy', { n: state.files.length });
   try {
     // Exporting right after an import must not drop captions still parsing.
     await Promise.all(state.files.map((f) => f.exifReady));
@@ -2953,16 +2922,15 @@ async function runBatch() {
       partnerFiles: f.partnerFiles,
       hasLocation: exportsLocation(f)
     }));
-    // Exporter drives the progress modal directly via window.ProgressModal —
-    // status bar just gets the final result.
+    // Exporter shows the progress in its own dialog; only the result is
+    // reported here.
     const { errors, sheet } = await window.Exporter.exportBatch(entries, assets(), () => {
       setMetadata('noGps');
       runBatch();
     });
-    if (sheet) { setStatus('status.ready'); return; }
+    if (sheet) return;
     if (errors.length) setStatus('status.batchDone', 'err', { n: errors.length });
-    else setStatus('status.exported', null);
-    setTimeout(() => setStatus('status.ready'), 2000);
+    else setStatus('status.exported');
   } catch (err) {
     console.error('[batch]', err);
     setStatus(err.message || T('status.batchFail'), 'err');
@@ -3510,7 +3478,6 @@ function applyPresetByName(preset, label, opts) {
   requestRender();
   if (preset.customLogo) paintLookShots();   // the seal shows in every tile
   setStatus('status.presetApplied', null, { name: label });
-  setTimeout(() => setStatus('status.ready'), 1500);
   return true;
 }
 
@@ -3528,7 +3495,6 @@ function resetActivePhoto() {
   populateExifInputs(active && active.normalized);
   requestRender();
   setStatus('status.photoReset');
-  setTimeout(() => setStatus('status.ready'), 1500);
 }
 
 // ── Look previews: the active photo wearing each look ─────────────────
@@ -3670,7 +3636,6 @@ function renderLookUserList() {
       syncLookValueDisplay();
       renderLookUserList();
       setStatus('status.presetDeleted', null, { name });
-      setTimeout(() => setStatus('status.ready'), 1500);
     });
 
     row.appendChild(lookShot(preset));
@@ -3709,7 +3674,6 @@ async function shareCfgAsLink(preset) {
     catch (_) { setStatus('status.presetShareFail', 'err'); }
     document.body.removeChild(ta);
   }
-  setTimeout(() => setStatus('status.ready'), 2000);
 }
 
 if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
@@ -3719,14 +3683,12 @@ if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
   const name = raw.trim().slice(0, 60);
   if (!name) {
     setStatus('status.presetEmptyName', 'err');
-    setTimeout(() => setStatus('status.ready'), 1500);
     return;
   }
   const map = loadPresets();
   map[name] = presetFromCfg(activeCfg(), { includeCustomLogo: true });
   if (!savePresets(map)) {
     setStatus('status.presetSaveFail', 'err');
-    setTimeout(() => setStatus('status.ready'), 4000);
     return;
   }
   // Adopt the just-saved preset as the current applied look so the chip
@@ -3735,7 +3697,6 @@ if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
   HISTORY.adopt();
   renderLookUserList();
   setStatus('status.presetSaved', null, { name });
-  setTimeout(() => setStatus('status.ready'), 1500);
 });
 
 if (els.lookShareBtn) els.lookShareBtn.addEventListener('click', () => shareCfgAsLink(null));
@@ -3755,12 +3716,10 @@ if (els.lookPasteBtn) els.lookPasteBtn.addEventListener('click', async () => {
   try { preset = JSON.parse(b64urlDecode(code)); }
   catch (_) {
     setStatus('status.presetHashBad', 'err');
-    setTimeout(() => setStatus('status.ready'), 2500);
     return;
   }
   if (!applyPresetByName(preset, T('look.pastedLabel'), { isFactory: false })) {
     setStatus('status.presetHashBad', 'err');
-    setTimeout(() => setStatus('status.ready'), 2500);
   }
 });
 
@@ -3773,12 +3732,10 @@ function applyHashPresetIfPresent() {
   try { preset = JSON.parse(b64urlDecode(m[1])); }
   catch (_) {
     setStatus('status.presetHashBad', 'err');
-    setTimeout(() => setStatus('status.ready'), 2500);
     return;
   }
   if (!applyPresetToCfg(preset, state.draftCfg)) {
     setStatus('status.presetHashBad', 'err');
-    setTimeout(() => setStatus('status.ready'), 2500);
     return;
   }
   syncControlsFromCfg(state.draftCfg);
@@ -3790,7 +3747,6 @@ function applyHashPresetIfPresent() {
   // accidentally copy the preset URL into their next share).
   history.replaceState(null, '', location.pathname + location.search);
   setStatus('status.presetHashApplied');
-  setTimeout(() => setStatus('status.ready'), 2000);
 }
 
 // ─── Boot ────────────────────────────────────────────────────────────────
@@ -4821,7 +4777,6 @@ function showUpdateBanner(waitingSw) {
       // re-trigger the gallery once credentials land.
       openConfigModal();
       setStatus('status.s3MissingFields', 'err');
-      setTimeout(() => setStatus('status.ready'), 2500);
       return;
     }
     // Pin liveCfg before downstream paths consult it — refreshGallery and
@@ -4879,12 +4834,10 @@ function showUpdateBanner(waitingSw) {
     try { cfg = CS.decodeShareCode(m[1]); }
     catch (_) {
       setStatus('status.s3HashBad', 'err');
-      setTimeout(() => setStatus('status.ready'), 2500);
       return;
     }
     if (!CS.isUsable(cfg)) {
       setStatus('status.s3HashBad', 'err');
-      setTimeout(() => setStatus('status.ready'), 2500);
       return;
     }
     saveToStorage(cfg);
@@ -4893,7 +4846,6 @@ function showUpdateBanner(waitingSw) {
     writeForm(cfg);
     history.replaceState(null, '', location.pathname + location.search);
     setStatus('status.s3HashApplied');
-    setTimeout(() => setStatus('status.ready'), 2000);
     // Auto-open the gallery pane so the receiver immediately sees the
     // shared photos — the whole point of the share flow.
     setTimeout(() => { showGalleryPane(); }, 100);
@@ -4958,7 +4910,6 @@ function showUpdateBanner(waitingSw) {
     // gallery action rebuilds it against the new cfg.
     lightboxClient = null;
     setStatus('status.s3Saved');
-    setTimeout(() => setStatus('status.ready'), 1500);
     closeModal();
   });
 
@@ -4981,7 +4932,6 @@ function showUpdateBanner(waitingSw) {
       saveToStorage(cfg);
       state.s3Config = cfg;
       liveCfg = cfg;
-      setTimeout(() => setStatus('status.ready'), 1500);
     } catch (err) {
       const msg = CS.describeError(err);
       showConfigError(msg);
@@ -5015,7 +4965,6 @@ function showUpdateBanner(waitingSw) {
       // bearer full bucket permission, and the user just put it on their
       // clipboard.
       window.setTimeout(() => alert(T('s3.shareWarning')), 50);
-      setTimeout(() => setStatus('status.ready'), 2500);
     } catch (_) {
       setStatus('status.s3LinkFail', 'err');
     }
@@ -5053,7 +5002,6 @@ function showUpdateBanner(waitingSw) {
     }
     if (!files || files.length === 0) {
       setStatus('status.noPhoto', 'err');
-      setTimeout(() => setStatus('status.ready'), 1500);
       return;
     }
     saveToStorage(cfg);
@@ -5101,7 +5049,6 @@ function showUpdateBanner(waitingSw) {
       if (PM) PM.done(errors);
       const ok = total - errors.length;
       setStatus('status.s3UploadDone', errors.length ? 'err' : null, { n: ok });
-      setTimeout(() => setStatus('status.ready'), 2500);
       await refreshGallery();
     } catch (err) {
       const msg = CS.describeError(err);
@@ -5411,7 +5358,6 @@ function showUpdateBanner(waitingSw) {
     const cfg = liveCfg || loadFromStorage();
     if (!CS.isUsable(cfg)) {
       setStatus('status.s3MissingFields', 'err');
-      setTimeout(() => setStatus('status.ready'), 2000);
       return;
     }
     // Lightbox path: if the original is already loaded into a blob URL,
@@ -5423,7 +5369,6 @@ function showUpdateBanner(waitingSw) {
       a.download = item.name;
       a.click();
       setStatus('status.s3DownloadDone', null, { name: item.name });
-      setTimeout(() => setStatus('status.ready'), 1500);
       return;
     }
     try {
@@ -5433,7 +5378,6 @@ function showUpdateBanner(waitingSw) {
       const got = await CS.getObject(client, cfg.endpoint, item.origKey);
       window.Exporter.downloadBlob(got.blob, item.name);
       setStatus('status.s3DownloadDone', null, { name: item.name });
-      setTimeout(() => setStatus('status.ready'), 1500);
     } catch (err) {
       setStatus('status.s3DownloadFail', 'err', { msg: CS.describeError(err) });
     }
@@ -5492,7 +5436,6 @@ function showUpdateBanner(waitingSw) {
       if (PM) PM.done(errors);
       const ok = total - errors.length;
       setStatus('status.s3DownloadDone', errors.length ? 'err' : null, { name: zipName + ' · ' + ok + '/' + total });
-      setTimeout(() => setStatus('status.ready'), 2500);
     } catch (err) {
       const msg = CS.describeError(err);
       if (PM) PM.done([msg]);
@@ -5563,7 +5506,6 @@ function showUpdateBanner(waitingSw) {
       } else {
         setStatus('status.s3LoadedRemote', null, { n: added });
       }
-      setTimeout(() => setStatus('status.ready'), 2500);
       closeModal();
     } catch (err) {
       const msg = CS.describeError(err);
@@ -7124,7 +7066,7 @@ function stageRoom(stage) {
   // ── Open / close ────────────────────────────────────────────────────
   async function openCompose() {
     const active = state.files[state.activeIdx];
-    if (!active) { setStatus('compose.requirePhoto', 'busy'); setTimeout(() => setStatus('status.ready'), 1500); return; }
+    if (!active) { setStatus('compose.requirePhoto', 'err'); return; }
     // Bitmap (full source — full-res for accurate inscribedSafeArea)
     const bm = await CR.loadBitmap(active.file);
     // The decode can take a second; the user may have moved on meanwhile.
@@ -7567,7 +7509,7 @@ function stageRoom(stage) {
     const active = state.files[state.activeIdx];
     const cur = activeCfg().customLogo;
     if (!cur || !cur.data) return;
-    if (!active) { setStatus('sealPlace.requirePhoto', 'err'); setTimeout(() => setStatus('status.ready'), 1800); return; }
+    if (!active) { setStatus('sealPlace.requirePhoto', 'err'); return; }
     SEAL.working = migrateCustomLogo({ ...cur });
     // decode aspect for the selection box
     SEAL.imgAspect = 1;

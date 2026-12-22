@@ -36,7 +36,7 @@ export default async function undo(ctx) {
     await edit('import', () => app.importFiles(photos));
     for (const [i, [name, run]] of Object.entries(app.edits).entries()) {
       // Edits on different photos in between, as in a real session.
-      if (name !== 'partner') await app.shows(i % app.photoCount());
+      if (!/partner/i.test(name)) await app.shows(i % app.photoCount());
       await edit(name, run);
     }
     const done = steps.filter((s) => !s.error).map((s) => s.name);
@@ -143,6 +143,56 @@ async function gestures() {
   await check('margins over edge margins from Compose is one step', async () => {
     app.set('paddingTop', 20); await pause(60);
     return oneStep(() => drag(KNOBS.margin, [90, 120, 160]));
+  });
+  await check('a step can be started by hand', async () => {
+    app.set('padding', 90); await pause(20);
+    app.beginStep();
+    app.set('padding', 120); await pause(60);
+    await undo();
+    return app.cfg().padding === 90 ? null : 'the two changes became one step';
+  });
+  // The button in a message takes back what the message is about, or is not there.
+  const { seal, background, collage, partner, look, reset, clearSeal, clearBackground, clearPartner } = app.edits;
+  for (const [what, setUp, run] of [
+    ['applying a look', [], look], ['resetting a photo', [], reset], ['removing the seal', [seal], clearSeal],
+    ['removing the background', [background], clearBackground], ['removing a collage photo', [collage, partner], clearPartner]
+  ]) {
+    await check(`the message after ${what} undoes just that`, async () => {
+      app.set('padding', 90); await pause(20);
+      for (const f of setUp) { await f(); await pause(250); }
+      const before = JSON.stringify(app.everything());
+      run(); await pause(60);
+      if (JSON.stringify(app.everything()) === before) return 'changed nothing';
+      if (!app.toast().undo) return 'has no undo button';
+      app.pressToastUndo(); await pause(60); await app.settled();
+      if (app.toast().undo) return 'still offers undo afterwards';
+      return JSON.stringify(app.everything()) === before ? null : 'something else was undone';
+    });
+  }
+  await check('the undo button goes away after another edit', async () => {
+    app.set('padding', 90); await pause(20);   // or the look may be on already
+    app.edits.look(); await pause(60);
+    if (!app.toast().undo) return 'there was none';
+    await drag(KNOBS.margin, [110, 120]); await pause(60);
+    return app.toast().undo ? 'it would undo the other edit' : null;
+  });
+  await check('a message about nothing new offers no undo', async () => {
+    app.edits.look(); await pause(60);
+    app.edits.look(); await pause(60);
+    return app.toast().undo ? 'it would undo an older edit' : null;
+  });
+  await check('messages end by themselves and in order', async () => {
+    app.say('status.exported'); app.say('status.ready');
+    const done = app.toast().text;
+    if (!app.toast().shown) return 'the end of some work closed a result';
+    app.say('status.exporting', 'busy'); await pause(100);
+    if (app.toast().text !== done) return 'quick work was announced';
+    await pause(400);
+    if (app.toast().text === done) return 'long work was not announced';
+    app.say('status.ready');
+    if (app.toast().shown) return 'the busy message stayed';
+    app.say('status.exported'); await pause(3200);
+    return app.toast().shown ? 'the result stayed' : null;
   });
   await check('saving a look is no step and joins no other', async () => {
     app.saveLook('mine'); await pause(60);

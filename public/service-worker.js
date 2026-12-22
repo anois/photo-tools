@@ -15,7 +15,7 @@
  * VERSION is set by `npm run set-version`, together with the ?v= in index.html.
  */
 
-const VERSION = '1.18.1';
+const VERSION = '2.0.0';
 // { file: SHA-256 }, filled in during the deploy by scripts/hash-release.js. A
 // host that uploads file by file can serve the new page beside an old script;
 // without the check that mix would be kept until the next release.
@@ -52,6 +52,7 @@ const VERSIONED = [
   'shareSheet.js',
   'history.js',
   'ui/knobs.js',
+  'ui/toast.js',
   'app.js',
   'worker.js'
 ];

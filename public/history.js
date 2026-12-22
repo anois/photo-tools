@@ -173,6 +173,11 @@
     present = capture();
     return {
       noteSoon,
+      // What changes next is a step of its own, for input that comes without a
+      // press: the wheel.
+      begin() { note(); action++; },
+      // The newest step, only to compare it with an earlier answer.
+      top: () => undoSteps[undoSteps.length - 1] || null,
       adopt: () => adopt(capture()),
       undo: () => move(() => undoSteps, () => redoSteps, 'before', 'after'),
       redo: () => move(() => redoSteps, () => undoSteps, 'after', 'before'),

@@ -104,6 +104,24 @@ export default async function e2e(ctx) {
       await usable(S.exportBtn, 'export button');
       await usable(S.batchBtn, 'batch export button');
 
+      // ── messages ──
+      await page.eval('__app.remove(0)');
+      await page.waitFor('__app.toast().undo', 'an undo button in the message about a removed photo');
+      await press(S.toastUndo);
+      await page.waitFor(`__app.photoCount() === ${files.length} && __app.shown() === 0 && __app.painted()`, 'the photo that undo brings back');
+      check('the message after removing a photo brings it back', true);
+      const message = [];
+      for (const dialog of [false, true]) {
+        await page.eval(`__app.showDialog(${dialog}); __app.say('status.exported')`);
+        message.push(await inside(S.toast));
+      }
+      await page.eval(`document.querySelector('${S.toast}').style.visibility = 'hidden'`);
+      message.push(await inside(S.toast));
+      await page.eval(`document.querySelector('${S.toast}').style.visibility = ''`);
+      check('a message is visible above an open dialog', message[0] === message[1] && message[1] !== message[2],
+        message[1] === message[2] ? 'nothing is drawn' : 'the dialog covers or dims it');
+      await page.eval('__app.showDialog(false)');
+
       // ── edit the first photo ──
       await openTab('edit');
       await press(S.frameChip);
@@ -213,6 +231,13 @@ export default async function e2e(ctx) {
         }
         check(`can press ${sel}`, false, last.why || 'is disabled');
         await page.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
+      }
+      // A picture of an element without its round ends. Hit tests are no use for
+      // one that lets the pointer through.
+      async function inside(sel) {
+        await page.eval(`Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))`);
+        const clip = await page.eval(`(({ x, y, width, height }) => ({ x: x + height / 2, y, width: width - height, height, scale: 1 }))(document.querySelector('${sel}').getBoundingClientRect())`);
+        return (await page.cdp('Page.captureScreenshot', { clip })).data;
       }
       async function openTab(name) {
         if (S.tab(name)) await press(S.tab(name));

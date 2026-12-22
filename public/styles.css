@@ -83,8 +83,8 @@ html, body { margin: 0; padding: 0; height: 100%; }
   /* Layout */
   --rail-w: 80px;
   --topbar-h: 52px;
-  --statusbar-h: 28px;
   --lookbar-w: 168px;
+  --stage-x: calc((100vw + var(--lookbar-w) - var(--rail-w)) / 2);   /* centre of the photo */
 }
 
 body {
@@ -95,7 +95,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   display: grid;
-  grid-template-rows: var(--topbar-h) 1fr var(--statusbar-h);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
@@ -2030,7 +2030,7 @@ input[type="range"]::-moz-range-thumb {
 /* ── Service-worker update banner ─────────────────────────────────────── */
 .update-banner {
   position: fixed;
-  bottom: calc(var(--statusbar-h) + 8px);
+  bottom: calc(16px + var(--safe-bottom));
   right: 16px;
   z-index: 9999;
   display: flex;
@@ -3015,7 +3015,7 @@ input[type="range"]::-moz-range-thumb {
 
 /* =========================================================
    LOOK BAR — vertical left rail, the always-visible hot path.
-   Sits between the topbar and the statusbar, anchored to the
+   Sits under the topbar, anchored to the
    workspace's left edge. Holds Import at top, 4 chips middle,
    Export group at bottom. Aesthetic stays consistent with the
    rest of the editorial-darkroom palette: glassy dark backdrop,
@@ -3462,7 +3462,7 @@ input[type="range"]::-moz-range-thumb {
     0 0 0 1px rgba(255,255,255,0.03);
   padding: 18px;
   width: min(640px, calc(100vw - var(--lookbar-w) - var(--rail-w) - 40px));
-  max-height: calc(100vh - var(--topbar-h) - var(--statusbar-h) - 32px);
+  max-height: calc(100vh - var(--topbar-h) - 32px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -4126,70 +4126,66 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
 .workshop-overlay[data-open="true"] .workshop { transform: translateX(0); }
 
 /* =========================================================
-   STATUSBAR — narrow strip below the lookbar with a status hint
-   line. Picks up whatever the existing status helper writes.
+   TOAST — one short message on the photo, gone by itself (ui/toast.js).
+   At the bottom of the photo in landscape windows, at its top otherwise,
+   where neither the hand nor a panel is in the way.
    ========================================================= */
-.statusbar {
+.toast {
+  position: fixed;
+  inset: auto;
+  z-index: 10000;   /* browsers without popover */
+  left: var(--stage-x);
+  top: calc(var(--topbar-h) + 12px);
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 14px;
-  font: 500 11px/1 var(--f-mono);
-  color: var(--text-muted);
-  height: var(--statusbar-h);
-  padding: 0 20px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-base);
-  flex-shrink: 0;
-}
-.statusbar::before {
-  /* Tiny accent dot — reads as "darkroom is online". */
-  content: '';
-  width: 4px; height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 5px var(--accent-glow);
-  margin-right: 2px;
-  flex: 0 0 auto;
-}
-/* Error state — visible enough that a user can't miss it.
-   - Top border switches to accent red (was --line)
-   - Subtle red wash on the left edge so the bar reads as "alarm strip"
-   - Status dot becomes a small red square + pulses
-   - Text turns brighter red (#ff7a6c) for readability against bg-chrome
-   - Initial 600ms flash on entering err state, then settles */
-.statusbar.err {
-  border-top: 1px solid var(--accent);
-  background:
-    linear-gradient(90deg, var(--accent-soft), transparent 280px),
-    var(--bg-chrome);
-  animation: status-err-flash 600ms ease-out;
-}
-@keyframes status-err-flash {
-  0%   { background-color: rgba(229, 73, 58, 0.32); }
-  100% { background-color: var(--bg-chrome); }
-}
-.statusbar-spacer { flex: 1; }
-.statusbar-hints {
-  font: 400 11px/1 var(--f-ui);
-  color: var(--text-dim);
-  letter-spacing: 0;
-}
-.statusbar-hints kbd {
-  font: 500 9.5px/1 var(--f-mono);
-  padding: 2px 5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--text-muted);
-  margin: 0 2px;
+  gap: 10px;
+  width: max-content;
+  max-width: min(480px, calc(100vw - 32px));
+  min-height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
   background: var(--bg-elev);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font: 500 13px/1.4 var(--f-ui);
+  pointer-events: none;
+  animation: toast-in 160ms ease-out;
 }
-#status {
-  font: 400 12px/1 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  font-style: italic;
-  color: var(--text-muted);
-  letter-spacing: -0.005em;
+.toast[hidden], .toast-undo[hidden] { display: none; }
+@keyframes toast-in { from { opacity: 0; } }
+@media (orientation: landscape) and (min-width: 560px) {
+  .toast { top: auto; bottom: calc(20px + var(--safe-bottom)); }
 }
+.toast-text { min-width: 0; padding: 9px 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.toast.err { border-color: var(--accent); }
+.toast.busy::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 12px; height: 12px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--wk-amber);
+  border-radius: 50%;
+  animation: toast-spin 900ms linear infinite;
+}
+@keyframes toast-spin { to { transform: rotate(1turn); } }
+.toast-undo {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 38px;
+  margin-right: -12px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--wk-amber);
+  font: 600 13px/1 var(--f-ui);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.toast-undo:hover { color: var(--wk-amber-hi); }
 
 /* =========================================================
    RESPONSIVE — narrow desktop / tablet
@@ -4217,7 +4213,6 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
   :root {
     --topbar-h: 44px;
-    --statusbar-h: 0px;
     /* 2-row lookbar: [import + chips] above [export + ZIP]. Total content
        104px (8 padding + 44 row + 8 gap + 44 row + 0) plus safe-area-inset
        for home-indicator devices. ~40px shorter than the v0.17 first-cut
@@ -4235,6 +4230,7 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
        in 0.18. Workshop stays exiled to a topbar pill since it's
        occasional deep-config, not per-photo. */
     --lookbar-h: calc(209px + max(8px, var(--safe-bottom)));
+    --stage-x: 50vw;
   }
   body {
     /* On phones, the lookbar reverts to a bottom sheet so the workspace
@@ -4515,33 +4511,6 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   /* Cmdk overlay starts higher on phone (less wasted top space) */
   .cmdk-overlay { padding-top: 8vh; }
   .cmdk { width: calc(100vw - 16px); }
-
-  /* No status bar on phones: the same element becomes a toast under the
-     topbar, visible while setStatus() has something to say. */
-  .statusbar {
-    position: fixed;
-    z-index: 90;
-    top: calc(var(--topbar-h) + 10px);
-    left: 50%;
-    width: max-content;
-    max-width: calc(100vw - 32px);
-    height: auto;
-    min-height: 36px;
-    padding: 9px 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: 18px;
-    background: var(--bg-elev);
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    transform: translate(-50%, -8px);
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
-  }
-  .statusbar[data-toast="on"] { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
-  .statusbar.err { border-color: var(--accent); background: var(--bg-elev); animation: none; }
-  .statusbar-spacer, .statusbar-hints { display: none; }
-  #status { line-height: 1.4; color: var(--text); }
 }
 
 /* =========================================================
@@ -4578,6 +4547,7 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   :root {
     --lookbar-h: 0px;
     --lookbar-w: calc(232px + var(--safe-left));
+    --stage-x: calc((100vw + var(--lookbar-w) - 60px - var(--safe-right)) / 2);
   }
   body { grid-template-rows: var(--topbar-h) minmax(0, 1fr); }
   .workspace {
@@ -7309,6 +7279,7 @@ input.compose-vnum, .compose-vnum {
   .workshop--bench .modal-x { margin: 0; }
   .rail-context-item { min-height: 44px; font-size: 15px; }
   .update-banner-btn, .update-banner-dismiss { min-width: 44px; min-height: 44px; }
+  .toast-undo { min-height: 44px; }
 
   .s3-provider-seg button, .gallery-back { min-height: 44px; }
   .s3-guide summary { padding: 16px 0; }

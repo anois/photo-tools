@@ -81,6 +81,7 @@ When iterating on this project:
    - HEIC import shim: `public/heic.js` (lazy-loads libheif-js, transcodes HEIC → JPEG `File` at import).
    - GPS map picker: `public/geopicker.js` (lazy-loads `vendor/leaflet.{js,css}`, drives `<dialog id="geo-modal">` and resolves with `{lat, lng}` decimals).
    - Panel sliders, swatches and steppers: `public/ui/knobs.js` (`SHARED_KNOBS`, rows built from the schemas, `paintKnobs`, the touch guard). A frame's own knobs are declared in its `cfg`.
+   - Messages: `public/ui/toast.js`, reached through `setStatus(key, mode, vars)` in `public/app.js`.
    - Per-photo cfg model + UI wiring: `public/app.js`.
    - UI strings + locale switching: `public/i18n.js` (zh-CN + en dictionaries; nothing else owns user-visible copy).
    - Presets (save / load / share): a self-contained block in `public/app.js`, keyed off `LOOK_KEYS` and `localStorage['phototools.presets']`. Factory ("seed") presets live in `FACTORY_PRESETS` const in the same file — same v:1 schema as user presets so `applyPresetToCfg` / `applyPresetByName` is the single apply path.
@@ -211,6 +212,7 @@ These are authoring-time helpers, not part of the runtime path.
 │             → <script> shareSheet.js      (phone: share / save to Photos)    │
 │             → <script> cloudS3.js          (lazy aws4fetch shim — S3 gallery)│
 │             → <script> ui/knobs.js        (panel rows built from schemas)  │
+│             → <script> ui/toast.js        (messages on the photo)          │
 │             → <script> app.js             (UI wiring + per-photo cfg state) │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)      │
@@ -466,7 +468,7 @@ Storage: 2MB upload cap (pre-encoding). The clear button (`#signature-clear-btn`
 
 **Look previews (1.17.0).** Every tile and saved-preset row holds a `.look-shot` canvas; `paintLookShots()` renders the active photo with each look, one after another, when the picker opens, the photo changes or the list changes. It uses `CR.renderPreview` with `transient: true`, which bypasses the bg / caption caches: they are small (6 / 20 entries), and six side renders would evict the main preview's entries. The emoji shows only when nothing is loaded.
 
-**Phone roll and landscape (1.16.4).** Portrait phones show the roll as a strip above the lookbar (44px thumbnails, `#rail-pos` count, `#rail-remove`); `body[data-roll]` hides it when nothing is loaded. In landscape (`max-height: 500px`) the lookbar becomes a 232px left column and the roll a right column, so `--lookbar-h` is 0 there. The status bar is a toast on phones (`statusbar.dataset.toast`). In Compose and Seal the controls share the stage: stacked under the picture in portrait, a 288px right column in landscape. `stageRoom(stage)` in app.js is the one place that works out what is left for the picture; anything new pinned to that stage must be subtracted there or it will cover the photo.
+**Phone roll and landscape (1.16.4).** Portrait phones show the roll as a strip above the lookbar (44px thumbnails, `#rail-pos` count, `#rail-remove`); `body[data-roll]` hides it when nothing is loaded. In landscape (`max-height: 500px`) the lookbar becomes a 232px left column and the roll a right column, so `--lookbar-h` is 0 there. `--stage-x` in styles.css is the middle of the photo area for each layout; the toast is centred on it. In Compose and Seal the controls share the stage: stacked under the picture in portrait, a 288px right column in landscape. `stageRoom(stage)` in app.js is the one place that works out what is left for the picture; anything new pinned to that stage must be subtracted there or it will cover the photo.
 
 **Save / share / paste flow** (single panel, no dialogs):
 - ✚ Save — prompt for name, snapshot cfg via `presetFromCfg(activeCfg(), { includeCustomLogo: true })`, write to `localStorage['phototools.presets']`, then `setLookActive` adopts the just-saved preset as the current applied look (so the modified-pulse clears immediately).
@@ -716,6 +718,7 @@ When debugging "the new cfg field doesn't seem to do anything," historically #3 
 - A new control needs nothing for undo, as long as it calls `requestRender()` after writing (`setKnob` does). Add its field to `HISTORY_NAMES` in app.js for a readable label, and an edit to `edits` in `tests/lib/adapter.mjs`.
 - One pointer press, click or stay in a text field is one step; later events join it while they touch only photos and fields the step already has. Work that writes cfg after an `await` must write everything in one go.
 - Covered: every cfg field, the look, collage partners, the roll itself, and seal / custom background in localStorage. Not covered: saved looks, format, quality, photo info setting, which photo is selected.
+- Input without a pointer press (the wheel) calls `HISTORY.begin()` first, or it joins the step before it.
 - A new name for the same picture (saving or deleting a look) is not an edit: call `HISTORY.adopt()` right after writing it, or the next edit gets split.
 - Undo changes the roll at any moment. Code that waits (import, render, conversion) or stays open (menus) keeps the photo entry, never its index, and checks after the wait that it is still there.
 - Values that are only tried out (test strip) must keep `paused()` true until cfg is restored.
@@ -778,14 +781,18 @@ The exporter resolves the modal lazily (`PM = () => window.ProgressModal`) becau
 Two locales are bundled — `zh-CN` (the original UI) and `en`. There is no `t-r-anslation server`; the dictionary is a static object, addressed by dotted keys. Three bits are wired together:
 
 1. **Static markup** uses `data-i18n="key"` on an element to translate its text content (or `data-i18n-html` for the EXIF warning's `<strong>` markup). Placeholders, `aria-label`, and `title` use `data-i18n-placeholder` / `data-i18n-aria-label` / `data-i18n-title`. `I18N.applyDom()` walks these on boot and after every locale switch.
-2. **Dynamic strings** in `app.js` and `progressModal.js` call `T(key, vars)` (= `window.I18N.t`) instead of inlining literals. Status messages persist their key + vars in a small struct so the bar can be repainted on locale flip.
+2. **Dynamic strings** in `app.js` and `progressModal.js` call `T(key, vars)` (= `window.I18N.t`) instead of inlining literals. The toast keeps the key + vars of its message, so a locale flip repaints it.
 3. **Switcher UI** is the two-segment `<div id="lang-seg">` in the topbar (`中` / `EN`). Clicking calls `I18N.setLocale(loc)`, which writes through to `localStorage['phototools.locale']`, re-walks the DOM, and fires every `onChange` subscriber. `app.js` subscribes via `refreshLocaleSensitive()` to repaint readouts that hold a literal (`默认` / preset, `自动` / auto, etc.). `progressModal.js` subscribes to repaint the active stage label.
 
 First-visit detection: if no localStorage key, look at `navigator.language` — `zh*` → `zh-CN`, anything else → `en`.
 
 **Adding a new translatable string:** add the key to *both* locales in `DICT` inside `public/i18n.js`. Static UI gets `data-i18n="..."` in `index.html`; dynamic code paths call `T('key.path', { var })`. Don't add literal Chinese or English copy anywhere outside `i18n.js` — that's the convention. Keep keys grouped by section (`status.*`, `frame.*`, `caption.fields.*`).
 
-**Pitfall:** when extending `setStatus` in `app.js`, pass an `i18n` key (e.g. `'status.exifFail'`) plus `vars`, not a pre-formatted literal. The bar persists the key so a locale flip mid-status reflows correctly. Literal strings still work (back-compat) but get cleared on the next locale flip — only use them for messages caught from `err.message` or other untranslatable sources.
+**Messages (`public/ui/toast.js`, 2.0).** `setStatus(key, mode, vars)` shows one short text on the photo. Pass an i18n key, so that a locale flip can repaint it; a literal stays as it is and is only for `err.message` and the like.
+- `mode`: `'busy'` stays until the next message or `setStatus('status.ready')` and is only shown when the work takes longer than 300 ms; `'err'` and `'long'` stay 6 s; none is 3 s. The toast owns its time: never clear a message with a timer of your own, it would close a newer one.
+- `'status.ready'` takes away a busy message and nothing else. Every busy message needs an end on every path.
+- An edit whose message should offer Undo goes into `UNDOABLE`. The button is tied to the step the edit made (`HISTORY.top()`), so it is missing when nothing changed and goes away when another step is newer.
+- It is a `popover`, shown again for each message, so it lies above open dialogs. Outside a modal dialog everything is inert: the text can be read there, but a button could not be pressed.
 
 ### Big-photo path
 
