@@ -21,7 +21,8 @@
     const root = document.getElementById('panel');
     const body = document.getElementById('panel-body');
     const tabBar = document.getElementById('panel-tabs');
-    const size = document.getElementById('panel-size');
+    // Each has an arrow for the height and can be dragged up and down.
+    const bars = [tabBar, root.querySelector('.panel-head[data-for="looks"]')];
     const data = document.body.dataset;
     const byKeys = () => data.nav === 'keys';
 
@@ -38,7 +39,7 @@
       const high = (FIXED_HEIGHT[page] || height) === 'high';
       data.page = page;
       data.panel = high ? 'high' : 'low';
-      size.setAttribute('aria-expanded', high);
+      for (const b of root.querySelectorAll('.panel-size')) b.setAttribute('aria-expanded', high);
       for (const p of body.children) p.hidden = p.dataset.page !== page;
       for (const h of root.querySelectorAll('.panel-head')) h.hidden = h.dataset.for !== page;
       for (const t of tabBar.querySelectorAll('[role=tab]')) t.setAttribute('aria-selected', t.dataset.page === page);
@@ -49,6 +50,7 @@
     }
     function show(next) {
       if (next === page) return;
+      closeMenu();
       scrolled[page] = body.scrollTop;
       const isTab = TABS.includes(next);
       if (!isTab && TABS.includes(page)) {
@@ -74,20 +76,22 @@
     }
 
     let dragged = false;     // the click after a drag is no press
-    tabBar.addEventListener('click', (e) => {
-      if (dragged) return;
-      const tab = e.target.closest('[role=tab]');
-      if (tab && tab.dataset.page !== page) show(tab.dataset.page);
-      else if (twoHeights() && (tab || e.target.closest('#panel-size'))) setHeight(height === 'high' ? 'low' : 'high');
-    });
     let grip = null;
-    tabBar.addEventListener('pointerdown', (e) => { grip = e.clientY; dragged = false; });
-    tabBar.addEventListener('pointermove', (e) => {
-      if (grip === null || Math.abs(e.clientY - grip) < DRAG_PX || !twoHeights()) return;
-      setHeight(e.clientY < grip ? 'high' : 'low');
-      grip = null;
-      dragged = true;
-    });
+    for (const bar of bars) {
+      bar.addEventListener('click', (e) => {
+        if (dragged) return;
+        const tab = e.target.closest('[role=tab]');
+        if (tab && tab.dataset.page !== page) show(tab.dataset.page);
+        else if (twoHeights() && (tab || e.target.closest('.panel-size'))) setHeight(height === 'high' ? 'low' : 'high');
+      });
+      bar.addEventListener('pointerdown', (e) => { grip = e.clientY; dragged = false; });
+      bar.addEventListener('pointermove', (e) => {
+        if (grip === null || Math.abs(e.clientY - grip) < DRAG_PX || !twoHeights()) return;
+        setHeight(e.clientY < grip ? 'high' : 'low');
+        grip = null;
+        dragged = true;
+      });
+    }
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { grip = null; });
     for (const b of root.querySelectorAll('.panel-close')) b.addEventListener('click', close);
 
@@ -138,8 +142,10 @@
       if (menu?.el === el) closeMenu();
       else openMenu(el, button);
     }
+    // A button closes its own menu; a photo in the roll does not.
     document.addEventListener('pointerdown', (e) => {
-      if (menu && !menu.el.contains(e.target) && !menu.opener.contains(e.target)) closeMenu();
+      if (!menu || menu.el.contains(e.target)) return;
+      if (!menu.opener.hasAttribute('aria-haspopup') || !menu.opener.contains(e.target)) closeMenu();
     }, true);
     // Closed before the entry acts, so that a dialog it opens gives the focus
     // back to the button and not to a hidden entry.
@@ -189,15 +195,20 @@
     // It may take half the screen. Then only the photo and the page are left,
     // inside what is still visible.
     let isTyping = false;
+    // Where the panel was before the keyboard came: some browsers shrink the
+    // page for it, and an upright tablet then counts as landscape.
+    let beside = sideDock.matches;
 
     function typing(visible, top = 0) {
       isTyping = visible != null;
       if (!isTyping) {
         delete data.typing;
         window.scrollTo(0, 0);
+        const field = document.activeElement;
+        if (body.contains(field)) field.scrollIntoView({ block: 'nearest' });
         return;
       }
-      data.typing = '';
+      data.typing = beside ? 'beside' : 'below';
       document.body.style.setProperty('--vvh', visible + 'px');
       document.body.style.setProperty('--vvt', top + 'px');
       reveal(document.activeElement);
@@ -219,6 +230,7 @@
         if (width !== innerWidth) { width = innerWidth; full = now; }
         full = Math.max(full, now);
         const covered = full - now > KEYBOARD_PX;
+        if (!covered) beside = sideDock.matches;
         const field = document.activeElement;
         if (covered && (isTyping || (coarse.matches && body.contains(field) && field.matches(TEXT_FIELD)))) typing(view.height, view.offsetTop);
         else if (isTyping) typing(null);
@@ -262,6 +274,7 @@
     paint();
     return {
       show, close, setHeight, typing, openMenu, closeMenu, toggleMenu, guard,
+      menuOpen: () => !!menu,
       page: () => page,
       isTab: () => TABS.includes(page)
     };

@@ -214,6 +214,28 @@ async function gestures() {
     await count(1);
     return app.shown() !== 0 ? 'nothing is selected' : app.emptyShown() ? 'the canvas is empty' : null;
   });
+  await check('the info of a photo stays with it', async () => {
+    app.readInfo((f) => f.name === 'slow.jpg' ? ['SLOW', 400] : f.name === 'bad.jpg' ? [new Error('broken'), 0] : ['QUICK', 0]);
+    for (const name of ['slow', 'quick', 'bad']) { await app.importFiles([await jpeg(name, 300, 200)]); await pause(30); }
+    await count(4);
+    app.shows(1); await pause(50);
+    if (app.infoShown() !== '—') return 'shows the info of another photo while reading';
+    app.shows(2); await pause(600);
+    if (app.infoShown() !== 'QUICK') return `shows ${app.infoShown()} for the quick one`;
+    await app.shows(1);
+    if (app.infoShown() !== 'SLOW') return `shows ${app.infoShown()} for the slow one`;
+    await app.shows(3); await pause(60); await app.settled();
+    return app.infoShown() === '—' && !app.canvasBlank() ? null : 'a photo without readable info is not shown';
+  });
+  await check('a change of language reaches every text', async () => {
+    app.language('zh-CN');
+    app.edits.collage(); await pause(60);
+    app.lastLook(); await pause(60);
+    const chinese = app.builtTexts();
+    app.language('en'); await pause(60);
+    const left = app.builtTexts().match(/[\u4e00-\u9fff]+/g);
+    return !/[\u4e00-\u9fff]/.test(chinese) ? 'there was no Chinese' : left && 'left: ' + left.join(' ');
+  });
   await check('undoing an import leaves an empty canvas', async () => {
     app.remove(0);
     await app.importFiles([big]); await count(1);

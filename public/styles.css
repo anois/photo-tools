@@ -15,7 +15,6 @@ html { overflow: hidden; }
   --bg-elev: #1a1d22;
 
   /* Lines */
-  --line-subtle: rgba(255, 255, 255, 0.04);
   --line: rgba(255, 255, 255, 0.07);
   --line-strong: rgba(255, 255, 255, 0.13);
 
@@ -57,7 +56,6 @@ html { overflow: hidden; }
   --wk-amber-hi: #e8bd88;
   --wk-amber-dim: rgba(212, 165, 116, 0.32);
   --wk-amber-faint: rgba(212, 165, 116, 0.1);
-  --wk-danger: #c94f3d;
 
   /* Darkroom tools on the photo */
   --c-ink-0: #0a0907;
@@ -207,7 +205,8 @@ body {
   body[data-roll="off"] .pane-rail { display: none; }
 }
 
-/* The on-screen keyboard is open: the photo and the page in what is left. */
+/* The on-screen keyboard is open: the photo and the page in what is left. The
+   panel stays where it was; the shape of what is left says nothing. */
 body[data-typing] {
   position: fixed;
   top: var(--vvt);
@@ -220,10 +219,8 @@ body[data-typing] :is(.topbar, .pane-rail, .panel-tabs, .panel-foot) { display: 
 body[data-typing] .workspace {
   grid-template: "stage" minmax(0, 1fr) "panel" min(370px, 60%) / minmax(0, 1fr);
 }
-@media (orientation: landscape) and (min-width: 560px) {
-  body[data-typing] .workspace {
-    grid-template: "stage panel" minmax(0, 1fr) / minmax(0, 1fr) var(--dock);
-  }
+body[data-typing="beside"] .workspace {
+  grid-template: "stage panel" minmax(0, 1fr) / minmax(0, 1fr) var(--dock);
 }
 
 /* =========================================================
@@ -391,11 +388,16 @@ kbd {
 }
 .rail-item .rail-idx {
   position: absolute;
-  top: 4px;
-  left: 5px;
-  font: 500 9px/1 var(--f-mono);
+  z-index: 1;   /* a see-through image is painted above what is not placed */
+  top: 3px;
+  left: 3px;
+  min-width: 16px;
+  padding: 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.6);
+  font: 500 10px/1 var(--f-mono);
+  text-align: center;
   color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 .rail-item.active img, .rail-item:hover img { opacity: 1; }
 .rail-item.active::after {
@@ -493,15 +495,17 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
   width: 100%;
   height: 100%;
   padding: 28px;
+  container-type: size;
 }
 @media (max-width: 1100px) { .canvas-stage { padding: 16px; } }
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) { .canvas-stage { padding: 8px; } }
 
+/* As large as fits, whatever number of pixels it is painted with: fewer while
+   a slider moves. doRender sets the ratio. */
 #preview-canvas {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+  width: min(100cqw, 100cqh * var(--ratio, 1));
+  aspect-ratio: var(--ratio, 1);
+  flex: none;
   object-fit: contain;
   box-shadow:
     0 60px 120px -30px rgba(0,0,0,0.8),
@@ -524,6 +528,34 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
   from { opacity: 0; transform: scale(0.985); }
   to   { opacity: 1; transform: scale(1); }
 }
+
+/* The slider in hand and its value, or a hint (stageLabel in app.js) */
+.stage-label {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 8px 14px;
+  border: 1px solid var(--wk-amber-dim);
+  border-radius: 18px;
+  background: rgba(15, 12, 9, 0.92);
+  font: 500 13px/1.4 var(--f-ui);
+  color: var(--wk-text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.stage-label.is-on { opacity: 1; }
+.stage-label.at-bottom { top: auto; bottom: 8px; }
+#stage-label-key { flex: none; color: var(--wk-amber); }
+#stage-label-key:empty { display: none; }
+#stage-label-val { min-width: 0; font-variant-numeric: tabular-nums; }
 
 /* Loading pulse — a single red dot, shutter-style */
 .preview-loading {
@@ -654,7 +686,8 @@ body[data-bench-live="true"] #panel .bench-live-path::before { opacity: 0; }
 #panel .bench-live-row { position: relative; z-index: 1; }
 :is(.topbar, .pane-rail) { transition: opacity 200ms ease; }
 body[data-bench-live="true"] :is(.topbar, .pane-rail) { opacity: 0.15; }
-body[data-bench-live="true"] .toast { visibility: hidden; }
+/* The label and a menu may lie where the message is. */
+body:has(:is(.stage-label.is-on, .menu:not([hidden]))) .toast { visibility: hidden; }
 
 /* The strip is on the photo: a press there takes a value. */
 body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
@@ -693,7 +726,7 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   .toast, .update-banner { left: 50vw; top: calc(var(--top) + var(--roll) + 8px); }
 }
 @media (orientation: landscape) and (min-width: 560px) {
-  .toast, .update-banner { left: calc((100vw + var(--roll) - var(--dock)) / 2); top: auto; bottom: calc(20px + var(--safe-bottom)); }
+  .toast, .update-banner { left: calc((100vw + var(--roll) - var(--dock)) / 2); top: auto; bottom: calc(20px + var(--safe-bottom)); max-width: min(480px, calc(100vw - var(--roll) - var(--dock) - 16px)); }
 }
 
 .toast-text { min-width: 0; padding: 9px 0; overflow-wrap: anywhere; text-wrap: pretty; }
@@ -732,8 +765,8 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   margin-top: 6px;
   padding: 6px 8px;
   border-radius: 6px;
-  font: 400 11px/1.45 var(--f-ui);
-  color: var(--text-dim);
+  font: 400 12px/1.45 var(--f-ui);
+  color: var(--wk-text);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -2887,15 +2920,6 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ─── Collage layout picker (paper clamps retired → graphite tiles) ─── */
-.panel .sealcard-collage-select {
-  /* hidden select drives existing change-event listener; visible
-     clamp buttons below sync via JS */
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
 .panel .sealcard-clamps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2997,7 +3021,7 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
 }
 .panel-tabs [aria-selected="true"] { color: var(--wk-amber); }
-.panel-tabs .panel-size { display: none; }
+.panel .panel-size { display: none; }
 .panel-size svg { transition: transform 200ms; }
 body[data-panel="high"] .panel-size svg { transform: rotate(180deg); }
 
@@ -3022,6 +3046,7 @@ body[data-panel="high"] .panel-size svg { transform: rotate(180deg); }
   gap: 12px;
   height: 44px;
   padding-left: var(--pad);
+  touch-action: none;   /* dragged up and down, like the tabs */
 }
 .panel-head[hidden] { display: none; }
 .panel-head h2 { margin: 0; font: 600 14px/1.3 var(--f-ui); }
@@ -3033,19 +3058,20 @@ body[data-panel="high"] .panel-size svg { transform: rotate(180deg); }
   font: 400 11px/1.3 var(--f-mono);
   color: var(--wk-mute);
 }
-.panel-close {
+.panel-head button {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  margin-left: auto;
   padding: 0;
   color: var(--wk-mute);
   background: none;
   border: 0;
   cursor: pointer;
 }
+
+.panel-close { margin-left: auto; }
 
 .panel-foot {
   flex: 0 0 auto;
@@ -3079,7 +3105,7 @@ body[data-page="export"] .panel-actions { display: flex; }
 body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot) { display: none; }
 
 @media (hover: hover) and (pointer: fine) {
-  .panel-tabs button:hover, .panel-close:hover, .panel-foot button:hover:not(:disabled) { color: var(--wk-text); }
+  .panel-tabs button:hover, .panel-head button:hover, .panel-foot button:hover:not(:disabled) { color: var(--wk-text); }
   .panel-tabs [aria-selected="true"]:hover { color: var(--wk-amber-hi); }
 }
 
@@ -3109,11 +3135,13 @@ body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot)
   .panel-tabs [role="tablist"] { grid-template-columns: repeat(4, 92px); justify-content: start; }
   .panel-foot { grid-area: 3 / 2; grid-template-columns: repeat(3, 116px); height: auto; padding-right: 12px; }
   .panel-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px 24px; }
-  .panel-page > :is(.group-frames, .group-first, .look-factory-grid) { grid-column: 1 / -1; }
+  .panel-page > :is(.group-frames, .group-first, .look-factory-grid, .notebook-nocaption-hint) { grid-column: 1 / -1; }
 }
 /* Upright phones: two heights */
 @media (max-width: 700px) and (orientation: portrait), (max-width: 559px) {
-  .panel-tabs .panel-size { display: flex; flex: 0 0 44px; }
+  .panel .panel-size { display: grid; flex: 0 0 44px; }
+  .panel-head .panel-size { margin-left: auto; }
+  .panel-head .panel-size + .panel-close { margin-left: 0; }
   .panel { --pad: 12px; }
   .panel-body { padding-block: 10px; }
   body[data-panel="low"] .panel-foot { display: none; }
@@ -3140,9 +3168,9 @@ body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot)
 .seg-wrap button { min-height: 36px; }
 #aspect-seg { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 #top-template-seg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#sealcard-clamps { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+#collage-layout { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (orientation: landscape) and (min-width: 560px) {
-  #sealcard-clamps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #collage-layout { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   #aspect-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -3215,9 +3243,7 @@ body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot)
 .look-tile-emoji { font-size: 24px; line-height: 1; }
 .look-tile-label {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
   font: 500 11px/1.3 var(--f-ui);
 }
 .look-tile.active .look-tile-label { color: var(--wk-amber); }
@@ -3239,7 +3265,7 @@ body:is([data-page="looks"], [data-page="export"]) :is(.panel-tabs, .panel-foot)
   body[data-panel="low"] .look-factory-grid {
     grid-auto-flow: column;
     grid-template-columns: none;
-    grid-auto-columns: 60px;
+    grid-auto-columns: calc((100% - 4 * 8px) / 4.5);   /* half a look says that there are more */
     overflow: auto hidden;
     overscroll-behavior: contain;
     scrollbar-width: none;

@@ -87,6 +87,8 @@
         <span class="pulse-dot" aria-hidden="true"></span>
         <span data-i18n="canvas.rendering">rendering</span>
       </div>
+      <!-- Name and value of the slider in hand -->
+      <div class="stage-label" id="stage-label" aria-hidden="true"><span id="stage-label-key"></span><span id="stage-label-val"></span></div>
       <button type="button" id="empty" class="empty">
         <span class="empty-aperture" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="64" height="64">
@@ -200,6 +202,9 @@
     </nav>
     <header class="panel-head" data-for="looks" hidden>
       <h2 id="looks-title" data-i18n="look.title">Looks</h2>
+      <button type="button" class="panel-size" id="looks-size" aria-controls="panel-body" aria-expanded="false" data-i18n-aria-label="panel.size" data-i18n-title="panel.size">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
       <button type="button" class="panel-close" data-i18n-aria-label="panel.close" data-i18n-title="panel.close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
     <header class="panel-head" data-for="export" hidden>
@@ -275,6 +280,8 @@
         </div>
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-caption" data-page="caption" aria-labelledby="tab-caption" hidden>
+        <!-- Shown when the frame draws no caption (halftone). -->
+        <div class="notebook-nocaption-hint" id="notation-nocaption-hint" hidden data-i18n="workshop.notebook.noCaptionHint">This frame shows no caption, so the template has no effect.</div>
         <section class="group group-first">
           <h3 class="group-title" data-i18n="lookbar.template">Template</h3>
           <div class="seg seg-wrap seg-wide" id="template-seg" role="radiogroup" data-i18n-aria-label="picker.template">
@@ -312,8 +319,6 @@
               <label class="chip"><input type="checkbox" data-key="gps"><span data-i18n="caption.fields.gps">GPS</span></label>
             </div>
           </section>
-          <!-- Shown when the frame draws no caption (halftone). -->
-          <div class="notebook-nocaption-hint" id="notation-nocaption-hint" hidden data-i18n="workshop.notebook.noCaptionHint">This frame renders no caption — the styled image is the whole print.</div>
           <div class="knob-card notebook-zone--caption" data-knobs="caption">
             <label class="caliper-toggle-row" for="caption-overlay-toggle">
               <input id="caption-overlay-toggle" type="checkbox" />
@@ -475,39 +480,28 @@
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-collage" data-page="collage" aria-labelledby="tab-collage" hidden>
         <div>
-          <!-- Hidden select drives the existing change-event listener.
-               Visible clamp buttons below dispatch on click. -->
-          <select id="collage-layout" class="sealcard-collage-select">
-            <option value="off" data-i18n="collage.off">Off</option>
-            <option value="h2" data-i18n="collage.h2">Side by side (1×2)</option>
-            <option value="v2" data-i18n="collage.v2">Stacked (2×1)</option>
-            <option value="h3" data-i18n="collage.h3">3 across (1×3)</option>
-            <option value="v3" data-i18n="collage.v3">3 stacked (3×1)</option>
-            <option value="2x2" data-i18n="collage.2x2">2×2 grid</option>
-          </select>
-
-          <div class="sealcard-clamps" id="sealcard-clamps" role="radiogroup" aria-label="Collage layout">
-            <button type="button" class="sealcard-clamp active" data-layout="off" role="radio" aria-checked="true">
+          <div class="sealcard-clamps" id="collage-layout" role="radiogroup" data-i18n-aria-label="collage.layout">
+            <button type="button" class="sealcard-clamp active" data-val="off" role="radio" aria-checked="true">
               <span class="sealcard-clamp-visual sealcard-clamp-visual--off"><span></span></span>
               <span class="sealcard-clamp-label" data-i18n="collage.off">Off</span>
             </button>
-            <button type="button" class="sealcard-clamp" data-layout="h2" role="radio" aria-checked="false">
+            <button type="button" class="sealcard-clamp" data-val="h2" role="radio" aria-checked="false" data-i18n-aria-label="collage.h2" data-i18n-title="collage.h2">
               <span class="sealcard-clamp-visual sealcard-clamp-visual--h2"><span></span><span></span></span>
               <span class="sealcard-clamp-label">1×2</span>
             </button>
-            <button type="button" class="sealcard-clamp" data-layout="v2" role="radio" aria-checked="false">
+            <button type="button" class="sealcard-clamp" data-val="v2" role="radio" aria-checked="false" data-i18n-aria-label="collage.v2" data-i18n-title="collage.v2">
               <span class="sealcard-clamp-visual sealcard-clamp-visual--v2"><span></span><span></span></span>
               <span class="sealcard-clamp-label">2×1</span>
             </button>
-            <button type="button" class="sealcard-clamp" data-layout="h3" role="radio" aria-checked="false">
+            <button type="button" class="sealcard-clamp" data-val="h3" role="radio" aria-checked="false" data-i18n-aria-label="collage.h3" data-i18n-title="collage.h3">
               <span class="sealcard-clamp-visual sealcard-clamp-visual--h3"><span></span><span></span><span></span></span>
               <span class="sealcard-clamp-label">1×3</span>
             </button>
-            <button type="button" class="sealcard-clamp" data-layout="v3" role="radio" aria-checked="false">
+            <button type="button" class="sealcard-clamp" data-val="v3" role="radio" aria-checked="false" data-i18n-aria-label="collage.v3" data-i18n-title="collage.v3">
               <span class="sealcard-clamp-visual sealcard-clamp-visual--v3"><span></span><span></span><span></span></span>
               <span class="sealcard-clamp-label">3×1</span>
             </button>
-            <button type="button" class="sealcard-clamp" data-layout="2x2" role="radio" aria-checked="false">
+            <button type="button" class="sealcard-clamp" data-val="2x2" role="radio" aria-checked="false" data-i18n-aria-label="collage.2x2" data-i18n-title="collage.2x2">
               <span class="sealcard-clamp-visual sealcard-clamp-visual--2x2"><span></span><span></span><span></span><span></span></span>
               <span class="sealcard-clamp-label">2×2</span>
             </button>
@@ -584,14 +578,6 @@
   </aside>
 
 </main>
-
-<!-- Name and value of the slider in hand, on the photo -->
-<div class="compose-hud bench-hud" id="bench-hud" aria-hidden="true">
-  <div class="compose-hud-card">
-    <div class="compose-hud-key" id="bench-hud-key"></div>
-    <div class="compose-hud-val"><span id="bench-hud-val"></span></div>
-  </div>
-</div>
 
 <input id="file-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple hidden />
 

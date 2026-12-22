@@ -162,7 +162,7 @@
     // Torn-paper procedural defaults. cfg.tornJitter / tornStep /
     // tornEdgeOpacity (when present) win over these via R.resolveRenderParams,
     // exposing the same DIY-knob pattern frosted's bgBlur/Brightness/
-    // Saturation use. Surfaced in the workshop's ◉ Instrument tool · torn card.
+    // Saturation use. Set in the frame's card on the Edit page.
     torn: { jitter: 6, step: 7, edgeOpacity: 0.22 },
     // ─── 1.7.x harness · cfg schema (3 knobs) ─────────────────────────
     cfg: {

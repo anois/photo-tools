@@ -127,7 +127,8 @@ const state = {
   pendingRender: false
 };
 
-// Which look a photo carries: { baseline, label, iconEmoji, isFactory, id }.
+// Which look a photo carries: { baseline, label, nameKey, isFactory, id }. The
+// name is `label`, or the text behind `nameKey` where the app gave it.
 // Each photo entry has its own (`entry.look`); state.draftLook is the one the
 // next import starts from. null = no named look. See the "LOOK system" block.
 function activeLook() {
@@ -205,6 +206,7 @@ const els = {
   exifToOthersBtn: document.getElementById('exif-to-others'),
   copyRawExifBtn: document.getElementById('copy-raw-exif-btn'),
   canvasPane: document.getElementById('canvas-pane'),
+  canvasStage: document.getElementById('canvas-stage'),
   canvas: document.getElementById('preview-canvas'),
   previewLoading: document.getElementById('preview-loading'),
   empty: document.getElementById('empty'),
@@ -251,6 +253,7 @@ const panel = window.createPanel({
     if (benchStrip.active) TESTSTRIP.exit();
     if (benchLive.isOn()) benchLive.exit();
     TESTSTRIP.refresh();
+    showChosen();
     paintLookShots();   // also stops a run for a page that is gone
   },
   say: (key) => setStatus(key, 'long')
@@ -279,6 +282,7 @@ function refreshLocaleSensitive() {
   syncLookValueDisplay();
   syncMetadata();
   syncQualityHelp();
+  syncCollageFromActive();
   // Template-compat hint copy comes from the i18n dictionary, so flip
   // languages while the hint is visible needs a repaint.
   refreshTemplateCompatHint();
@@ -456,6 +460,12 @@ function renderRail() {
 // frames the browser would skip anyway.
 let renderRAF = 0;
 
+// CSS pixels the picture can take on the stage.
+function previewRoom() {
+  const s = els.canvasStage, pad = 2 * parseFloat(getComputedStyle(s).paddingTop);
+  return { width: s.clientWidth - pad, height: s.clientHeight - pad };
+}
+
 async function doRender() {
   const active = state.files[state.activeIdx];
   if (!active || !state.logos) return;
@@ -483,7 +493,7 @@ async function doRender() {
       fontFaceCss: state.fontFaceCss,
       // Lights-down proofing S0: low-res while a bench slider is held —
       // except during a mid-drag hold (pause-to-crisp renders full-res).
-      customScale: benchDrag.live && !benchDrag.crisp ? BENCH_SCALE_DRAG : undefined
+      ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() })
     });
     // The last photo can be gone by the time its picture is ready.
     if (state.activeIdx < 0) clearActivePreview();
@@ -495,8 +505,6 @@ async function doRender() {
   } finally {
     state.rendering = false;
     els.previewLoading.hidden = true;
-    // Full-res frame painted → release the CSS box lock (see lockCanvasBox).
-    if (!benchDrag.live) unlockCanvasBox();
     if (state.pendingRender) {
       state.pendingRender = false;
       requestRender();
@@ -551,24 +559,6 @@ const benchDrag = { live: false, settleTimer: 0, pauseTimer: 0, crisp: false, la
 // exitSilent is assigned by the TESTSTRIP module below.
 const benchStrip = { busy: false, active: false, rendering: false, exitSilent: null };
 
-// While dragging, the canvas's *pixel* dims shrink to the low-res layout,
-// but #preview-canvas is CSS-sized by its intrinsic dims (width:auto +
-// max-width) — without a lock the on-screen box would visibly shrink
-// during every drag. Freeze the CSS box at drag start; object-fit:contain
-// absorbs any aspect change mid-drag (padding slider); unlock happens in
-// doRender's finally once a full-res frame has been painted.
-function lockCanvasBox() {
-  const c = els.canvas;
-  const r = c.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  c.style.width = r.width + 'px';
-  c.style.height = r.height + 'px';
-}
-function unlockCanvasBox() {
-  els.canvas.style.width = '';
-  els.canvas.style.height = '';
-}
-
 function benchBeginDrag(input) {
   // Grabbing a knob while a test strip is up dissolves the strip first
   // (the drag's own renders will repaint the canvas anyway).
@@ -577,7 +567,6 @@ function benchBeginDrag(input) {
   if (benchDrag.live) return;
   benchDrag.live = true;
   if (benchDrag.settleTimer) { clearTimeout(benchDrag.settleTimer); benchDrag.settleTimer = 0; }
-  lockCanvasBox();
   benchLive.engage(input);
 }
 function benchEndDrag() {
@@ -595,11 +584,35 @@ function benchEndDrag() {
   benchLive.release();
 }
 
-// ─── Lights-down proofing · B「关灯看样」+ C HUD ─────────────────────────
+// ─── Label on the stage ─────────────────────────────────────────────────
+// Which knob is in hand and its value, or a hint. At the top of the stage, or
+// at its bottom while the strip has its values at the top of the picture.
+const stageLabel = (() => {
+  const el = document.getElementById('stage-label');
+  const key = document.getElementById('stage-label-key');
+  const val = document.getElementById('stage-label-val');
+  let timer = 0;
+  return {
+    show(name, value, atBottom = false) {
+      clearTimeout(timer);
+      key.textContent = name;
+      val.textContent = value;
+      el.classList.toggle('at-bottom', atBottom);
+      el.classList.add('is-on');
+    },
+    value(v) { val.textContent = v; },
+    hide(after = 0) {
+      clearTimeout(timer);
+      timer = setTimeout(() => el.classList.remove('is-on'), after);
+    }
+  };
+})();
+
+// ─── Lights-down proofing · B「关灯看样」+ C label ─────────────────────────
 // Grip a knob and the bench disappears entirely: 60ms after pointerdown
 // only the row under the finger remains, itself semi-transparent, while
-// the canvas shows the change at full brightness with a floating value
-// HUD. Release → one settle beat (240ms) → the bench fades back in.
+// the canvas shows the change at full brightness with a label for the
+// value. Release → one settle beat (240ms) → the bench fades back in.
 // (1.16.3: the amber region hairline was removed — user ruling: the
 // dashed box is meaningless noise on the very picture being judged.)
 //
@@ -612,18 +625,15 @@ const benchLive = (() => {
   const ENGAGE_MS = 60;     // a bare track-click shouldn't flash the room
   const RESTORE_MS = 240;   // one beat for the eye to confirm the result
   const KB_EXIT_MS = 600;   // keyboard steps are discrete — wider window
-  const HUD_LINGER_MS = 600;
+  const LABEL_LINGER_MS = 600;
 
-  const hud = document.getElementById('bench-hud');
-  const hudKey = document.getElementById('bench-hud-key');
-  const hudVal = document.getElementById('bench-hud-val');
   const panelEl = document.getElementById('panel');
 
   let activeRow = null;
   let activeInput = null;
   let dimmed = [];
   let pathEls = [];
-  let engageTimer = 0, restoreTimer = 0, hudTimer = 0, kbTimer = 0;
+  let engageTimer = 0, restoreTimer = 0, kbTimer = 0;
   let choreoOn = false;
 
   function applyDim(row) {
@@ -669,22 +679,8 @@ const benchLive = (() => {
     return el ? el.textContent.trim() : String(input.value);
   }
 
-  function showHud(key) {
-    if (hudTimer) { clearTimeout(hudTimer); hudTimer = 0; }
-    const r = els.canvas.getBoundingClientRect();
-    hud.style.left = (r.left + r.width / 2) + 'px';
-    hud.style.top = Math.max(70, r.top + 10) + 'px';
-    hudKey.textContent = key;
-    hud.classList.add('is-on');
-  }
-  function updateHudVal(input) { hudVal.textContent = readoutOf(input); }
-  function hideHud(linger) {
-    if (hudTimer) clearTimeout(hudTimer);
-    hudTimer = setTimeout(() => { hudTimer = 0; hud.classList.remove('is-on'); },
-      linger ? HUD_LINGER_MS : 0);
-  }
-
-  function enterChoreo(input) {
+  // hint: shown instead of the value, by the strip
+  function enterChoreo(input, hint) {
     const row = input.parentElement;   // label, slider and value label
     choreoOn = true;
     activeRow = row;
@@ -693,8 +689,7 @@ const benchLive = (() => {
     applyDim(row);
     panelEl.dataset.live = 'true';
     document.body.dataset.benchLive = 'true';
-    showHud(labelOf(row, input));
-    updateHudVal(input);
+    stageLabel.show(labelOf(row, input), hint || readoutOf(input), !!hint);
   }
   function exitChoreo(immediate) {
     if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = 0; }
@@ -706,7 +701,7 @@ const benchLive = (() => {
       clearDim();
       delete panelEl.dataset.live;
       delete document.body.dataset.benchLive;
-      hideHud(!immediate);
+      stageLabel.hide(immediate ? 0 : LABEL_LINGER_MS);
     };
     if (immediate) doExit();
     else restoreTimer = setTimeout(() => { restoreTimer = 0; doExit(); }, RESTORE_MS);
@@ -715,7 +710,7 @@ const benchLive = (() => {
   function engage(input) {
     if (kbTimer) { clearTimeout(kbTimer); kbTimer = 0; }
     if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = 0; }
-    if (choreoOn && activeInput === input) { updateHudVal(input); return; }
+    if (choreoOn && activeInput === input) { stageLabel.value(readoutOf(input)); return; }
     if (choreoOn) exitChoreo(true);
     if (engageTimer) clearTimeout(engageTimer);
     engageTimer = setTimeout(() => { engageTimer = 0; enterChoreo(input); }, ENGAGE_MS);
@@ -734,7 +729,7 @@ const benchLive = (() => {
       if (choreoOn) exitChoreo(true);
       enterChoreo(input);
     }
-    updateHudVal(input);
+    stageLabel.value(readoutOf(input));
     if (kbTimer) clearTimeout(kbTimer);
     kbTimer = setTimeout(() => { kbTimer = 0; exitChoreo(false); }, KB_EXIT_MS);
   }
@@ -753,7 +748,7 @@ const benchLive = (() => {
     window.addEventListener('pointercancel', benchEndDrag);
     // Runs AFTER each slider's own input handler (target listeners fire
     // before this bubbled one), so the row readout is already updated and
-    // the HUD can simply mirror it.
+    // the label can simply mirror it.
     stage.addEventListener('input', (e) => {
       const input = e.target;
       if (!input || input.type !== 'range') return;
@@ -770,7 +765,7 @@ const benchLive = (() => {
           benchDrag.crisp = true;
           requestRender();
         }, BENCH_PAUSE_CRISP_MS);
-        updateHudVal(input);
+        stageLabel.value(readoutOf(input));
       } else {
         keyboardStep(input);
       }
@@ -780,23 +775,18 @@ const benchLive = (() => {
   // Test-strip mode borrows the choreography, held open without a pointer:
   // enter immediately (no engage delay), and keep the buttons below the page
   // lit: one of them ends the strip.
-  function stripEnter(input) {
+  function stripEnter(input, hint) {
     if (engageTimer) { clearTimeout(engageTimer); engageTimer = 0; }
     if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = 0; }
     if (kbTimer) { clearTimeout(kbTimer); kbTimer = 0; }
     if (choreoOn) exitChoreo(true);
-    enterChoreo(input);
+    enterChoreo(input, hint);
     panelEl.querySelector('.panel-foot').classList.remove('bench-dim');
-  }
-  // Strip mode: keep the param-name key set by stripEnter, override only
-  // the value line with the "tap a band" hint.
-  function stripHud(val) {
-    hudVal.textContent = val;
   }
 
   return {
     engage, release, exit: () => exitChoreo(true), isOn: () => choreoOn,
-    stripEnter, stripHud
+    stripEnter
   };
 })();
 
@@ -822,7 +812,8 @@ holdButton(els.peekBtn, () => enterPeek(), () => exitPeek());
 const benchProof = (() => {
   const btn = document.getElementById('bench-proof-btn');
   let bitmap = null;
-  let due = false;      // a photo was shown, its picture is not there yet
+  let due = false;      // the next full-size picture is the one to keep
+  let asked = false;    // by a double click, which gets an answer
   let holding = false;
 
   function drop() {
@@ -833,11 +824,13 @@ const benchProof = (() => {
   }
   async function capture() {
     drop();
-    const f = state.files[state.activeIdx];
+    const f = state.files[state.activeIdx], answer = asked;
+    asked = false;
     const taken = await createImageBitmap(els.canvas);
     if (f !== state.files[state.activeIdx] || due) return;
     bitmap = taken;
     btn.disabled = false;
+    if (answer) setStatus('status.proofRepinned');
   }
 
   function show() {
@@ -853,30 +846,31 @@ const benchProof = (() => {
     const dw = bitmap.width * s, dh = bitmap.height * s;
     ctx.drawImage(bitmap, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
     ctx.restore();
-    const hud = document.getElementById('bench-hud');
-    const r = c.getBoundingClientRect();
-    hud.style.left = (r.left + r.width / 2) + 'px';
-    hud.style.top = Math.max(70, r.top + 10) + 'px';
-    document.getElementById('bench-hud-key').textContent = '';
-    document.getElementById('bench-hud-val').textContent = T('panel.before');
-    hud.classList.add('is-on');
+    stageLabel.show('', T('panel.before'));
   }
   function hide() {
     if (!holding) return;
     holding = false;
     btn.classList.remove('is-holding');
-    document.getElementById('bench-hud').classList.remove('is-on');
+    stageLabel.hide();
     if (state.activeIdx >= 0) requestRender();
   }
 
   holdButton(btn, show, hide);
-  btn.addEventListener('dblclick', async () => {
-    await capture();
-    if (bitmap) setStatus('status.proofRepinned', 'ok');
+  // Its second press painted the old picture, so the new one has to be drawn
+  // before it can be kept.
+  btn.addEventListener('dblclick', () => {
+    drop();
+    due = asked = true;
+    requestRender();
   });
-  document.addEventListener('phototools:photo-switched', () => { drop(); due = true; });
+  document.addEventListener('phototools:photo-switched', () => { drop(); due = true; asked = false; });
 
-  return { drop, pictureReady() { if (due) capture(); } };
+  return {
+    drop,
+    // With another render on its way, this one may be older than the request.
+    pictureReady() { if (due && !renderRAF && !state.pendingRender) capture(); }
+  };
 })();
 
 // ─── Lights-down proofing ·「◫ 试印条 test strip」────────────────────────
@@ -986,7 +980,6 @@ const TESTSTRIP = (() => {
     }
 
     // Composite the bands onto the visible canvas.
-    lockCanvasBox();
     const c = els.canvas;
     const W = boards[0].width, H = boards[0].height;
     c.width = W; c.height = H;
@@ -1018,8 +1011,7 @@ const TESTSTRIP = (() => {
 
     benchStrip.active = true;
     document.body.dataset.benchStrip = 'true';
-    benchLive.stripEnter(input);
-    benchLive.stripHud(T('workshop.strip.hint'));
+    benchLive.stripEnter(input, T('workshop.strip.hint'));
     benchStrip.busy = false;   // composite landed — renders may flow again
   }
 
@@ -1110,7 +1102,23 @@ function syncControlsFromCfg(cfg) {
   syncCollageFromActive();
   syncCustomBgFromCfg(cfg);
   refreshNotebookOverriddenState();
+  showChosen();
 }
+
+// On phones the frames, templates and looks are rows that scroll sideways. The
+// chosen one goes to the middle of its row, unless it can be seen already.
+let chosenRAF = 0;
+function showChosen() {
+  chosenRAF ||= requestAnimationFrame(() => {
+    chosenRAF = 0;
+    for (const item of document.querySelectorAll('#panel-body :is(.seg-wrap, .look-factory-grid) > .active')) {
+      const row = item.parentElement;
+      const r = row.getBoundingClientRect(), i = item.getBoundingClientRect();
+      if (i.left < r.left || i.right > r.right) row.scrollLeft += (i.left + i.right - r.left - r.right) / 2;
+    }
+  });
+}
+new ResizeObserver(showChosen).observe(document.getElementById('panel-body'));
 
 function syncCustomBgFromCfg(cfg) {
   const cb = cfg.customBg;
@@ -1127,10 +1135,8 @@ function syncCollageFromActive() {
   const cfg = activeCfg();
   const active = state.files[state.activeIdx];
   const layout = (cfg.collage && cfg.collage.layout) || 'off';
-  els.collageLayout.value = COLLAGE_PARTNERS[layout] ? layout : 'off';
+  setSegActive(els.collageLayout, COLLAGE_PARTNERS[layout] ? layout : 'off');
   renderCollageSlots(layout, active);
-  // Phase 14 — sync the visible paper-clamp .active state from cfg.
-  if (typeof refreshArrangeClampActive === 'function') refreshArrangeClampActive();
 }
 
 // Render N-1 file slots for the active layout. Each slot owns a hidden file
@@ -1306,25 +1312,17 @@ async function selectFile(idx) {
   const f = state.files[idx];
   if (!f) return;
   syncControlsFromCfg(f.cfg);
-  if (!f.normalized) {
-    try {
-      // HEIC was already transcoded to JPEG; exifr can parse the original
-      // HEIC's metadata directly, so feed it the source when present.
-      const r = await uploadForExif(f.heicSource || f.file);
-      f.normalized = r.normalized;
-      f.rawExif = r.slim;
-      populateExifInputs(f.normalized);
-      applyOverrideToInputs(f.cfg.exifOverride);
-      updateExifWarn(f.normalized);
-    } catch (err) {
-      f.normalized = {};
-      updateExifWarn(null);
-      setStatus('status.exifFail', 'err', { msg: err.message });
-    }
-  } else {
-    populateExifInputs(f.normalized);
-    applyOverrideToInputs(f.cfg.exifOverride);
+  syncLookValueDisplay();
+  populateExifInputs(f.normalized);
+  applyOverrideToInputs(f.cfg.exifOverride);
+  if (f.normalized) updateExifWarn(f.normalized);
+  else {
+    els.exifWarn.hidden = true;
+    const failed = await f.exifReady;
+    if (state.files[state.activeIdx] !== f) return;   // another photo by now
+    populateExifAutoDisplay(f.normalized);
     updateExifWarn(f.normalized);
+    if (failed) setStatus('status.exifFail', 'err', { msg: failed.message });
   }
   refreshExportButtons();
   requestRender();
@@ -1449,9 +1447,11 @@ async function mergeFiles(newFiles) {
   const arrived = added.filter((e) => !e._broken && !there.has(keyOf(e.heicSource || e.file)));
   state.files = [...state.files, ...arrived];
 
-  // Background EXIF parse (best-effort).
+  // Resolves with the error, if there was one.
   for (const entry of arrived) {
-    entry.exifReady = uploadForExif(entry.heicSource || entry.file).then((r) => { entry.normalized = r.normalized; entry.rawExif = r.slim; }).catch(() => {});
+    entry.exifReady = uploadForExif(entry.heicSource || entry.file)
+      .then((r) => { entry.normalized = r.normalized; entry.rawExif = r.slim; })
+      .catch((err) => { entry.normalized = {}; return err; });
   }
 
   if (rejected.length) {
@@ -1661,14 +1661,6 @@ function refreshTemplateCompatHint() {
   const el = document.getElementById('template-compat-hint');
   const text = document.getElementById('template-compat-hint-text');
   if (!el || !text) return;
-  // noCaption frames (halftone) render no caption at all — every template
-  // choice is inert, so the hint takes priority over per-combo warnings.
-  const frameDef = R.FRAMES[cfg.frame];
-  if (frameDef && frameDef.noCaption) {
-    text.textContent = T('caption.compat.noCaption');
-    el.hidden = false;
-    return;
-  }
   const map = TEMPLATE_INCOMPAT[cfg.frame];
   const key = map && map[cfg.template];
   if (key) {
@@ -1902,43 +1894,16 @@ els.sealPlaceBtn.addEventListener('click', () => {
 
 
 // ─── Collage (2–4 photos in one frame) wiring ───────────────────────────
-els.collageLayout.addEventListener('change', () => {
-  const v = els.collageLayout.value;
+els.collageLayout.addEventListener('click', (e) => {
+  const v = e.target.closest('button')?.dataset.val;
   const cfg = activeCfg();
+  if (!v || v === (cfg.collage?.layout || 'off')) return;
   cfg.collage = COLLAGE_PARTNERS[v] ? { layout: v } : null;
-  // Reset partnerFiles array length to match new layout — drop trailing
-  // entries that no longer fit, keep prefix entries the user already picked.
+  // Keeps the photos already chosen, as far as the new layout has room.
   const active = state.files[state.activeIdx];
-  if (active) {
-    const want = COLLAGE_PARTNERS[v] || 0;
-    active.partnerFiles.length = want;
-  }
+  if (active) active.partnerFiles.length = COLLAGE_PARTNERS[v] || 0;
   syncCollageFromActive();
-  refreshArrangeClampActive();
   requestRender();
-});
-
-// Visible "paper clamp" buttons drive the hidden #collage-layout <select>.
-// Click a clamp → set select.value + dispatch change event so the existing
-// handler above fires. CSS-side .active state is synced both here (on click)
-// and from syncCollageFromActive (on photo switch / preset apply) via
-// refreshArrangeClampActive below. (Markup lives in ▦ Arrange tool since
-// 1.10.1; class names .sealcard-clamp preserved to avoid touching CSS.)
-function refreshArrangeClampActive() {
-  const v = els.collageLayout.value;
-  document.querySelectorAll('.sealcard-clamp').forEach((b) => {
-    const on = b.dataset.layout === v;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-checked', on ? 'true' : 'false');
-  });
-}
-document.querySelectorAll('.sealcard-clamp').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const v = btn.dataset.layout;
-    if (els.collageLayout.value === v) return;
-    els.collageLayout.value = v;
-    els.collageLayout.dispatchEvent(new Event('change', { bubbles: true }));
-  });
 });
 
 // Hydrate from localStorage on boot so a returning user finds their signature
@@ -2317,6 +2282,8 @@ document.addEventListener('keydown', (e) => {
     if (key === 'escape') t.blur();
     return;
   }
+  // The menu belongs to the photo it was opened on.
+  if (panel.menuOpen() && key !== 'escape') return;
   if (t.type === 'range' && key.startsWith('arrow')) return;
   if (key === 'escape') {
     if (!panel.closeMenu() && !panel.close()) document.activeElement.blur();
@@ -2384,6 +2351,15 @@ function exitPeek() {
 
 const __zoom = { scale: 1, tx: 0, ty: 0 };
 function __isZoomed() { return __zoom.scale > 1.02; }
+// The zoomed picture may leave no gap at an edge of the stage; a side that is
+// smaller than the stage stays in the middle.
+function __clampPan() {
+  const c = els.canvas, pane = els.canvasPane;
+  const x = Math.max(0, (c.offsetWidth * __zoom.scale - pane.clientWidth) / 2);
+  const y = Math.max(0, (c.offsetHeight * __zoom.scale - pane.clientHeight) / 2);
+  __zoom.tx = Math.max(-x, Math.min(x, __zoom.tx));
+  __zoom.ty = Math.max(-y, Math.min(y, __zoom.ty));
+}
 function __applyZoomTransform() {
   const c = els.canvas;
   if (!c) return;
@@ -2406,16 +2382,28 @@ function __resetZoom(animated) {
   __applyZoomTransform();
 }
 
+// The stage or the picture has another size: keep the zoomed picture inside, and
+// draw one that is shown larger with more pixels.
+{
+  const observer = new ResizeObserver(() => {
+    if (__isZoomed()) { __clampPan(); __applyZoomTransform(); }
+    if (els.canvas.clientWidth > els.canvas.width + 1 && !benchDrag.live && !benchStrip.active) requestRender();
+  });
+  observer.observe(els.canvasStage);
+  observer.observe(els.canvas);
+}
+
 (function wireCanvasGestures() {
   const pane = els.canvasPane;
   if (!pane) return;
   const PEEK_DELAY_MS = 500;
   const EDGE_PX = 24;
+  const TAP_MS = 300, TAP_PX = 8;
   let startX = 0, startY = 0, startTime = 0, active = false;
   let peekTimer = 0;
   let pinch = null;     // { startDist, startCenter, startScale, startTx, startTy }
-  let pan = null;       // { startX, startY, startTx, startTy }
-  let lastTapTime = 0;
+  let pan = null;       // { startX, startY, startTx, startTy, at, moved }
+  let lastTap = 0;      // when, on the zoomed picture
 
   function dist(t1, t2) {
     const dx = t1.clientX - t2.clientX, dy = t1.clientY - t2.clientY;
@@ -2424,22 +2412,6 @@ function __resetZoom(animated) {
   function center(t1, t2) {
     return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
   }
-  function clampPan() {
-    // Clamp translation so the zoomed canvas can't be dragged off-screen
-    // by more than ~half its scaled size in either direction.
-    const c = els.canvas;
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    // r.width is already post-scale; back-compute pre-scale dims
-    const preW = r.width / __zoom.scale;
-    const preH = r.height / __zoom.scale;
-    const overflowX = (preW * (__zoom.scale - 1)) / 2;
-    const overflowY = (preH * (__zoom.scale - 1)) / 2;
-    __zoom.tx = Math.max(-overflowX, Math.min(overflowX, __zoom.tx));
-    __zoom.ty = Math.max(-overflowY, Math.min(overflowY, __zoom.ty));
-  }
-
   pane.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
       // Begin pinch — cancel any in-progress single-finger gesture.
@@ -2464,6 +2436,8 @@ function __resetZoom(animated) {
         startY: e.touches[0].clientY,
         startTx: __zoom.tx,
         startTy: __zoom.ty,
+        at: Date.now(),
+        moved: false
       };
       els.canvas.style.transition = 'none';
       return;
@@ -2484,15 +2458,17 @@ function __resetZoom(animated) {
       __zoom.scale = Math.max(1, Math.min(4, pinch.startScale * factor));
       __zoom.tx = pinch.startTx + (c.x - pinch.startCenter.x);
       __zoom.ty = pinch.startTy + (c.y - pinch.startCenter.y);
-      clampPan();
+      __clampPan();
       __applyZoomTransform();
       e.preventDefault();
       return;
     }
     if (pan && e.touches.length === 1) {
-      __zoom.tx = pan.startTx + (e.touches[0].clientX - pan.startX);
-      __zoom.ty = pan.startTy + (e.touches[0].clientY - pan.startY);
-      clampPan();
+      const dx = e.touches[0].clientX - pan.startX, dy = e.touches[0].clientY - pan.startY;
+      if (Math.hypot(dx, dy) > TAP_PX) pan.moved = true;
+      __zoom.tx = pan.startTx + dx;
+      __zoom.ty = pan.startTy + dy;
+      __clampPan();
       __applyZoomTransform();
       e.preventDefault();
       return;
@@ -2524,25 +2500,21 @@ function __resetZoom(animated) {
       if (__zoom.scale < 1.05) {
         __resetZoom(true);
       } else {
-        clampPan();
+        __clampPan();
         __applyZoomTransform();
       }
       return;
     }
     if (pan && e.touches.length === 0) {
+      const now = Date.now();
+      const tap = !pan.moved && now - pan.at < TAP_MS;
       pan = null;
       els.canvas.style.transition = '';
+      if (tap && now - lastTap < TAP_MS) __resetZoom(true);
+      lastTap = tap ? now : 0;
       return;
     }
-    if (!active) {
-      // Detect double-tap to reset zoom (only when zoomed, fingers all up).
-      if (e.touches.length === 0 && __isZoomed() && e.changedTouches.length === 1) {
-        const now = Date.now();
-        if (now - lastTapTime < 300) __resetZoom(true);
-        lastTapTime = now;
-      }
-      return;
-    }
+    if (!active) return;
     active = false;
     clearTimeout(peekTimer);
     if (__peekActive) { exitPeek(); return; }
@@ -2623,7 +2595,7 @@ function __resetZoom(animated) {
     if (!to) return;
     const files = [...e.dataTransfer.files].filter((f) =>
       f.type === 'image/jpeg' || f.type === 'image/png' || window.HeicTools.isHeic(f));
-    if (!files.length) return;
+    if (!files.length) { setStatus('status.notAPhoto', 'err'); return; }
     setStatus('status.reading', 'busy');
     await importFiles(files);
   });
@@ -3202,11 +3174,14 @@ function setLookActive(look) {
   if (f) f.look = look;
   state.draftLook = look;
   syncLookValueDisplay();
+  showChosen();
 }
+
+const lookName = (look) => look.nameKey ? T(look.nameKey) : look.label;
 
 function syncLookValueDisplay() {
   const look = activeLook();
-  els.lookBtnName.textContent = look ? look.label : T('lookbar.look');
+  els.lookBtnName.textContent = look ? lookName(look) : T('lookbar.look');
   els.lookBtnDot.hidden = !look || !cfgDivergesFromBaseline(activeCfg(), look.baseline);
   highlightActiveLook();
 }
@@ -3226,10 +3201,9 @@ function highlightActiveLook() {
   }
 }
 
-// Shared apply path. Used by factory-tile click, user-row click, hash-preset
-// boot, and paste-share-code action. `opts.isFactory` + `opts.iconEmoji` +
-// `opts.id` drive the active-tile highlight.
-function applyPresetByName(preset, label, opts) {
+// Shared apply path of the factory tiles, the saved looks and a pasted link.
+// look: how it is called, see activeLook().
+function applyPresetByName(preset, look) {
   if (!preset) return false;
   const target = activeCfg();
   if (!applyPresetToCfg(preset, target)) return false;
@@ -3240,16 +3214,11 @@ function applyPresetByName(preset, label, opts) {
   // applyPresetToCfg already migrated target.customLogo to v2, so the Seal
   // panel just re-syncs from cfg (preview + blend + flip + opacity + Place CTA).
   syncSignatureFromCfg(target);
-  setLookActive({
-    baseline: captureLookBaseline(target),
-    label: label,
-    iconEmoji: (opts && opts.iconEmoji) || null,
-    isFactory: !!(opts && opts.isFactory),
-    id: (opts && opts.id) || null
-  });
+  setLookActive({ ...look, baseline: captureLookBaseline(target) });
   requestRender();
   if (preset.customLogo) paintLookShots();   // the seal shows in every tile
-  setStatus('status.presetApplied', null, { name: label });
+  // A getter: the message follows a change of language, and so must the name.
+  setStatus('status.presetApplied', null, { get name() { return lookName(look); } });
   return true;
 }
 
@@ -3340,7 +3309,7 @@ function renderLookFactoryGrid() {
     label.textContent = T(f.nameKey);
     btn.append(shot, emoji, label);
     btn.addEventListener('click', () => {
-      applyPresetByName(f.preset, T(f.nameKey), { isFactory: true, iconEmoji: f.iconEmoji, id: f.id });
+      applyPresetByName(f.preset, { nameKey: f.nameKey, isFactory: true, id: f.id });
     });
     root.appendChild(btn);
   }
@@ -3408,7 +3377,7 @@ function renderLookUserList() {
 
     use.append(lookShot(preset), text);
     row.append(use, shareAction, delAction);
-    use.addEventListener('click', () => applyPresetByName(preset, name, { isFactory: false }));
+    use.addEventListener('click', () => applyPresetByName(preset, { label: name }));
     root.appendChild(row);
   }
   highlightActiveLook();
@@ -3459,7 +3428,7 @@ els.lookSaveBtn.addEventListener('click', () => {
   }
   // Adopt the just-saved preset as the current applied look so the chip
   // shows the new name and modified-state clears.
-  setLookActive({ baseline: captureLookBaseline(map[name]), label: name, isFactory: false });
+  setLookActive({ baseline: captureLookBaseline(map[name]), label: name });
   HISTORY.adopt();
   renderLookUserList();
   setStatus('status.presetSaved', null, { name });
@@ -3484,7 +3453,7 @@ els.lookPasteBtn.addEventListener('click', async () => {
     setStatus('status.presetHashBad', 'err');
     return;
   }
-  if (!applyPresetByName(preset, T('look.pastedLabel'), { isFactory: false })) {
+  if (!applyPresetByName(preset, { nameKey: 'look.pastedLabel' })) {
     setStatus('status.presetHashBad', 'err');
   }
 });
@@ -3508,7 +3477,7 @@ function applyHashPresetIfPresent() {
   // Adopt the hash-supplied preset as the current look so the chip reflects
   // it (and modifies-from-baseline detection works correctly when the user
   // starts dialing things).
-  setLookActive({ baseline: captureLookBaseline(state.draftCfg), label: T('look.pastedLabel'), isFactory: false });
+  setLookActive({ baseline: captureLookBaseline(state.draftCfg), nameKey: 'look.pastedLabel' });
   // Strip the hash so a refresh doesn't reapply (and so the user doesn't
   // accidentally copy the preset URL into their next share).
   history.replaceState(null, '', location.pathname + location.search);
@@ -3998,22 +3967,21 @@ function showUpdateBanner(waitingSw) {
 
   function onGalleryKeydown(e) {
     if (!el.galleryPane || el.galleryPane.hidden) return;
+    // A menu, a dialog or a page of the panel lies above: Esc is for them.
+    if (lightboxIdx < 0 && (e.key !== 'Escape' || dialogOpen() || panel.menuOpen() || !panel.isTab())) return;
     // Don't hijack typing in text inputs.
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
-    if (lightboxIdx >= 0) {
-      if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); navLightbox(-1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); navLightbox(1); }
-      else if (e.key === ' ' || e.key === 'Spacebar') {
-        e.preventDefault();
-        toggleSelectedAt(lightboxIdx);
-        paintLightboxSelectState();
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      hideGalleryPane();
-    }
+    const run = lightboxIdx < 0 ? hideGalleryPane : {
+      Escape: closeLightbox,
+      ArrowLeft: () => navLightbox(-1),
+      ArrowRight: () => navLightbox(1),
+      ' '() { toggleSelectedAt(lightboxIdx); paintLightboxSelectState(); }
+    }[e.key];
+    if (!run) return;
+    e.preventDefault();
+    e.stopPropagation();   // or the page behind acts on the same key
+    run();
   }
 
   // ── Hash boot: #s3=<base64url(JSON)> ────────────────────────────────────

@@ -562,6 +562,13 @@
     };
   }
 
+  // The picture has at least the pixels it is shown with, up to a short edge
+  // of 1440. room: the CSS pixels it may take.
+  function scaleFor(room, bitmap, cfg) {
+    const { W, H } = R.buildLayout(bitmap, cfg, { customScale: PREVIEW_SCALE }).layout.canvas;
+    return Math.min(1, PREVIEW_SCALE * Math.max(1, Math.min(room.width / W, room.height / H)));
+  }
+
   // Preview entry point — draws to the visible <canvas>. Uses a downsampled
   // ImageBitmap (long edge ≤ PREVIEW_MAX_EDGE) so blur + drawImage stay fast
   // even on multi-MB native originals.
@@ -579,13 +586,15 @@
     // 1440 px), so the same cfg produces the right geometry at any scale.
     const useScale = (args.customScale != null && isFinite(args.customScale))
       ? Math.max(0.05, Math.min(2, Number(args.customScale)))
-      : PREVIEW_SCALE;
+      : args.room ? scaleFor(args.room, bitmap, cfg) : PREVIEW_SCALE;
     // transient: a side render (look previews) that must not push the main
     // preview's entries out of the small bg / caption caches.
     const built = buildLayoutAndCaption(bitmap, cfg, normExif, {
       customScale: useScale, fontFaceCss, logos, cacheCaption: !args.transient
     });
     const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
+    // styles.css sizes the picture on the stage by its ratio.
+    if (args.room) canvas.style.setProperty('--ratio', built.layout.canvas.W / built.layout.canvas.H);
     await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built }, pageIo);
   }
 

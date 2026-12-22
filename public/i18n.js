@@ -121,7 +121,7 @@
           auto: '自动识别',
           hand: '自己填写',
           captionStripZone: '水印区域',
-          noCaptionHint: '这个相框不显示水印，下面的设置不起作用。'
+          noCaptionHint: '这个相框不显示水印，模板不起作用。'
         },
         seal: {
           pressTitle: '添加图片',
@@ -281,8 +281,7 @@
         },
         compat: {
           narrow: '当前相框的底部文字带偏窄，这个模板的多行布局塞进去会显拥挤。建议改用 极简 / 日期·镜头 / 护照戳。',
-          rotated: '当前相框的文字带走垂直方向（旋转 ±90°），横排参数模板被旋转后字符竖排，可读性差。建议改用 标题 / 字标。',
-          noCaption: '半调网屏不渲染说明文字 —— 网屏化的图像就是整个印刷品，模板选择在此相框下不生效。'
+          rotated: '当前相框的文字带走垂直方向（旋转 ±90°），横排参数模板被旋转后字符竖排，可读性差。建议改用 标题 / 字标。'
         }
       },
       exif: {
@@ -327,6 +326,7 @@
         opacity: '不透明度'
       },
       collage: {
+        layout: '拼贴布局',
         off: '关闭',
         h2: '左右（1×2）',
         v2: '上下（2×1）',
@@ -407,6 +407,7 @@
       },
       status: {
         proofRepinned: '「修改前」已换成现在的样子',
+        notAPhoto: '只能添加 JPEG、PNG 和 HEIC 照片',
         loadingAssets: '加载资源中…',
         bundleFail: '资源加载失败：{msg}',
         previewFail: '预览失败：{msg}',
@@ -714,7 +715,7 @@
           auto: 'Detected',
           hand: 'Your own',
           captionStripZone: 'Caption area',
-          noCaptionHint: 'This frame shows no caption; the settings below have no effect.'
+          noCaptionHint: 'This frame shows no caption, so the template has no effect.'
         },
         seal: {
           pressTitle: 'Add an image',
@@ -873,8 +874,7 @@
         },
         compat: {
           narrow: 'This frame has a narrow bottom caption strip; multi-row templates feel cramped here. Try Minimal, Date · lens, or Passport.',
-          rotated: 'This frame’s caption runs vertically (±90°); horizontally-laid templates become unreadable when rotated. Try Headline or Wordmark.',
-          noCaption: 'Halftone renders no caption — the screened image is the whole print, so template choices have no effect on this frame.'
+          rotated: 'This frame’s caption runs vertically (±90°); horizontally-laid templates become unreadable when rotated. Try Headline or Wordmark.'
         }
       },
       exif: {
@@ -919,6 +919,7 @@
         opacity: 'Opacity'
       },
       collage: {
+        layout: 'Collage layout',
         off: 'Off',
         h2: 'Side by side (1×2)',
         v2: 'Stacked (2×1)',
@@ -1000,6 +1001,7 @@
       status: {
         loadingAssets: 'Loading assets…',
         proofRepinned: '“Before” now shows the picture as it is',
+        notAPhoto: 'Only JPEG, PNG and HEIC photos can be added',
         bundleFail: 'Bundle load failed: {msg}',
         previewFail: 'Preview failed: {msg}',
         exifFail: 'EXIF parse failed: {msg}',

@@ -26,9 +26,9 @@ export const FIELDS = { make: '#exif-make', model: '#exif-model' };
 
 // Where things are, for the layout suite.
 export const PLACES = {
-  stage: '#canvas-pane', photo: '#preview-canvas', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
-  tabs: '#panel-tabs', size: '#panel-size', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
-  strip: '#bench-strip-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
+  stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
+  tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
+  strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
   menus: ['#more-menu', '#roll-menu'],
   dialogs: ['#changelog-modal', '#share-modal', '#s3-modal', '#aspect-modal', '#geo-modal']
 };
@@ -36,12 +36,11 @@ export const PLACES = {
 export const HIDDEN = [
   '#frame-knobs [hidden] *',                       // of the frames not in use
   '#caption-overlay-lift', '#caption-overlay-lift-val',   // only with the caption on the photo
-  '#custom-bg-clear-btn', '#signature-clear-btn',  // nothing to remove yet
-  '#collage-layout'                                // its buttons are shown instead
+  '#custom-bg-clear-btn', '#signature-clear-btn'   // nothing to remove yet
 ];
 // Not on every screen: only upright phones have two heights, and phones have
 // no room for this button beside the photos. It is in the menu there.
-export const NOT_EVERYWHERE = ['#panel-size', '#rail-remove'];
+export const NOT_EVERYWHERE = ['#panel-size', '#looks-size', '#rail-remove'];
 
 // Used from Node to write and read test files.
 export const VENDOR = { piexif: 'vendor/piexif.js', exifr: 'vendor/exifr.umd.js' };
@@ -72,7 +71,6 @@ export function adapt(win) {
     fire(e, 'FocusEvent', 'focusin');
     for (let n = 1; n <= text.length; n++) set(e, text.slice(0, n));
   }
-  function choose(sel, value) { const e = at(sel); fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup'); e.value = value; fire(e, 'Event', 'change'); }
   function pick(sel, files) {
     const dt = new win.DataTransfer();
     for (const f of files) dt.items.add(f);
@@ -129,7 +127,7 @@ export function adapt(win) {
     async importFiles(files) { pick('#file-input', files); },
     applySaved(preset) {
       win.localStorage.setItem(PRESETS_LS, JSON.stringify({ compat: preset }));
-      app('applyPresetByName')(app('loadPresets()').compat, 'compat');
+      app('applyPresetByName')(app('loadPresets()').compat, { label: 'compat' });
     },
     async applyCode(code) {
       Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { readText: async () => '#p=' + code } });
@@ -176,7 +174,7 @@ export function adapt(win) {
       seal: () => pick('#signature-input', [file('seal.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><path d="M0 0h9v9z"/></svg>')]),
       sealOpacity: () => drag('#signature-opacity', [0.8, 0.5]),
       background: async () => pick('#custom-bg-input', [file('bg.png', 'image/png', await png())]),
-      collage: () => choose('#collage-layout', 'h2'),
+      collage: () => press('#collage-layout [data-val="h2"]'),
       partner: async () => pick('#collage-slots input[type=file]', [file('partner.png', 'image/png', await png())]),
       clearPartner: () => press('#collage-slots button'),
       compose: async () => {
@@ -193,10 +191,14 @@ export function adapt(win) {
       add: async () => self.importFiles([file('late.png', 'image/png', await png())])
     },
 
+    lastLook: () => press('#look-factory-grid > :last-child'),   // halftone
+
     // Single gestures that were once recorded wrongly.
     type,
     hold: (sel) => fire(at(sel), 'PointerEvent', 'pointerdown'),
     release: (sel) => fire(at(sel), 'PointerEvent', 'pointerup'),
+    // Quicker than the app can draw a picture in between.
+    doubleClick(sel) { press(sel); press(sel); fire(at(sel), 'MouseEvent', 'dblclick'); },
     focus: (sel) => fire(at(sel), 'FocusEvent', 'focusin'),
     input: (sel, value) => set(at(sel), value),
     set: (key, value) => { self.cfg()[key] = value; app('requestRender()'); },
@@ -209,10 +211,33 @@ export function adapt(win) {
     pressToastUndo: () => press(SELECTORS.toastUndo),
     say: (key, mode) => app('setStatus')(key, mode),
     openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
+    menuShown: () => !$('#roll-menu').hidden,
     undoKey: () => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })),
     menuRemove: () => $('#roll-menu [data-action=remove]').click(),
     emptyShown: () => !$('#empty').hidden,
     canvasBlank() { const c = $('#preview-canvas'); return !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); },
+
+    // ── photo info, as read from the files ──
+    // make: File => [the brand to find in it, after how many ms], or an error
+    readInfo(make) {
+      win.ExifIO.parseExif = async (f) => {
+        const [brand, ms] = make(f);
+        await pause(ms);
+        if (brand instanceof Error) throw brand;
+        return { normalized: self.normalizeExif({ Make: brand }), slim: {} };
+      };
+    },
+    infoShown: () => $('.notebook-auto[data-auto-field="make"]').textContent,
+    // Texts that are put together while the app runs.
+    builtTexts: () => ['#look-btn', '#collage-slots', SELECTORS.toast].map((sel) => $(sel).innerText).join(' '),
+
+    // ── the cloud gallery, with a store that has nothing in it ──
+    openGallery() {
+      Object.assign(win.CloudS3, { ensureLoaded: async () => {}, buildClient: () => ({}), listObjects: async () => [] });
+      win.localStorage.setItem('phototools.s3Config', JSON.stringify({ v: 1, provider: 'aws', endpoint: 'https://example.invalid', region: 'r', bucket: 'b', prefix: '', accessKeyId: 'k', secretAccessKey: 's' }));
+      press('#s3-trigger');
+    },
+    galleryOpen: () => !$('#cloud-gallery-pane').hidden,
 
     // ── UI state for the end-to-end run ──
     language: (locale) => win.I18N.setLocale(locale),
