@@ -1,0 +1,184 @@
+// Makes one edit of every kind through the real controls, then undoes them all
+// and redoes them all. Each edit must be exactly one step, and every state on
+// the way must equal the one seen the first time: all photos, the roll, and
+// what is kept for the next visit. Then a few gestures that need care.
+export default async function undo(ctx) {
+  const page = await ctx.browser.newPage();
+  await page.goto(`${await ctx.serve()}/head/index.html`);
+  const { steps, back, forth, left, after } = await page.eval(`(async () => {
+    const { adapt } = await import('/t/adapter.mjs');
+    const app = await adapt(window).ready();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 200 });
+    canvas.getContext('2d').fillRect(0, 0, 150, 200);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg'));
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const now = () => JSON.stringify(app.everything());
+    // Something changed, then nothing more for a moment (decoding, uploads).
+    async function changed(from) {
+      for (let n = 0; now() === from; n++) { if (n > 150) return false; await pause(20); }
+      for (let s = now(), t = 0; t < 8; t++) { await pause(20); if (now() !== s) { s = now(); t = 0; } }
+      await app.settled();
+      return true;
+    }
+    const seen = [now()];
+    const steps = [];
+    async function edit(name, run) {
+      const from = now();
+      let error = null;
+      try { await run(); if (!await changed(from)) error = 'changed nothing'; }
+      catch (err) { error = err.message; }
+      if (!error) seen.push(now());
+      steps.push({ name, error });
+    }
+    const photos = [1, 2, 3].map((n) => new File([blob], n + '.jpg', { type: 'image/jpeg', lastModified: n }));
+    await edit('import one', () => app.importFiles(photos.slice(0, 1)));
+    await edit('remove the only one', app.edits.removeOne);
+    await edit('import', () => app.importFiles(photos));
+    for (const [i, [name, run]] of Object.entries(app.edits).entries()) {
+      // Edits on different photos in between, as in a real session.
+      if (name !== 'partner') await app.shows(i % app.photoCount());
+      await edit(name, run);
+    }
+    const done = steps.filter((s) => !s.error).map((s) => s.name);
+    async function walk(direction, order) {
+      const wrong = [];
+      for (const n of order) {
+        const from = now();
+        if (!app.canTravel(direction)) { wrong.push(done[n] + ': nothing to ' + direction); break; }
+        app.travel(direction);
+        await changed(from);
+        const want = direction === 'undo' ? seen[n] : seen[n + 1];
+        if (now() !== want) {
+          const a = JSON.parse(now()), b = JSON.parse(want);
+          const where = Object.keys(b).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+          const cfg = b.photos.flatMap((p, i) => Object.keys(p.cfg).filter((k) => JSON.stringify(a.photos[i]?.cfg[k]) !== JSON.stringify(p.cfg[k])));
+          wrong.push(done[n] + ': ' + [...where, ...new Set(cfg)].join(' '));
+        }
+        // The panels must show the photo as if it had just been opened.
+        const panel = app.controls();
+        if (app.photoCount()) await app.shows(app.shown());
+        const fresh = app.controls();
+        const stale = [...new Set([...Object.keys(panel), ...Object.keys(fresh)])].filter((k) => panel[k] !== fresh[k]);
+        if (stale.length) wrong.push(done[n] + ' panel: ' + stale.map((k) => k + ' ' + panel[k] + '≠' + fresh[k]).join(', '));
+      }
+      return wrong;
+    }
+    const order = done.map((_, n) => n);
+    const back = await walk('undo', [...order].reverse());
+    const left = app.canTravel('undo');
+    const forth = await walk('redo', order);
+    // A new edit after an undo leaves nothing to redo.
+    app.travel('undo'); await pause(100);
+    await app.edits.aspect(); await pause(100);
+    return { steps, back, forth, left, after: app.canTravel('redo') };
+  })()`, 120000);
+  for (const s of steps) ctx.check(`edit: ${s.name}`, !s.error, s.error || '');
+  ctx.check('undoing everything passes every earlier state', !back.length, back.join(' | '));
+  ctx.check('nothing is left to undo', !left);
+  ctx.check('redoing everything passes every later state', !forth.length, forth.join(' | '));
+  ctx.check('a new edit clears redo', !after);
+  for (const [name, wrong] of await page.eval(`(${gestures})()`, 60000)) ctx.check(name, !wrong, wrong || '');
+  for (const e of new Set(page.errors)) ctx.check('no errors in the page', false, e.slice(0, 300));
+}
+
+// Runs in the page. Returns [name, what went wrong or null] pairs.
+async function gestures() {
+  const { adapt } = await import('/t/adapter.mjs');
+  const app = adapt(window);
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const jpeg = async (n, w, h) => {
+    const c = new OffscreenCanvas(w, h);
+    c.getContext('2d').fillRect(0, 0, w / 2, h);
+    return new File([await c.convertToBlob({ type: 'image/jpeg' })], n + '.jpg', { type: 'image/jpeg', lastModified: 7 });
+  };
+  const small = await jpeg('small', 300, 200), big = await jpeg('big', 6000, 4000);
+  const undo = async () => { app.travel('undo'); await pause(60); await app.settled(); };
+  async function count(n) {
+    for (let i = 0; app.photoCount() !== n; i++) { if (i > 250) throw new Error(`waited for ${n} photos`); await pause(20); }
+    await pause(100); await app.settled();
+  }
+  const results = [];
+  async function check(name, run) {
+    try {
+      while (app.photoCount()) app.remove(0);
+      await app.importFiles([small]); await count(1);
+      results.push([name, await run() || null]);
+    } catch (err) { results.push([name, err.message]); }
+  }
+  // Not all in one go: undo has to see the values in between.
+  async function drag(sel, values) {
+    app.hold(sel);
+    for (const v of values) { app.input(sel, v); await pause(5); }
+    app.release(sel);
+  }
+  // One undo must bring back the state before the gesture, no less and no more.
+  async function oneStep(gesture) {
+    const before = JSON.stringify(app.cfg());
+    await gesture(); await pause(60);
+    if (JSON.stringify(app.cfg()) === before) return 'changed nothing';
+    await undo();
+    if (app.photoCount() !== 1) return 'undid the import';
+    if (JSON.stringify(app.cfg()) !== before) return 'one undo was not enough';
+    const now = JSON.stringify(app.everything());
+    await undo();
+    if (JSON.stringify(app.everything()) === now) return 'left an empty step';
+    app.travel('redo'); await pause(60); await app.settled();
+    return null;
+  }
+
+  await check('a drag past its start is one step', () => oneStep(() => drag('#padding', [120, 90, app.cfg().padding, 50, 30])));
+  await check('a drag back to its start is no step', async () => {
+    const start = app.cfg().padding;
+    await drag('#padding', [start + 20, start + 40, start]); await pause(60);
+    await undo();
+    return app.photoCount() ? 'left an empty step' : null;
+  });
+  await check('correcting a typing mistake is one step', async () => {
+    app.type('#exif-make', 'Leica'); await pause(60);
+    return oneStep(async () => {
+      app.focus('#exif-make');
+      for (const v of ['Leic', 'Leica', 'Leica M']) { app.input('#exif-make', v); await pause(5); }
+    });
+  });
+  await check('margins over edge margins from Compose is one step', async () => {
+    app.set('paddingTop', 20); await pause(60);
+    return oneStep(() => drag('#padding', [90, 120, 160]));
+  });
+  await check('saving a look is no step and joins no other', async () => {
+    app.saveLook('mine'); await pause(60);
+    const wrong = await oneStep(() => drag('#padding', [90, 120, 160]));
+    if (wrong) return wrong;
+    if (app.lookName() !== 'mine') return 'the undo took the saved name off';
+    app.saveLook('mine'); await pause(60);   // something to redo, then saved again
+    app.travel('redo'); await pause(60); await undo();
+    if (app.lookName() !== 'mine') return 'going back and forth took the saved name off';
+    app.deleteLook(); await pause(60);
+    if (app.lookName()) return 'the deleted name is still there';
+    await undo();
+    return app.photoCount() ? 'saving or deleting made a step' : null;
+  });
+  await check('a photo that arrives after the roll was emptied is shown', async () => {
+    app.importFiles([big]);
+    app.remove(0);
+    if (app.photoCount()) return 'the import was too quick to test this';
+    await count(1);
+    return app.shown() !== 0 ? 'nothing is selected' : app.emptyShown() ? 'the canvas is empty' : null;
+  });
+  await check('undoing an import leaves an empty canvas', async () => {
+    app.remove(0);
+    await app.importFiles([big]); await count(1);
+    app.remove(0); await pause(60);
+    app.travel('undo'); await pause(30); app.travel('undo');
+    await pause(1500); await app.settled();
+    return app.photoCount() ? 'photos are left' : !app.emptyShown() || !app.canvasBlank() ? 'the removed photo is still on the canvas' : null;
+  });
+  await check('the thumbnail menu keeps its photo through an undo', async () => {
+    await app.importFiles([await jpeg('other', 300, 200)]); await count(2);
+    app.remove(0); await pause(60);
+    app.openMenu(0);
+    app.undoKey(); await count(2);   // a click would close the menu
+    app.menuRemove(); await pause(60);
+    return app.everything().roll.join() === 'small.jpg' ? null : 'another photo was removed';
+  });
+  return results;
+}

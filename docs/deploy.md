@@ -6,7 +6,7 @@
 
 Live URL: <https://anois.github.io/photo-tools/>
 
-The workflow file is [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Every push to `main` triggers it — install deps → `npm run build` (regenerates `logos.json` + `fonts.css`) → upload `./public/` → publish. Manual re-runs are available via the **Actions** tab.
+The workflow file is [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Every push to `main` triggers it — install deps → `npm run build` (regenerates `logos.json` + `fonts.css`) → `npm run hash-release` (lets the service worker reject files of a half-finished upload) → upload `./public/` → publish. Manual re-runs are available via the **Actions** tab.
 
 One-time repo setup:
 

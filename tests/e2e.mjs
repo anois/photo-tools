@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { sleep } from './lib/chrome.mjs';
 import { SELECTORS as S, VENDOR } from './lib/adapter.mjs';
-import { tempDir } from './lib/env.mjs';
+import { ROOT, tempDir } from './lib/env.mjs';
 import { unzip } from './lib/unzip.mjs';
 
 const SCREENS = [
@@ -29,6 +30,9 @@ export default async function e2e(ctx) {
   const vendor = (f) => path.join(ctx.headDir, f);
   const exifr = createRequire(import.meta.url)(vendor(VENDOR.exifr));
   const readExif = (bytes) => exifr.parse(Buffer.from(bytes), { translateValues: false, gps: true });
+
+  // As deployed: with a wrong hash the service worker would never install.
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts/hash-release.js'), ctx.headDir]);
 
   const dir = tempDir('e2e');
   const url = await ctx.serve({ files: dir });

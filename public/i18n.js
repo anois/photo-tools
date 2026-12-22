@@ -20,6 +20,31 @@
   const DICT = {
     'zh-CN': {
       brand: { sub: 'frame · caption · ship' },
+      history: {
+        undo: '撤销',
+        redo: '重做',
+        undoTitle: '撤销（⌘Z）',
+        redoTitle: '重做（⇧⌘Z）',
+        steps: {
+          import: '导入 {n} 张照片',
+          remove: '移除「{name}」',
+          look: '风格',
+          frame: '相框',
+          exif: '拍摄信息',
+          seal: '印章',
+          background: '背景',
+          collage: '拼图',
+          compose: '构图',
+          aspect: '比例',
+          margins: '边距',
+          radius: '圆角',
+          shadow: '阴影',
+          caption: '水印',
+          knob: '相框参数',
+          several: '多项设置',
+          many: '{what}（{n} 张）'
+        }
+      },
       topbar: {
         photos: '张',
         import: '导入',
@@ -123,7 +148,6 @@
         footerSummaryNone: '{total} 件工具 · 全部默认',
         resetAll: '全部重置',
         resetAllTitle: '这张照片回到当前相框的默认样子（印章和自定义背景不变）',
-        resetAllConfirm: '把这张照片恢复成当前相框的默认样子？\n\n风格、水印字段、手填的 EXIF、裁剪、旋转和拼贴都会清掉，且不能撤销。印章和自定义背景会保留。'
       },
       topTemplate: {
         none: '关闭',
@@ -412,7 +436,7 @@
         rendering: '渲染中'
       },
       statusbar: {
-        hints: '<kbd>J</kbd> / <kbd>K</kbd> 切照片 · <kbd>⌘K</kbd> 搜索 · <kbd>⌘E</kbd> 导出 · 空格 看原图 · esc 关闭'
+        hints: '<kbd>J</kbd> / <kbd>K</kbd> 切照片 · <kbd>⌘K</kbd> 搜索 · <kbd>⌘Z</kbd> 撤销 · <kbd>⌘E</kbd> 导出 · 空格 看原图 · esc 关闭'
       },
       rail: {
         head: '胶卷',
@@ -422,8 +446,7 @@
         ariaPane: '照片胶卷',
         applyFrameFromHere: '把这张的相框设置应用到全部',
         applyExifFromHere: '把这张的 EXIF 应用到全部',
-        removeOne: '从胶卷中移除',
-        removeConfirm: '从胶卷中移除「{name}」？这张照片上的调整也会一起丢掉，原文件不受影响。'
+        removeOne: '从胶卷中移除'
       },
       status: {
         ready: '就绪',
@@ -458,6 +481,9 @@
         presetSaved: '已保存预设「{name}」',
         presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的预设，或清除印章再存。',
         photoReset: '这张照片已恢复默认',
+        photoRemoved: '已移除「{name}」，可以撤销',
+        undone: '已撤销：{what}',
+        redone: '已重做：{what}',
         presetApplied: '已应用预设「{name}」',
         presetDeleted: '已删除预设「{name}」',
         presetShareCopied: '分享链接已复制到剪贴板',
@@ -632,6 +658,31 @@
 
     'en': {
       brand: { sub: 'frame · caption · ship' },
+      history: {
+        undo: 'Undo',
+        redo: 'Redo',
+        undoTitle: 'Undo (⌘Z)',
+        redoTitle: 'Redo (⇧⌘Z)',
+        steps: {
+          import: 'import of {n} photo(s)',
+          remove: 'removal of "{name}"',
+          look: 'look',
+          frame: 'frame',
+          exif: 'photo info',
+          seal: 'seal',
+          background: 'background',
+          collage: 'collage',
+          compose: 'composition',
+          aspect: 'aspect ratio',
+          margins: 'margins',
+          radius: 'corner radius',
+          shadow: 'shadow',
+          caption: 'caption',
+          knob: 'frame setting',
+          several: 'several settings',
+          many: '{what} ({n} photos)'
+        }
+      },
       topbar: {
         photos: 'photos',
         import: 'import',
@@ -735,7 +786,6 @@
         footerSummaryNone: '{total} tools · clean',
         resetAll: 'Reset all',
         resetAllTitle: "Put this photo back to its frame's defaults (seal and custom background stay)",
-        resetAllConfirm: "Put this photo back to its frame's defaults?\n\nLook, caption fields, typed EXIF, crop, rotation and collage are cleared, and this can't be undone. The seal and custom background stay."
       },
       topTemplate: {
         none: 'None',
@@ -1023,7 +1073,7 @@
         rendering: 'rendering'
       },
       statusbar: {
-        hints: '<kbd>J</kbd> / <kbd>K</kbd> photo · <kbd>⌘K</kbd> search · <kbd>⌘E</kbd> export · space peek · esc close'
+        hints: '<kbd>J</kbd> / <kbd>K</kbd> photo · <kbd>⌘K</kbd> search · <kbd>⌘Z</kbd> undo · <kbd>⌘E</kbd> export · space peek · esc close'
       },
       rail: {
         head: 'Roll',
@@ -1033,8 +1083,7 @@
         ariaPane: 'Photo roll',
         applyFrameFromHere: "Apply this photo's frame to all",
         applyExifFromHere: "Apply this photo's EXIF to all",
-        removeOne: 'Remove from roll',
-        removeConfirm: 'Remove "{name}" from the roll? Its edits are lost too. The original file is not touched.'
+        removeOne: 'Remove from roll'
       },
       status: {
         ready: 'ready',
@@ -1069,6 +1118,9 @@
         presetSaved: 'saved preset "{name}"',
         presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a preset you no longer use, or clear the seal, then try again.',
         photoReset: 'photo reset to defaults',
+        photoRemoved: 'removed "{name}", undo brings it back',
+        undone: 'undone: {what}',
+        redone: 'redone: {what}',
         presetApplied: 'applied preset "{name}"',
         presetDeleted: 'deleted preset "{name}"',
         presetShareCopied: 'share link copied to clipboard',

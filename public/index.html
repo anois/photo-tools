@@ -34,6 +34,14 @@
     <span class="brand-sub" data-i18n="brand.sub">frame · caption · ship</span>
   </div>
   <div class="topbar-meta">
+    <div class="history-pair">
+      <button type="button" class="topbar-pill" data-history="undo" disabled data-i18n-aria-label="history.undo" data-i18n-title="history.undoTitle" aria-label="Undo">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
+      </button>
+      <button type="button" class="topbar-pill" data-history="redo" disabled data-i18n-aria-label="history.redo" data-i18n-title="history.redoTitle" aria-label="Redo">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
+      </button>
+    </div>
     <span class="meta-item"><em id="count-current">00</em><span class="meta-sep">/</span><em id="count-total">00</em><span class="meta-label" data-i18n="topbar.photos">photos</span></span>
     <button id="cmdk-trigger" type="button" class="cmdk-trigger" data-i18n-aria-label="cmdk.open" aria-label="Open command palette">
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>
@@ -591,6 +599,14 @@
       <div class="bench-identity-row bench-identity-row--filename">
         <span class="bench-identity-icon" aria-hidden="true">▤</span>
         <span class="bench-identity-filename" id="bench-identity-filename">—</span>
+        <!-- The topbar pair is out of reach here: clicking outside closes the
+             workshop, and on phones the sheet covers it. -->
+        <button type="button" class="bench-idbtn" data-history="undo" disabled data-i18n-aria-label="history.undo" data-i18n-title="history.undoTitle" aria-label="Undo">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg>
+        </button>
+        <button type="button" class="bench-idbtn" data-history="redo" disabled data-i18n-aria-label="history.redo" data-i18n-title="history.redoTitle" aria-label="Redo">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg>
+        </button>
         <!-- 灯下看样 D (1.15.0) · ◐ proof — hold to compare the canvas
              against the render captured when the workshop opened;
              double-click re-pins the proof to the current render. -->
@@ -2197,6 +2213,7 @@
 <script src="cloudS3.js?v=1.18.0"></script>
 <script src="progressModal.js?v=1.18.0"></script>
 <script src="shareSheet.js?v=1.18.0"></script>
+<script src="history.js?v=1.18.0"></script>
 <script src="app.js?v=1.18.0"></script>
 
 </body>

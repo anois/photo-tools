@@ -19,6 +19,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> exporter.js        (single + batch + ZIP + download)  │
 │             → <script> cloudS3.js         (lazy aws4fetch shim — S3 gallery) │
 │             → <script> progressModal.js   (<dialog> controller)              │
+│             → <script> history.js         (undo / redo)                      │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)       │

@@ -66,6 +66,9 @@
     return p;
   }
 
+  // Lets go of a photo's decoded pixels; it is decoded again when needed.
+  function forgetBitmaps(file) { bitmapCache.delete(file); }
+
   // Caption-SVG → HTMLImageElement LRU cache. The SVG payload is dominated by
   // an 868KB base64-inlined Inter font face that the browser must parse on
   // every <img>.decode(). Without this cache, every preview render eats that
@@ -631,6 +634,6 @@
   }
 
   self.ClientRender = {
-    renderPreview, renderFinal, renderBitmaps, loadPhotos, loadBitmap, loadAssets, VERSION_QUERY
+    renderPreview, renderFinal, renderBitmaps, loadPhotos, loadBitmap, forgetBitmaps, loadAssets, VERSION_QUERY
   };
 })();

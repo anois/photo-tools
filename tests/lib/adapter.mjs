@@ -18,13 +18,48 @@ export const SELECTORS = {
 export const VENDOR = { piexif: 'vendor/piexif.js', exifr: 'vendor/exifr.umd.js' };
 
 const PRESETS_LS = 'phototools.presets';
+const KEPT_LS = ['phototools.customLogo', 'phototools.customBg'];
 
 export function adapt(win) {
+  // Like a person at the controls, as far as the app can tell.
   // Indirect eval reaches the top-level const / let of the classic scripts.
   const app = (expr) => win.eval(expr);
   const $ = (sel) => win.document.querySelector(sel);
   const R = () => win.PhotoRender;
   let assets = null;
+  const at = (sel) => { const e = $(sel); if (!e) throw new Error(`no ${sel}`); return e; };
+  const fire = (e, Type, name) => e.dispatchEvent(new win[Type](name, { bubbles: true }));
+  const press = (sel) => { const e = at(sel); fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup'); e.click(); };
+  const set = (e, value) => { e.value = value; fire(e, 'Event', 'input'); };
+  function drag(sel, values) {
+    const e = at(sel);
+    fire(e, 'PointerEvent', 'pointerdown');
+    for (const v of values) set(e, v);
+    fire(e, 'Event', 'change');
+    fire(e, 'PointerEvent', 'pointerup');
+  }
+  function type(sel, text) {
+    const e = at(sel);
+    fire(e, 'FocusEvent', 'focusin');
+    for (let n = 1; n <= text.length; n++) set(e, text.slice(0, n));
+  }
+  function choose(sel, value) { const e = at(sel); fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup'); e.value = value; fire(e, 'Event', 'change'); }
+  function pick(sel, files) {
+    const dt = new win.DataTransfer();
+    for (const f of files) dt.items.add(f);
+    const e = at(sel);
+    fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup');
+    e.files = dt.files;
+    fire(e, 'Event', 'change');
+  }
+  const file = (name, type, content) => new win.File([content], name, { type, lastModified: 1 });
+  async function png() {
+    const c = new win.OffscreenCanvas(60, 40);
+    c.getContext('2d').fillRect(0, 0, 30, 40);
+    return c.convertToBlob();
+  }
+  const pause = (ms) => new Promise((r) => win.setTimeout(r, ms));
+  async function wait(done) { for (let n = 0; !done(); n++) { if (n > 200) throw new Error('waited too long'); await pause(20); } }
 
   const self = {
     // ── boot ──
@@ -62,13 +97,7 @@ export function adapt(win) {
       return self.renderPreview(win.document.createElement('canvas'),
         { file: f.file, cfg: app('snapshotCfgForRender')(f.cfg), normExif: app('buildCurrentExif()'), partnerFiles: [] }, scale);
     },
-    async importFiles(files) {
-      const dt = new win.DataTransfer();
-      for (const f of files) dt.items.add(f);
-      const input = $('#file-input');
-      input.files = dt.files;
-      input.dispatchEvent(new win.Event('change'));
-    },
+    async importFiles(files) { pick('#file-input', files); },
     applySaved(preset) {
       win.localStorage.setItem(PRESETS_LS, JSON.stringify({ compat: preset }));
       app('applyPresetByName')(app('loadPresets()').compat, 'compat');
@@ -79,8 +108,75 @@ export function adapt(win) {
       await new Promise((r) => win.setTimeout(r, 0));
     },
 
+    // ── undo: what the photos look like, and one way to make each kind of edit ──
+    everything() {
+      const s = app('state');
+      const files = (list) => Array.from(list, (f) => f ? f.name : null);
+      return JSON.parse(JSON.stringify({
+        roll: files(s.files.map((f) => f.file)),
+        photos: s.files.map((f) => ({ cfg: f.cfg, look: f.look || null, partners: files(f.partnerFiles) })),
+        draft: s.files.length ? null : s.draftCfg,
+        kept: KEPT_LS.map((k) => win.localStorage.getItem(k))
+      }));
+    },
+    // What the panels show: values, readouts, chosen buttons.
+    controls: () => Object.fromEntries([...win.document.querySelectorAll(
+      '#workshop input:not([type=file]), #workshop select, #workshop [id$="-val"], #show-fields input, [role=radiogroup] [data-val].active, .notebook-auto, .notebook-row'
+    )].map((e, n) => [e.id || (e.closest('[id]').id + ' ' + (e.dataset.val || e.dataset.field || n)),
+      e.matches('.notebook-row') ? e.dataset.overridden || 'false' : e.type === 'checkbox' ? e.checked : e.value || e.textContent.trim()])),
+    shown: () => app('state.activeIdx'),
+    travel: (direction) => press(`[data-history="${direction}"]`),
+    canTravel: (direction) => !$(`[data-history="${direction}"]`).disabled,
+    shows: (n) => app('selectFile')(n),
+    edits: {
+      frame: () => press('#frame-seg [data-val="torn"]'),
+      template: () => press('#template [data-val="slate"], #template-seg [data-val="slate"]'),
+      aspect: () => press('#aspect-seg [data-val="1:1"]'),
+      margins: () => drag('#padding', [90, 100, 110]),
+      radius: () => drag('#radius', [20, 10, 0]),
+      shadow: () => drag('#shadow-blur', [20, 60]),
+      knob: () => drag('#torn-jitter', [8, 12]),
+      field: () => press('#show-fields input[type=checkbox]'),
+      badge: () => press('#top-template-seg [data-val="wordmark"]'),
+      exif: () => type('#exif-make', 'LEICA'),
+      exifToAll: () => press('#apply-exif-all-btn'),
+      look: () => press('#look-factory-grid > :nth-child(3)'),
+      seal: () => pick('#signature-input', [file('seal.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><path d="M0 0h9v9z"/></svg>')]),
+      sealOpacity: () => drag('#signature-opacity', [0.8, 0.5]),
+      background: async () => pick('#custom-bg-input', [file('bg.png', 'image/png', await png())]),
+      collage: () => choose('#collage-layout', 'h2'),
+      partner: async () => pick('#collage-slots input[type=file]', [file('partner.png', 'image/png', await png())]),
+      compose: async () => {
+        press('#compose-trigger');
+        await wait(() => $('#compose-modal').open && !$('#compose-apply').disabled);
+        drag('#compose-rot-slider', [3, 7.5]);
+        press('#compose-apply');
+      },
+      lookToAll: () => press('#apply-frame-all-btn'),
+      removeOne: () => press('#rail-remove'),
+      reset: () => press('#ws-reset-all-btn'),
+      add: async () => self.importFiles([file('late.png', 'image/png', await png())])
+    },
+
+    // Single gestures that were once recorded wrongly.
+    type,
+    hold: (sel) => fire(at(sel), 'PointerEvent', 'pointerdown'),
+    release: (sel) => fire(at(sel), 'PointerEvent', 'pointerup'),
+    focus: (sel) => fire(at(sel), 'FocusEvent', 'focusin'),
+    input: (sel, value) => set(at(sel), value),
+    set: (key, value) => { self.cfg()[key] = value; app('requestRender()'); },
+    lookName: () => app('activeLook()')?.label || null,
+    saveLook(name) { win.prompt = () => name; press('#look-save-btn'); },
+    deleteLook: () => press('#look-user-list .look-user-row-action.is-danger'),
+    remove: (n) => app('removeFile')(n),
+    openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
+    undoKey: () => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })),
+    menuRemove: () => $('#rail-context-menu [data-action=remove]').click(),
+    emptyShown: () => !$('#empty').hidden,
+    canvasBlank() { const c = $('#preview-canvas'); return !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); },
+
     // ── UI state for the end-to-end run ──
-    async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await new Promise((r) => win.setTimeout(r, 5)); },
+    async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await pause(5); },
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     shareSheetOpen: () => $('#share-modal').open,
     exportBusy: () => $(SELECTORS.exportBtn).disabled || $(SELECTORS.batchBtn).disabled,

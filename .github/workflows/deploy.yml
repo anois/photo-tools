@@ -45,6 +45,10 @@ jobs:
       - name: Build (regenerate logos.json + fonts.css)
         run: npm run build
 
+      # Last change to public/: the service worker checks what it stores.
+      - name: Record file hashes in the service worker
+        run: npm run hash-release
+
       # Pages-format artifact (consumed by deploy-pages via OIDC).
       - name: Configure Pages
         uses: actions/configure-pages@v5

@@ -51,7 +51,7 @@ These are not skins. Each one is a tuned starting point — every render paramet
 ## The 30-second loop
 
 1. **Drop a photo onto the canvas.** EXIF gets parsed automatically; HEIC transcodes in the browser via a lazy-loaded libheif wasm shim, so iPhone shots work without conversion.
-2. **Pick a LOOK** from the picker, previewed on your own photo (or paste a `#p=` share-code from a friend). Six tuned seeds ship with the app; user-saved presets list right below.
+2. **Pick a LOOK** from the picker, previewed on your own photo (or paste a `#p=` share-code from a friend). Six tuned seeds ship with the app; user-saved presets list right below. Every step can be undone with ⌘Z, including removing a photo or applying a look to the whole roll.
 3. **Export.** Single photo → JPEG / PNG; batch → ZIP via a web-worker pool. EXIF round-trips intact (Make / Model / focal / aperture / shutter / ISO / lens / date / GPS).
 
 <table>

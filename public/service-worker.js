@@ -1,10 +1,10 @@
 /* photo-tools — service worker.
  *
- *   - Pages (`document`) → network first, so a returning user gets the latest
- *     deploy; the cached copy is for offline.
- *   - Files with a ?v= (every script and stylesheet the page loads) → cache
- *     first, never refreshed: another release means another URL. A page can
- *     therefore not end up with files of two releases.
+ *   - The page and the files with a ?v= (every script and stylesheet it loads)
+ *     are stored by the install step only, complete and checked, so the cache
+ *     always holds one whole release. The page is fetched from the network
+ *     first, so a returning user gets the latest deploy; the files come from
+ *     the cache first, because another release means another URL.
  *   - Everything else → from the cache, refreshed in the background.
  *   - On localhost everything is network first: edits show up on reload.
  *   - Every fetch made here uses {cache: 'reload'}, so the browser's own HTTP
@@ -16,6 +16,10 @@
  */
 
 const VERSION = '1.18.0';
+// { file: SHA-256 }, filled in during the deploy by scripts/hash-release.js. A
+// host that uploads file by file can serve the new page beside an old script;
+// without the check that mix would be kept until the next release.
+const HASHES = null;
 const CACHE_NAME = 'phototools-shell-' + VERSION;
 const DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 
@@ -46,6 +50,7 @@ const VERSIONED = [
   'cloudS3.js',
   'progressModal.js',
   'shareSheet.js',
+  'history.js',
   'app.js',
   'worker.js'
 ];
@@ -54,17 +59,37 @@ const PRECACHE = [
   ...VERSIONED.map((f) => `${f}?v=${VERSION}`)
 ];
 
+// When this fails, the browser tries again on the next visit.
+async function fetchChecked(url) {
+  const res = await fetch(url, { cache: 'reload' });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const want = HASHES && HASHES[url === './' ? 'index.html' : url.split('?')[0]];
+  if (want) {
+    const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()));
+    if ([...sum].map((b) => b.toString(16).padStart(2, '0')).join('') !== want) throw new Error(`${url} is not from ${VERSION}`);
+  }
+  return res;
+}
+
 self.addEventListener('install', (event) => {
   // No skipWaiting() here: the page decides when to switch, see "PWA" in app.js.
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))
-    )
-  );
+  event.waitUntil((async () => {
+    const files = await Promise.all(PRECACHE.map(async (url) => [url, await fetchChecked(url)]));
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(files.map(([url, res]) => cache.put(url, res)));
+  })());
 });
 
+// SKIP_WAITING: the user pressed Refresh. SKIP_WAITING_IF_ALONE: the page
+// already runs this release and asks quietly. Pages before 1.16.4 reload when
+// a worker takes over, which would lose the photos open in another tab.
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const type = event.data && event.data.type;
+  if (type === 'SKIP_WAITING') self.skipWaiting();
+  if (type === 'SKIP_WAITING_IF_ALONE') {
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => { if (windows.length < 2) return self.skipWaiting(); }));
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -85,17 +110,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  const versioned = url.searchParams.has('v');
   const isNavigation = req.mode === 'navigate' || req.destination === 'document';
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    // Helper: fetch from origin (NOT browser HTTP cache) and put a copy
-    // into the SW cache before returning. cache:'reload' is what makes
-    // the SW the authoritative cache layer — without it, browser's HTTP
-    // cache can hand the SW stale bytes that get re-cached as "fresh".
     const fromNetwork = () => fetch(req, { cache: 'reload' }).then((res) => {
-      if (res && res.status === 200 && res.type === 'basic') {
+      if (!versioned && !isNavigation && res.status === 200 && res.type === 'basic') {
         cache.put(req, res.clone()).catch(() => {});
       }
       return res;
@@ -107,7 +129,7 @@ self.addEventListener('fetch', (event) => {
     let cached = await cache.match(req);
     if (!cached && isNavigation) cached = await cache.match('index.html');
     if (cached) {
-      if (!isNavigation && !DEV && !url.searchParams.has('v')) fromNetwork().catch(() => {});
+      if (!isNavigation && !DEV && !versioned) fromNetwork().catch(() => {});
       return cached;
     }
     try { return await fromNetwork(); }

@@ -388,6 +388,7 @@ function applyOverrideToInputs(override) {
   for (const [k, v] of Object.entries(override || {})) {
     if (els.exif[k]) els.exif[k].value = v;
   }
+  refreshNotebookOverriddenState();
 }
 
 // Compose the EXIF object the renderer sees: auto-parsed normalized base with
@@ -428,6 +429,7 @@ function buildCurrentExif() {
 
 // ─── Rail (thumbnail strip) ──────────────────────────────────────────────
 function renderRail() {
+  HISTORY.noteSoon();
   els.thumbRail.innerHTML = '';
   if (!state.files.length) {
     const empty = document.createElement('li');
@@ -484,7 +486,7 @@ async function doRender() {
     // propagates to the preview path automatically.
     await CR.renderPreview(els.canvas, {
       file: active.file,
-      partnerFiles: active.partnerFiles || [],
+      partnerFiles: active.partnerFiles,
       cfg: snapshotCfgForRender(active.cfg),
       normExif: buildCurrentExif(),
       logos: state.logos,
@@ -493,7 +495,9 @@ async function doRender() {
       // except during a mid-drag hold (pause-to-crisp renders full-res).
       customScale: benchDrag.live && !benchDrag.crisp ? BENCH_SCALE_DRAG : undefined
     });
-    els.empty.hidden = true;
+    // The last photo can be gone by the time its picture is ready.
+    if (state.activeIdx < 0) clearActivePreview();
+    else els.empty.hidden = true;
   } catch (err) {
     console.error('[preview]', err);
     setStatus('status.previewFail', 'err', { msg: err.message });
@@ -510,6 +514,13 @@ async function doRender() {
 }
 
 let refreshComposeChip = () => {};   // set by the Compose block below
+
+const HISTORY = window.createHistory({
+  state, cloneCfg,
+  paused: () => benchStrip.busy,
+  forget: (f) => { URL.revokeObjectURL(f.url); },
+  changed: refreshHistoryButtons
+});
 function requestRender() {
   // LOOK chip's "modified" pulse is driven by diffing cfg against the last-
   // applied preset's baseline. Every render request implies a cfg mutation
@@ -519,6 +530,7 @@ function requestRender() {
   // we still want the chip's draft-cfg state to update).
   if (typeof syncLookValueDisplay === 'function') syncLookValueDisplay();
   refreshComposeChip();
+  HISTORY.noteSoon();
   if (state.activeIdx < 0 || !state.logos) return;
   // Test-strip build window: the ladder drives the real sliders (their
   // handlers write cfg + call here), but those frames must never race the
@@ -991,7 +1003,7 @@ const TESTSTRIP = (() => {
         const cv = document.createElement('canvas');
         await CR.renderPreview(cv, {
           file: active.file,
-          partnerFiles: active.partnerFiles || [],
+          partnerFiles: active.partnerFiles,
           cfg,
           normExif: buildCurrentExif(),
           logos: state.logos,
@@ -1093,7 +1105,7 @@ const TESTSTRIP = (() => {
 // own in `cfg` (public/frames/*.js); the ones every frame shares are below.
 //   kind         slider | toggle | swatches | stepper | color
 //   frameDefault what the control shows while cfg holds null ("follow the
-//                frame"): a value, or a function of the frame. Without one the
+//                frame"): a value, or a function of frame and cfg. Without one the
 //                control stays where it is.
 //   format       how a slider's number reads, a key of KNOB_FORMATS
 //   optionLabel  i18n prefix of the option names, default 'frame.<key>Opt.'
@@ -1120,7 +1132,8 @@ const SHARED_KNOBS = {
   padding:                { kind: 'slider', format: 'pxDim' },
   radiusOverride:         { kind: 'slider', format: 'pxDim', id: 'radius', dblReset: true,
                             frameDefault: (frame) => frame.layout.radiusOverride ?? 36 },
-  captionHeight:          { kind: 'slider', format: 'pxDim', id: 'caption-h', dblReset: true, emptyText: 'frame.captionAuto' },
+  captionHeight:          { kind: 'slider', format: 'pxDim', id: 'caption-h', dblReset: true, emptyText: 'frame.captionAuto',
+                            frameDefault: (frame, cfg) => R.resolveAspectPreset(cfg.aspect).bottomCaptionH + (frame.layout.extraBottom || 0) },
   captionOverlayTextLift: { kind: 'slider', format: 'pxDim', id: 'caption-overlay-lift' }
 };
 const KNOBS = Object.assign({}, ...Object.values(R.FRAMES).map((frame) => frame.cfg), SHARED_KNOBS);
@@ -1159,7 +1172,7 @@ Object.values(KNOBS).forEach(bindKnob);
 // (0.45 on a 0.02 grid), so its position must never be written back.
 function paintKnob(k, cfg) {
   const own = cfg[k.key];
-  const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame]) : k.frameDefault;
+  const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame], cfg) : k.frameDefault;
   const v = own ?? rest;
   if (k.kind === 'slider') { if (v != null) k.control.value = v; }
   else if (k.kind === 'toggle') k.control.classList.toggle('on', !!v);
@@ -1411,9 +1424,8 @@ function renderCollageSlots(layout, active) {
   els.collageSlots.innerHTML = '';
   const N = COLLAGE_PARTNERS[layout] || 0;
   if (!N) return;
-  if (active && !Array.isArray(active.partnerFiles)) active.partnerFiles = [];
   for (let i = 0; i < N; i++) {
-    const file = active && active.partnerFiles ? active.partnerFiles[i] : null;
+    const file = active ? active.partnerFiles[i] : null;
     if (file) {
       const row = document.createElement('div');
       row.className = 'collage-readout';
@@ -1425,7 +1437,7 @@ function renderCollageSlots(layout, active) {
       btn.className = 'btn-ghost';
       btn.textContent = T('collage.clear');
       btn.addEventListener('click', () => {
-        if (active && active.partnerFiles) active.partnerFiles[i] = null;
+        active.partnerFiles[i] = null;
         renderCollageSlots(layout, active);
         requestRender();
       });
@@ -1447,9 +1459,11 @@ function renderCollageSlots(layout, active) {
           if (window.HeicTools && window.HeicTools.isHeic(f)) {
             partner = await window.HeicTools.transcode(f);
           }
-          if (!Array.isArray(active.partnerFiles)) active.partnerFiles = [];
+          // Undone, removed or another layout while the file was converted.
+          const now = active.cfg.collage && COLLAGE_PARTNERS[active.cfg.collage.layout];
+          if (!state.files.includes(active) || !(i < now)) return;
           active.partnerFiles[i] = partner;
-          renderCollageSlots(layout, active);
+          syncCollageFromActive();
           requestRender();
           setStatus('status.collagePartnerSet', null, { n: i + 2, name: partner.name });
           setTimeout(() => setStatus('status.ready'), 1500);
@@ -1662,17 +1676,20 @@ function clearActivePreview() {
 }
 
 // Remove a single photo from the rail. Adjusts activeIdx to a sensible
-// neighbor when the active photo is removed; revokes the entry's blob
-// URL so the thumbnail bitmap can be GC'd. Used by the rail context
-// menu (right-click on desktop, long-press on mobile).
+// neighbor when the active photo is removed. The entry lives on in the undo
+// history, which revokes its blob URL once nothing can bring it back. Used by
+// the rail context menu (right-click on desktop, long-press on mobile).
 function removeFile(idx) {
   if (idx < 0 || idx >= state.files.length) return;
   const wasActive = idx === state.activeIdx;
-  const removed = state.files[idx];
-  if (removed && removed.url) URL.revokeObjectURL(removed.url);
-  state.files.splice(idx, 1);
+  const [removed] = state.files.splice(idx, 1);
+  CR.forgetBitmaps(removed.file);
+  setStatus('status.photoRemoved', null, { name: removed.file.name });
+  setTimeout(() => setStatus('status.ready'), 2500);
   if (state.files.length === 0) {
     clearActivePreview();
+    syncControlsFromCfg(state.draftCfg);
+    populateExifInputs(null);
     renderRail();
     return;
   }
@@ -1691,21 +1708,19 @@ function removeFile(idx) {
 // EXIF override is intentionally NOT inherited; each photo keeps its own
 // auto-parsed metadata + can be overridden individually.
 async function mergeFiles(newFiles) {
-  const existing = state.files.map((s) => s.file);
-  const seen = new Set(existing.map((f) => f.name + ':' + f.size + ':' + f.lastModified));
-  const merged = [...state.files];
+  const keyOf = (file) => file.name + ':' + file.size + ':' + file.lastModified;
+  const seen = new Set(state.files.map((s) => keyOf(s.file)));
   const seedCfg = activeCfg();
   const added = [];
   for (const file of newFiles) {
-    const key = file.name + ':' + file.size + ':' + file.lastModified;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(keyOf(file))) continue;
+    seen.add(keyOf(file));
     const cfg = cloneCfg(seedCfg);
     cfg.exifOverride = {};
     // entry.heicSource (if set) keeps the original HEIC file around for
     // exifr — exifr can parse HEIC EXIF directly, but the bitmap pipeline
     // works on the transcoded JPEG (entry.file).
-    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, look: activeLook(), heicSource: null };
+    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, look: activeLook(), heicSource: null, partnerFiles: [] };
     added.push(entry);
   }
 
@@ -1761,16 +1776,14 @@ async function mergeFiles(newFiles) {
     }
   }));
 
-  for (const e of added) if (!e._broken) merged.push(e);
-  state.files = merged;
+  // Added to the roll as it is now: photos can come and go while these decode.
+  const there = new Set(state.files.map((s) => keyOf(s.file)));
+  const arrived = added.filter((e) => !e._broken && !there.has(keyOf(e.file)));
+  state.files = [...state.files, ...arrived];
 
-  // Background EXIF parse for the survivors (best-effort).
-  for (const entry of added) {
-    if (entry._broken) continue;
-    if (!entry.normalized) {
-      const exifSource = entry.heicSource || entry.file;
-      entry.exifReady = uploadForExif(exifSource).then((r) => { entry.normalized = r.normalized; entry.rawExif = r.slim; }).catch(() => {});
-    }
+  // Background EXIF parse (best-effort).
+  for (const entry of arrived) {
+    entry.exifReady = uploadForExif(entry.heicSource || entry.file).then((r) => { entry.normalized = r.normalized; entry.rawExif = r.slim; }).catch(() => {});
   }
 
   if (rejected.length) {
@@ -1783,7 +1796,15 @@ async function mergeFiles(newFiles) {
   } else {
     setStatus('status.ready');
   }
-  return { addedCount: added.length - rejected.length, rejected };
+  return arrived;
+}
+
+// Every import ends here: add the photos, show the first new one.
+async function importFiles(files) {
+  const arrived = await mergeFiles(files);
+  renderRail();
+  if (arrived.length) await selectFile(state.files.indexOf(arrived[0]));
+  return arrived.length;
 }
 
 // Translate the various createImageBitmap failure modes into a single short
@@ -1809,11 +1830,8 @@ function humanizeDecodeError(err, file) {
 els.fileInput.addEventListener('change', async () => {
   const files = Array.from(els.fileInput.files || []);
   if (!files.length) return;
-  const prevLen = state.files.length;
   setStatus('status.reading', 'busy');
-  await mergeFiles(files);
-  renderRail();
-  if (state.files.length > prevLen) await selectFile(prevLen);
+  await importFiles(files);
   els.fileInput.value = '';
 });
 
@@ -2115,15 +2133,20 @@ function ensureSvgDimensions(dataURL) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out);
 }
 
+// Seal and custom background survive a reload.
+function storeImage(key, payload) {
+  try {
+    if (payload) localStorage.setItem(key, JSON.stringify(payload));
+    else localStorage.removeItem(key);
+  } catch (_) { /* private mode / quota — non-fatal */ }
+}
+
 function applyCustomLogoEverywhere(payload) {
   state.draftCfg.customLogo = payload ? { ...payload } : null;
   for (const f of state.files) {
     f.cfg.customLogo = payload ? { ...payload } : null;
   }
-  try {
-    if (payload) localStorage.setItem(SIGNATURE_STORAGE_KEY, JSON.stringify(payload));
-    else localStorage.removeItem(SIGNATURE_STORAGE_KEY);
-  } catch (_) { /* private mode / quota — non-fatal */ }
+  storeImage(SIGNATURE_STORAGE_KEY, payload);
 }
 
 els.signatureInput.addEventListener('change', async () => {
@@ -2222,7 +2245,6 @@ els.collageLayout.addEventListener('change', () => {
   // entries that no longer fit, keep prefix entries the user already picked.
   const active = state.files[state.activeIdx];
   if (active) {
-    if (!Array.isArray(active.partnerFiles)) active.partnerFiles = [];
     const want = COLLAGE_PARTNERS[v] || 0;
     active.partnerFiles.length = want;
   }
@@ -2292,10 +2314,7 @@ function applyCustomBgEverywhere(payload) {
   for (const f of state.files) {
     f.cfg.customBg = payload ? { ...payload } : null;
   }
-  try {
-    if (payload) localStorage.setItem(CUSTOMBG_STORAGE_KEY, JSON.stringify(payload));
-    else localStorage.removeItem(CUSTOMBG_STORAGE_KEY);
-  } catch (_) { /* private mode / quota — non-fatal */ }
+  storeImage(CUSTOMBG_STORAGE_KEY, payload);
 }
 
 // Downscale + JPEG-encode any image File. HEIC sources go through
@@ -2496,8 +2515,8 @@ function applyFrameToAll(src) {
   // them. (When the source IS the active photo this is a noop.)
   if (state.activeIdx >= 0 && state.files[state.activeIdx] !== src) {
     syncControlsFromCfg(state.files[state.activeIdx].cfg);
-    requestRender();
   }
+  requestRender();
   setStatus('status.appliedFrame', null, { n: state.files.length - 1 });
   setTimeout(() => setStatus('status.ready'), 1800);
 }
@@ -2525,8 +2544,8 @@ function applyExifToAll(src) {
   }
   if (state.activeIdx >= 0 && state.files[state.activeIdx] !== src) {
     applyOverrideToInputs(state.files[state.activeIdx].cfg.exifOverride);
-    requestRender();
   }
+  requestRender();
   setStatus('status.appliedExif', null, { n: keys.length, m: state.files.length - 1 });
   setTimeout(() => setStatus('status.ready'), 1800);
 }
@@ -2537,7 +2556,7 @@ els.applyExifAllBtn.addEventListener('click', () => {
 // ─── Keyboard nav ────────────────────────────────────────────────────────
 document.getElementById('rail-remove').addEventListener('click', () => {
   const f = state.files[state.activeIdx];
-  if (f && window.confirm(T('rail.removeConfirm', { name: f.file.name }))) removeFile(state.activeIdx);
+  if (f) removeFile(state.activeIdx);
 });
 
 function moveSelection(delta) {
@@ -2545,6 +2564,80 @@ function moveSelection(delta) {
   const next = (state.activeIdx + delta + state.files.length) % state.files.length;
   selectFile(next);
 }
+
+// ─── Undo / redo ─────────────────────────────────────────────────────────
+// What a step is called: '撤销了：边距'. The first group that covers every
+// changed field names it.
+const HISTORY_NAMES = [
+  ['exif', ['exifOverride']],
+  ['seal', ['customLogo']],
+  ['background', ['customBg', 'bgBlur', 'bgBrightness', 'bgSaturation', 'bgDarken', 'bgGrain']],
+  ['collage', ['collage', 'partners']],
+  ['compose', ['crop', 'rotation', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']],
+  ['aspect', ['aspect']],
+  ['margins', ['padding']],
+  ['radius', ['radiusOverride']],
+  ['shadow', ['shadowBlur', 'shadowOffsetY', 'shadowOpacity']],
+  ['caption', ['template', 'showFields', 'captionHeight', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']],
+  ['knob', R.collectFrameCfgKeys()]
+];
+function historyLabel({ added, removed, photos, keys }) {
+  if (added.length) return T('history.steps.import', { n: added.length });
+  if (removed.length) return T('history.steps.remove', { name: removed[0].file.name });
+  const group = HISTORY_NAMES.find(([, fields]) => keys.every((k) => fields.includes(k)));
+  const name = keys.includes('look') ? 'look' : group ? group[0] : keys.includes('frame') ? 'frame' : 'several';
+  const label = T('history.steps.' + name);
+  return photos.length > 1 ? T('history.steps.many', { what: label, n: photos.length }) : label;
+}
+
+function refreshHistoryButtons() {
+  for (const b of document.querySelectorAll('[data-history]')) {
+    b.disabled = !HISTORY[b.dataset.history === 'undo' ? 'canUndo' : 'canRedo']();
+  }
+}
+
+function travel(direction) {   // 'undo' | 'redo'
+  const { customLogo, customBg } = state.draftCfg;
+  const before = state.files[state.activeIdx];
+  const step = HISTORY[direction]();
+  if (!step) return;
+  if (state.draftCfg.customLogo !== customLogo) storeImage(SIGNATURE_STORAGE_KEY, state.draftCfg.customLogo);
+  if (state.draftCfg.customBg !== customBg) storeImage(CUSTOMBG_STORAGE_KEY, state.draftCfg.customBg);
+  const f = step.show;
+  if (!f) {
+    clearActivePreview();
+    syncControlsFromCfg(state.draftCfg);
+    populateExifInputs(null);
+    renderRail();
+  } else if (f !== before) {
+    selectFile(state.files.indexOf(f));
+  } else {
+    state.activeIdx = state.files.indexOf(f);
+    renderRail();
+    syncControlsFromCfg(f.cfg);
+    populateExifInputs(f.normalized);
+    applyOverrideToInputs(f.cfg.exifOverride);
+  }
+  refreshExportButtons();
+  requestRender();
+  setStatus(direction === 'undo' ? 'status.undone' : 'status.redone', null, { what: historyLabel(step.diff) });
+  setTimeout(() => setStatus('status.ready'), 2500);
+}
+for (const b of document.querySelectorAll('[data-history]')) b.addEventListener('click', () => travel(b.dataset.history));
+
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  const direction = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' && e.ctrlKey ? 'redo' : null;
+  if (!direction) return;
+  // Text fields have their own undo, and an open dialog its own Cancel.
+  const t = e.target;
+  const text = t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'
+    || (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'color', 'file'].includes(t.type));
+  if (text || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  if (!benchDrag.live) travel(direction);
+});
 
 document.addEventListener('keydown', (e) => {
   const t = e.target;
@@ -2860,11 +2953,8 @@ els.canvasPane.addEventListener('drop', async (e) => {
     return window.HeicTools && window.HeicTools.isHeic(f);
   });
   if (!files.length) return;
-  const prevLen = state.files.length;
   setStatus('status.reading', 'busy');
-  await mergeFiles(files);
-  renderRail();
-  if (state.files.length > prevLen) await selectFile(prevLen === 0 ? 0 : prevLen);
+  await importFiles(files);
 });
 
 // ─── Export (single + batch) ─────────────────────────────────────────────
@@ -2940,7 +3030,7 @@ async function runExport(active = state.files[state.activeIdx]) {
     const cfg = buildConfigForFile(active);
     const hasLocation = exportsLocation(active);
     const { sheet } = await window.Exporter.exportSingle(
-      { file: active.file, normExif: buildExifForFile(active), partnerFiles: active.partnerFiles || [], hasLocation },
+      { file: active.file, normExif: buildExifForFile(active), partnerFiles: active.partnerFiles, hasLocation },
       cfg, assets(),
       () => { setMetadata('noGps'); runExport(active); }
     );
@@ -2969,7 +3059,7 @@ async function runBatch() {
       file: f.file,
       normExif: buildExifForFile(f),
       cfg: buildConfigForFile(f),
-      partnerFiles: f.partnerFiles || [],
+      partnerFiles: f.partnerFiles,
       hasLocation: exportsLocation(f)
     }));
     // Exporter drives the progress modal directly via window.ProgressModal —
@@ -3008,11 +3098,11 @@ els.batchBtn.addEventListener('click', runBatch);
   const rail = els.thumbRail;
   if (!menu || !rail) return;
   const LONGPRESS_MS = 500;
-  let pendingIdx = -1;
+  let pending = null;   // the photo itself: undo can move it while the menu is open
   let suppressNextClick = false;
 
   function openMenu(x, y, idx) {
-    pendingIdx = idx;
+    pending = state.files[idx];
     menu.hidden = false;
     // Measure after un-hiding (display: block needed for getBoundingClientRect).
     const r = menu.getBoundingClientRect();
@@ -3023,7 +3113,7 @@ els.batchBtn.addEventListener('click', runBatch);
   }
   function closeMenu() {
     menu.hidden = true;
-    pendingIdx = -1;
+    pending = null;
   }
 
   // Right-click (desktop)
@@ -3093,9 +3183,10 @@ els.batchBtn.addEventListener('click', runBatch);
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
-    const idx = pendingIdx;
+    const src = pending;
     closeMenu();
-    const src = state.files[idx];
+    const idx = state.files.indexOf(src);
+    if (idx < 0) return;
     if (action === 'remove') removeFile(idx);
     else if (action === 'apply-frame') applyFrameToAll(src);
     else if (action === 'apply-exif') applyExifToAll(src);
@@ -3111,7 +3202,7 @@ const PRESET_STORAGE_KEY = 'phototools.presets';
 const PRESET_SCHEMA_VERSION = 1;
 // LOOK_KEYS = cross-frame keys (hardcoded below) + every frame's `cfg`
 // schema key (harnessed via R.collectFrameCfgKeys at module load). The
-// harnessed half currently produces 25 keys across 7 frames (bg* / torn* /
+// harnessed half currently produces 32 keys across 8 frames (bg* / torn* /
 // filmMfAge / gal* / f35* / instax* / slide*). Adding a new frame knob =
 // declaring it on the frame file's cfg block; the preset/share-code
 // snapshot automatically picks it up.
@@ -3130,7 +3221,7 @@ const LOOK_KEYS = [
   // Frameless mode (1.12.0+) — additive in v:1. Old presets / share-codes
   // that don't carry it leave the current value untouched on apply.
   'frameless',
-  // Frame-specific cfg keys (25 across 7 frames as of 1.7.0):
+  // Frame-specific cfg keys (32 across 8 frames):
   //   bg*  · torn*  · filmMfAge  · gal*  · f35*  · instax*  · slide*
   // Each frame declares its keys via `def.cfg = { ... }`; the harness
   // walks all registered frames at module load. Old presets / share-codes
@@ -3173,10 +3264,10 @@ function snapshotCfgForRender(c) {
   if (!/localhost|127\.0\.0\.1/.test(window.location.host)) return;
   const harnessed = R.collectFrameCfgKeys();
   if (harnessed.length < 20) {
-    // 7 frames × ~3.5 knobs/frame avg ≈ 25; anything under 20 means a
+    // 8 frames × 4 knobs/frame avg = 32; anything under 20 means a
     // frame regressed its schema or a new frame forgot to declare one.
     // eslint-disable-next-line no-console
-    console.warn('[frame-cfg] harness produced only', harnessed.length, 'keys — expected ~25 across 7 frames');
+    console.warn('[frame-cfg] harness produced only', harnessed.length, 'keys — expected ~32 across 8 frames');
   }
   const FRAMES_WITH_KNOBS = ['frosted-noir', 'torn', 'film-mf', 'gallery-white', 'film-35', 'instax', 'slide-mount', 'halftone'];
   for (const name of FRAMES_WITH_KNOBS) {
@@ -3581,7 +3672,7 @@ async function paintLookShots() {
     try {
       await CR.renderPreview(shot, {
         file: active.file,
-        partnerFiles: active.partnerFiles || [],
+        partnerFiles: active.partnerFiles,
         cfg: snapshotCfgForRender(cfg),
         normExif,
         logos: state.logos,
@@ -3684,6 +3775,7 @@ function renderLookUserList() {
       const gone = (l) => l && !l.isFactory && l.label === name;
       for (const f of state.files) if (gone(f.look)) f.look = null;
       if (gone(state.draftLook)) state.draftLook = null;
+      HISTORY.adopt();
       syncLookValueDisplay();
       renderLookUserList();
       setStatus('status.presetDeleted', null, { name });
@@ -3749,6 +3841,7 @@ if (els.lookSaveBtn) els.lookSaveBtn.addEventListener('click', () => {
   // Adopt the just-saved preset as the current applied look so the chip
   // shows the new name and modified-state clears.
   setLookActive({ baseline: captureLookBaseline(map[name]), label: name, isFactory: false });
+  HISTORY.adopt();
   renderLookUserList();
   setStatus('status.presetSaved', null, { name });
   setTimeout(() => setStatus('status.ready'), 1500);
@@ -4294,7 +4387,6 @@ checkChangelogBadge();
   });
   const wsResetAllBtn = document.getElementById('ws-reset-all-btn');
   if (wsResetAllBtn) wsResetAllBtn.addEventListener('click', () => {
-    if (!window.confirm(T('workshop.resetAllConfirm'))) return;
     resetActivePhoto();
   });
 
@@ -4382,6 +4474,8 @@ checkChangelogBadge();
   const ACTION_ITEMS = [
     { type: 'action', key: 'export-current', i18n: 'cmdk.actions.exportCurrent', shortcut: ['⌘', 'E'], fn: () => els.exportBtn.click() },
     { type: 'action', key: 'export-batch', i18n: 'cmdk.actions.exportBatch', shortcut: ['⌘', '⇧', 'E'], fn: () => els.batchBtn.click() },
+    { type: 'action', key: 'undo', i18n: 'history.undo', shortcut: ['⌘', 'Z'], fn: () => travel('undo') },
+    { type: 'action', key: 'redo', i18n: 'history.redo', shortcut: ['⌘', '⇧', 'Z'], fn: () => travel('redo') },
     { type: 'action', key: 'crop', i18n: 'cmdk.actions.crop', fn: () => { const t = document.getElementById('compose-trigger'); if (t) t.click(); } },
     { type: 'action', key: 'edit-exif', i18n: 'cmdk.actions.editExif', fn: () => openWorkshop('exif') },
     { type: 'action', key: 'upload-signature', i18n: 'cmdk.actions.uploadSignature', fn: () => openWorkshop('sign') },
@@ -4609,7 +4703,7 @@ let updateRequested = false;
 async function onUpdateReady(waitingSw) {
   const mine = 'phototools-shell-' + CR.VERSION_QUERY.replace('?v=', '');
   const caught = (await caches.keys()).filter((k) => k.startsWith('phototools-shell-')).pop() === mine;
-  if (caught) waitingSw.postMessage({ type: 'SKIP_WAITING' });
+  if (caught) waitingSw.postMessage({ type: 'SKIP_WAITING_IF_ALONE' });
   else showUpdateBanner(waitingSw);
 }
 function showUpdateBanner(waitingSw) {
@@ -5569,13 +5663,7 @@ function showUpdateBanner(waitingSw) {
         setStatus('status.s3UploadFail', 'err', { msg });
         return;
       }
-      // Mirror the local-file import pattern at app.js:1110-1112 — without
-      // selectFile() the rail updates but the canvas keeps showing whatever
-      // was active before, which looks like "nothing happened" to the user.
-      const prevLen = state.files.length;
-      await mergeFiles(files);
-      if (state.files.length > prevLen) await selectFile(prevLen);
-      const added = state.files.length - prevLen;
+      const added = await importFiles(files);
       if (errors.length) {
         const detail = errors.length === 1
           ? errors[0].name + ': ' + errors[0].msg
@@ -5977,7 +6065,7 @@ function stageRoom(stage) {
       const cfgProjection = composeProjection(COMPOSE.cfg);
       await CR.renderPreview(el.canvas, {
         file: active.file,
-        partnerFiles: active.partnerFiles || [],
+        partnerFiles: active.partnerFiles,
         cfg: cfgProjection,
         normExif: buildExifForFile(active),
         logos: state.logos,
@@ -7357,7 +7445,7 @@ function stageRoom(stage) {
       proj.customLogo = SEAL.working;   // show the seal in place as we edit it
       await CR.renderPreview(el.canvas, {
         file: active.file,
-        partnerFiles: active.partnerFiles || [],
+        partnerFiles: active.partnerFiles,
         cfg: proj,
         normExif: buildCurrentExif(),
         logos: state.logos,
@@ -7624,3 +7712,5 @@ function stageRoom(stage) {
 
   window.SealPlace = { open: open };
 })();
+
+HISTORY.clear();   // what boot restored is the starting point

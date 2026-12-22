@@ -21,11 +21,13 @@
     "test:golden": "node tests/run.mjs golden",
     "test:parity": "node tests/run.mjs parity",
     "test:compat": "node tests/run.mjs compat",
+    "test:undo": "node tests/run.mjs undo",
     "test:e2e": "node tests/run.mjs e2e",
     "build": "npm run build-logos && npm run build-fonts",
     "build-logos": "node scripts/build-logos.js",
     "build-fonts": "node scripts/build-fonts.js",
     "set-version": "node scripts/set-version.js",
+    "hash-release": "node scripts/hash-release.js",
     "fetch-logos": "bash scripts/fetch-logos.sh"
   },
   "engines": {
