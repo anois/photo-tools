@@ -42,6 +42,44 @@ html, body { margin: 0; padding: 0; height: 100%; }
   --r-md: 6px;
   --r-lg: 10px;
 
+  /* Panel graphite; amber marks what the user set */
+  --wk-g0: #101113;
+  --wk-g1: #17181b;
+  --wk-g2: #1e2024;
+  --wk-g3: #26282d;
+  --wk-line: rgba(240, 238, 230, 0.08);
+  --wk-line-strong: rgba(240, 238, 230, 0.16);
+  --wk-text: #e8e5dc;
+  --wk-mute: #8f8b80;
+  --wk-dim: #5c594f;
+  --wk-amber: #d4a574;
+  --wk-amber-hi: #e8bd88;
+  --wk-amber-dim: rgba(212, 165, 116, 0.32);
+  --wk-amber-faint: rgba(212, 165, 116, 0.1);
+  --wk-danger: #c94f3d;
+
+  /* Darkroom tools on the photo */
+  --c-ink-0: #0a0907;
+  --c-ink-1: #14120f;
+  --c-ink-2: #1d1a16;
+  --c-ink-3: #2a2520;
+  --c-ink-4: #3a322a;
+  --c-cream: #efe8db;
+  --c-cream-mid: #a89c8b;
+  --c-cream-faint: #5a5249;
+  --c-cream-mute: #6b6259;
+  --c-amber: #d4a574;
+  --c-amber-hot: #e8b97f;
+  --c-amber-dim: #7a5f43;
+  --c-amber-glow: rgba(212, 165, 116, 0.42);
+  --c-warn: #c46a52;
+
+  /* The only place that reads env(), so a test can set them by hand */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
   /* Layout */
   --rail-w: 80px;
   --topbar-h: 52px;
@@ -58,7 +96,8 @@ body {
   -moz-osx-font-smoothing: grayscale;
   display: grid;
   grid-template-rows: var(--topbar-h) 1fr var(--statusbar-h);
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -316,18 +355,6 @@ kbd {
 
 .row:last-child { margin-bottom: 0; }
 
-.field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-
-.field-label {
-  font: 500 10px/1 var(--f-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 /* Soft compatibility-warning row, used under the template picker when a
    frame×template combo is known to render poorly (e.g. polaroid + slate's
    4-row mono OSD into the narrow bottom strip). Kept as a soft warning,
@@ -488,68 +515,6 @@ input[type="range"]::-moz-range-thumb {
 }
 .seg .seg-sep { color: var(--text-dim); margin: 0 1px; font-weight: 400; }
 
-/* Frame seg wraps on narrow screens */
-
-/* Two-tier seg picker — top row is family/grammar tabs, bottom row is
-   variants. Only variants whose data-family matches the active tab are
-   un-hidden (toggled via JS). Both rows render as .seg buttons. */
-
-/* 3×3 anchor grid for signature placement. Replaces the old 3-button
-   br/bl/bc seg — gives the user the full 9-cell anchor matrix that
-   real-world watermarking apps (Lightroom, NOMO) expose. The grid is
-   square (aspect-ratio 1) so each cell is the same size; capped at
-   ~140px so it doesn't dominate the sidebar on wide viewports. */
-.pos-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  gap: 4px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  padding: 6px;
-  border-radius: var(--r-sm);
-  aspect-ratio: 1;
-  max-width: 140px;
-}
-.pos-grid button {
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 3px;
-  cursor: pointer;
-  position: relative;
-  transition: background 120ms, border-color 120ms;
-  /* Touch target floor — each cell on mobile must be ≥ 44×44, the
-     pos-grid's max-width 140 / 3 ≈ 46.7px ensures this when the grid
-     fills the field. The min-height fallback handles iPad portrait
-     where the grid renders tighter due to wider sidebar columns. */
-  min-height: 36px;
-}
-.pos-grid button:hover {
-  background: rgba(255, 255, 255, 0.10);
-}
-.pos-grid button.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-.pos-grid button.active::after {
-  /* Filled-circle indicator dead-center — reads as "the signature
-     anchors here". Sized to ~30% of the cell so it's visible but not
-     overpowering. */
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 28%;
-  height: 28%;
-  background: var(--accent);
-  border-radius: 50%;
-}
-.pos-grid button:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
 /* =========================================================
    CHIPS (show-fields)
    ========================================================= */
@@ -653,47 +618,331 @@ input[type="range"]::-moz-range-thumb {
 .warn[hidden] { display: none; }
 .warn strong { color: #ffdca3; }
 
-/* ──────────────────────────────────────────────────────────────────────────
-   Frosted-bg channel rack — Phase 2 of the per-frame instrument language
-   (docs/frame-instruments-design.html rev.2). 5 horizontal sliders stacked
-   like an editorial mixing console: CH·N mono prefix · label-and-slider
-   stack · right-aligned numeric readout, with hairline separators between
-   rows. Same red accent as the rest of the workshop so it reads as part of
-   the same room — channel-strip LAYOUT, not a new color world.
+/* =========================================================
+   SHARED CONTROLS
+   Used in more than one place, so they stay out of the feature
+   sections: a section can then be deleted without losing them.
+   ========================================================= */
 
-   Why a custom track/thumb here instead of the global input[type="range"]
-   style? The global thumb (12×12 with white ring) is fine for one-off
-   sliders, but in a 5-row vertical stack the white ring becomes noisy.
-   The rack uses a slimmer 10×10 thumb and a 3px track so the 5 rows read
-   as one instrument rather than 5 independent controls.
-   ────────────────────────────────────────────────────────────────────────── */
-/* ──────────────────────────────────────────────────────────────────────────
-   Three Advanced panels — frosted-noir / torn / film-mf — get their own
-   "instrument card" treatment per the design language proposal in
-   docs/frame-instruments-design.html (rev.2). The dark workshop drawer is
-   the room; each <details>, when open, reveals a card that looks like the
-   physical heritage of its frame:
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font: 500 12px/1 var(--f-ui);
+  cursor: pointer;
+  transition: border-color 120ms, background 120ms, transform 80ms;
+}
+.btn kbd { background: transparent; border-color: var(--line); color: var(--text-dim); }
+.btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-chrome); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-     · frosted-noir → cool-slate editorial console
-     · torn         → kraft paper workbench (torn top edge + paper fibre)
-     · film-mf      → aged amber library archive (foxing + warm overlay)
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0a0a0a;
+  font-weight: 600;
+}
+.btn-primary kbd {
+  background: rgba(0,0,0,0.15);
+  border-color: rgba(0,0,0,0.2);
+  color: rgba(0,0,0,0.7);
+  border-bottom-width: 1px;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #f05a4b;
+  border-color: #f05a4b;
+}
 
-   The summary chrome (always visible) carries a 2px left-edge accent strip
-   per panel, hinting at what's inside before you open it. Shadow-advanced
-   stays neutral — it's a cross-frame control, not part of any instrument.
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 10px;
+  padding: 7px 12px;
+  font: 500 10px/1 var(--f-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms;
+}
+.btn-ghost:hover { color: var(--text); border-color: var(--line-strong); }
 
-   All sliders inside these cards preserve their existing input id (event
-   listeners + syncControlsFromCfg untouched); only wrapper structure +
-   appearance changes.
-   ────────────────────────────────────────────────────────────────────── */
+/* btn-secondary — same visual size as .btn / .btn-primary, transparent
+   bg + outlined. Used as the non-primary partner in modal foots so
+   Reset / Cancel / Apply form one consistent button row. */
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text-muted);
+  justify-content: center;
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+/* Close button in the head of every dialog */
+.modal-x {
+  appearance: none; -webkit-appearance: none;
+  border: 1px solid var(--line); background: var(--bg-sunken);
+  color: var(--text-muted);
+  width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; cursor: pointer;
+  padding: 0;
+  transition: color 120ms, border-color 120ms, background 120ms, transform 120ms;
+}
+.modal-x:hover { color: var(--text); border-color: var(--accent-line); background: var(--accent-wash); }
+.modal-x:active { transform: scale(0.92); }
+.modal-x:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 2px; }
+
+.picker-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.picker-section-head {
+  font: 500 9.5px/1 var(--f-mono);
+  letter-spacing: 0.18em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.picker-family-head {
+  font: 500 9.5px/1 var(--f-mono);
+  letter-spacing: 0.22em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-subtle);
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.picker-family-head::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 6px var(--accent-glow);
+  align-self: center;
+}
+
+/* Photo info choice, in the export options and the progress dialog */
+.metadata-help { margin: 8px 0 0; font: 400 11px/1.5 var(--f-ui); color: var(--text-muted); }
+#metadata-seg { width: 100%; }
+#metadata-seg button { flex: 1; padding-inline: 6px; }
+
+/* Rows with a slider or a switch */
+.workshop--bench .caliper-row {
+  display: grid;
+  grid-template-columns: 60px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.workshop--bench .caliper-row-label {
+  font: 400 11.5px/1.3 var(--f-ui);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--wk-text);
+}
+.workshop--bench .caliper-row-readout {
+  font: 500 10.5px/1.2 var(--f-mono);
+  letter-spacing: 0.04em;
+  text-align: right;
+  color: var(--wk-amber);
+  font-variant-numeric: tabular-nums;
+}
+.workshop--bench .caliper-row-readout .ru {
+  margin-left: 2px;
+  opacity: 0.6;
+  font-size: 9px;
+}
+
+/* Caliper slider — same graphite instrument as the card sliders */
+.workshop--bench .caliper-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  height: 20px;
+  cursor: pointer;
+}
+.workshop--bench .caliper-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--wk-line-strong);
+  border-radius: 1px;
+}
+.workshop--bench .caliper-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--wk-g2);
+  border: 1.5px solid var(--wk-amber);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 120ms;
+}
+.workshop--bench .caliper-slider::-webkit-slider-thumb:active { transform: scale(0.9); }
+.workshop--bench .caliper-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--wk-amber-dim), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.workshop--bench .caliper-slider::-moz-range-track {
+  height: 2px;
+  background: var(--wk-line-strong);
+  border-radius: 1px;
+}
+.workshop--bench .caliper-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--wk-g2);
+  border: 1.5px solid var(--wk-amber);
+}
+
+/* Overlay / frameless toggle · graphite pill, amber when on */
+.workshop--bench .caliper-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.workshop--bench .caliper-toggle-row input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.workshop--bench .caliper-toggle-knob {
+  position: relative;
+  width: 36px;
+  height: 18px;
+  border-radius: 10px;
+  background: var(--wk-g2);
+  border: 1px solid var(--wk-line-strong);
+  flex-shrink: 0;
+  transition: background 200ms, border-color 200ms;
+}
+.workshop--bench .caliper-toggle-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--wk-mute);
+  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms;
+}
+.workshop--bench .caliper-toggle-row input:checked + .caliper-toggle-knob {
+  background: var(--wk-amber-faint);
+  border-color: var(--wk-amber);
+}
+.workshop--bench .caliper-toggle-row input:checked + .caliper-toggle-knob::after {
+  transform: translateX(18px);
+  background: var(--wk-amber);
+}
+.workshop--bench .caliper-toggle-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.workshop--bench .caliper-toggle-label {
+  font: 500 11px/1.2 var(--f-ui);
+  color: var(--wk-text);
+}
+.workshop--bench .caliper-toggle-hint {
+  font: 300 10px/1.3 var(--f-ui);
+  color: var(--wk-dim);
+}
+
+/* Without a frame these do nothing. The switch itself stays outside. */
+.caliper-toggle-row--frameless { margin: 4px 0 14px; }
+.is-frameless .caliper,
+.is-frameless .notebook-zone--caption {
+  opacity: 0.45;
+  pointer-events: none;
+}
+/* Why the caption controls do nothing with this frame */
+.notebook-nocaption-hint {
+  display: block;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font: 400 12px/1.5 var(--f-ui);
+  color: var(--wk-amber-hi);
+  background: var(--wk-amber-faint);
+  border-left: 2px solid var(--wk-amber-dim);
+  border-radius: 0 3px 3px 0;
+}
+.notebook-nocaption-hint[hidden] { display: none; }
+
+/* Measurement HUD — follows cursor during drags */
+.compose-hud {
+  position: fixed; left: 0; top: 0;
+  transform: translate(-50%, calc(-100% - 14px));
+  pointer-events: none; z-index: 99;
+  opacity: 0;
+  transition: opacity .12s cubic-bezier(.4,0,.2,1);
+}
+.compose-hud.is-on { opacity: 1; }
+.compose-hud-card {
+  background: rgba(15,12,9,0.93);
+  border: 1px solid var(--c-amber-dim);
+  backdrop-filter: blur(8px);
+  border-radius: 6px;
+  padding: 9px 12px 8px;
+  min-width: 96px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.7), 0 0 24px rgba(212,165,116,0.25);
+  font-family: var(--f-mono);
+  position: relative;
+}
+.compose-hud-card::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px;
+  width: 9px; height: 9px;
+  background: rgba(15,12,9,0.93);
+  border-right: 1px solid var(--c-amber-dim);
+  border-bottom: 1px solid var(--c-amber-dim);
+  transform: translateX(-50%) rotate(45deg);
+}
+.compose-hud-key {
+  font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--c-amber);
+}
+.compose-hud-val {
+  font-size: 18px; letter-spacing: -0.01em;
+  color: var(--c-cream);
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  display: flex; align-items: baseline; gap: 2px;
+}
+.compose-hud-unit { font-size: 11px; color: var(--c-cream-mute); letter-spacing: 0.18em; }
+.compose-hud-aux {
+  font-size: 8.5px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--c-cream-mute);
+  margin-top: 3px;
+}
+.compose-hud-aux.is-warn { color: var(--c-warn); }
 
 .frame-instrument {
   display: block;
 }
 .frame-instrument[hidden] { display: none; }
 .frame-instrument + .frame-instrument { margin-top: 14px; }
-
-/* the first instrument inside the section gets margin from .torn-card etc. */
 
 /* ════════════════════════════════════════════════════════════════════════
    DARKROOM INSTRUMENT CARDS · 1.12.1 「暗房纪律」
@@ -706,23 +955,6 @@ input[type="range"]::-moz-range-thumb {
    Design spec: docs/workshop-darkroom-rev2.html.
    All input ids / class names / DOM structure unchanged — pure reskin.
    ════════════════════════════════════════════════════════════════════════ */
-:root {
-  --wk-g0: #101113;
-  --wk-g1: #17181b;
-  --wk-g2: #1e2024;
-  --wk-g3: #26282d;
-  --wk-line: rgba(240, 238, 230, 0.08);
-  --wk-line-strong: rgba(240, 238, 230, 0.16);
-  --wk-text: #e8e5dc;
-  --wk-mute: #8f8b80;
-  --wk-dim: #5c594f;
-  --wk-amber: #d4a574;
-  --wk-amber-hi: #e8bd88;
-  --wk-amber-dim: rgba(212, 165, 116, 0.32);
-  --wk-amber-faint: rgba(212, 165, 116, 0.1);
-  --wk-danger: #c94f3d;
-}
-
 /* ── card shells + per-frame accent (2px left bar via --fa) ── */
 .bg-rack, .torn-card, .ht-card, .filmmf-card,
 .gallery-card, .film35-card, .instax-card, .slide-card {
@@ -772,8 +1004,6 @@ input[type="range"]::-moz-range-thumb {
   user-select: none;
 }
 .film35-np-left { display: flex; gap: 8px; align-items: baseline; }
-/* material-era ornaments retired */
-.film35-np-dot, .slide-np-bar { display: none; }
 .filmmf-stamp-l1, .filmmf-stamp-l2,
 .film35-np-tag, .film35-np-title,
 .instax-np-tag, .instax-np-title,
@@ -879,8 +1109,7 @@ input[type="range"]::-moz-range-thumb {
   border: 1.5px solid var(--wk-amber);
 }
 
-/* ── frosted console rows — CH numbers retired, rows compressed ── */
-.bg-ch-num { display: none; }
+/* ── frosted console rows ── */
 .bg-channel {
   display: grid;
   grid-template-columns: 1fr 56px;
@@ -1054,55 +1283,6 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
-/* ── frameless mode (cfg.frameless) ──
-   The Caliper toggle sits OUTSIDE .caliper so this dimming can never
-   disable the toggle itself. Geometry + caption-strip zones are inert
-   while frameless is on — dim + block pointer, CSS only. */
-.caliper-toggle-row--frameless { margin: 4px 0 14px; }
-.is-frameless .caliper,
-.is-frameless .notebook-zone--caption {
-  opacity: 0.45;
-  pointer-events: none;
-}
-/* Notation hint for noCaption frames (halftone). Keep the [hidden]
-   sibling rule: any display: on this class would otherwise beat the UA's
-   [hidden] rule (documented pitfall). */
-.notebook-nocaption-hint {
-  display: block;
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  font: 400 12px/1.5 var(--f-ui);
-  color: var(--wk-amber-hi);
-  background: var(--wk-amber-faint);
-  border-left: 2px solid var(--wk-amber-dim);
-  border-radius: 0 3px 3px 0;
-}
-.notebook-nocaption-hint[hidden] { display: none; }
-
-/* ── touch-coarse: bump slider + swatch hit targets, all cards at once ── */
-@media (pointer: coarse) {
-  .workshop--bench .bg-ch-slider, .workshop--bench .torn-slider, .workshop--bench .ht-slider, .workshop--bench .filmmf-slider,
-  .workshop--bench .gallery-slider, .workshop--bench .film35-slider, .workshop--bench .instax-slider, .workshop--bench .slide-slider { height: 32px; }
-  .workshop--bench .bg-ch-slider::-webkit-slider-thumb, .workshop--bench .torn-slider::-webkit-slider-thumb,
-  .workshop--bench .ht-slider::-webkit-slider-thumb, .workshop--bench .filmmf-slider::-webkit-slider-thumb,
-  .workshop--bench .gallery-slider::-webkit-slider-thumb, .workshop--bench .film35-slider::-webkit-slider-thumb,
-  .workshop--bench .instax-slider::-webkit-slider-thumb, .workshop--bench .slide-slider::-webkit-slider-thumb {
-    width: 20px;
-    height: 20px;
-    margin-top: -9px;
-  }
-  .workshop--bench .bg-ch-slider::-moz-range-thumb, .workshop--bench .torn-slider::-moz-range-thumb,
-  .workshop--bench .ht-slider::-moz-range-thumb, .workshop--bench .filmmf-slider::-moz-range-thumb,
-  .workshop--bench .gallery-slider::-moz-range-thumb, .workshop--bench .film35-slider::-moz-range-thumb,
-  .workshop--bench .instax-slider::-moz-range-thumb, .workshop--bench .slide-slider::-moz-range-thumb {
-    width: 20px;
-    height: 20px;
-  }
-  .gallery-sw, .instax-sw, .slide-sw, .ht-sw, .ht-pick { width: 28px; height: 28px; }
-  .film35-step, .ht-shape-seg button { padding: 8px 12px; }
-  .bg-channel { padding: 7px 0; }
-}
-
 /* ──────────────────────────────────────────────────────────────────────────
    LOOK system — meta-primitive + library picker.
 
@@ -1220,14 +1400,6 @@ input[type="range"]::-moz-range-thumb {
    Wider than the narrow pickers (factory tile grid + user list both need
    room). Body has its own scroll; the footer pin stays at the bottom so
    "save / paste" never scrolls out of reach. */
-.picker-look {
-  width: min(440px, calc(100vw - var(--lookbar-w) - var(--rail-w) - 40px));
-  max-height: min(640px, calc(100vh - var(--topbar-h) - var(--statusbar-h) - 32px));
-  /* The footer needs to span edge-to-edge (with its own top border) and not
-     be wrapped by the base .picker's 18px padding. So we zero that and put
-     the padding back on header / body explicitly. */
-  padding: 0;
-}
 .picker-look .picker-header {
   padding: 18px 18px 12px;
   flex: 0 0 auto;
@@ -1504,10 +1676,6 @@ input[type="range"]::-moz-range-thumb {
     padding: 10px 11px;
   }
   .lookbar-look-value { font-size: 13.5px; }
-  .picker-look {
-    width: 100%;
-    max-height: 80vh;
-  }
   .look-factory-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
@@ -1518,12 +1686,16 @@ input[type="range"]::-moz-range-thumb {
   }
   .look-tile-emoji { font-size: 26px; }
   .look-tile-label { font-size: 12px; }
-  /* Footer always visible at the bottom of the bottom-sheet; primary CTA
-     sized for thumb (44px). */
-  .look-action { min-height: 44px; }
 }
 
-/* ── DIY caption-overlay toggle ───────────────────────────────────────── */
+/* Landscape phone: one row of footer buttons, so the looks get the height. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .picker-look .picker-header { padding: 14px 18px 8px; }
+  .has-shots .look-factory-grid { grid-template-columns: repeat(4, 1fr); }
+  .look-footer { display: flex; flex-direction: row; gap: 8px; }
+  .look-footer > * { flex: 1 1 0; min-width: 0; width: auto; }
+  .look-footer .look-footer-secondary { flex: 2 1 0; }
+}
 
 /* ── Signature preview ─────────────────────────────────────────────────── */
 .signature-preview {
@@ -1653,27 +1825,8 @@ input[type="range"]::-moz-range-thumb {
   bottom: 0;
   background: linear-gradient(to top, var(--bg-elev), transparent);
 }
-/* Shared modal close button — the circular ✕ used by every modal head
-   (changelog / geo / aspect / export / workshop). This base rule was lost
-   during the 1.10.7 crop-modal CSS removal (it sat inside the spliced
-   range), leaving all .modal-x buttons unstyled (default browser box).
-   Contextual rules like `.export-modal-head .modal-x { width:36px }` only
-   override size and assume this base exists. */
-.modal-x {
-  appearance: none; -webkit-appearance: none;
-  border: 1px solid var(--line); background: var(--bg-sunken);
-  color: var(--text-muted);
-  width: 28px; height: 28px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 999px; cursor: pointer;
-  padding: 0;
-  transition: color 120ms, border-color 120ms, background 120ms, transform 120ms;
-}
-.modal-x:hover { color: var(--text); border-color: var(--accent-line); background: var(--accent-wash); }
-.modal-x:active { transform: scale(0.92); }
-.modal-x:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 2px; }
-
 .changelog-modal-head {
+  position: relative; z-index: 3;   /* the fade below must not dim it */
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 18px; border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
@@ -1769,7 +1922,45 @@ input[type="range"]::-moz-range-thumb {
   margin: 22px 0;
 }
 
-/* ── EXIF GPS row (lat/lon + pick-on-map) ─────────────────────────────── */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .changelog-modal {
+    inset: auto 0 0 0;
+    margin: 0;
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: 0 -16px 48px rgba(0,0,0,0.65);
+    animation: changelog-sheet-up 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .changelog-modal-inner {
+    max-height: 92vh;
+    max-height: 92dvh;
+    padding-bottom: var(--safe-bottom);
+  }
+  .changelog-modal-head {
+    flex-direction: row-reverse;
+    padding-top: 22px;
+  }
+  .changelog-modal-head::before {
+    content: '';
+    position: absolute;
+    top: 8px; left: 50%;
+    transform: translateX(-50%);
+    width: 36px; height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+  .changelog-modal-inner::before { top: 50px; }
+  @keyframes changelog-sheet-up {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+}
 
 /* ── GPS picker modal ─────────────────────────────────────────────────── */
 .geo-modal {
@@ -2114,10 +2305,6 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 20px 60px rgba(0,0,0,0.6);
 }
 .export-location { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--text-muted); }
-.metadata-help { margin: 8px 0 0; font: 400 11px/1.5 var(--f-ui); color: var(--text-muted); }
-#metadata-seg { width: 100%; }
-#metadata-seg button { flex: 1; padding-inline: 6px; }
-
 .export-modal::backdrop { background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); }
 .export-modal-inner { padding: 22px 22px 18px; }
 .export-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
@@ -2137,6 +2324,29 @@ input[type="range"]::-moz-range-thumb {
 .export-current { font: 500 11px/1.4 var(--f-mono); color: var(--text-muted); word-break: break-all; min-height: 16px; }
 .export-errors { margin: 8px 0 0; padding-left: 18px; font-size: 11px; color: var(--accent); max-height: 120px; overflow-y: auto; }
 .export-errors[hidden] { display: none; }
+
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .export-modal {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+  .export-modal-inner {
+    padding: 24px 20px 20px;
+    padding-top: max(24px, var(--safe-top));
+    padding-bottom: max(20px, var(--safe-bottom));
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .export-modal-body { flex: 1; }
+  .export-counter { font-size: 36px; }
+}
 
 /* ── S3 cloud gallery modal ────────────────────────────────────────────── */
 /* S3 config modal — now narrower since it's single-purpose (config only).
@@ -2213,7 +2423,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .s3-field-hidden { display: none; }
 .s3-secret-wrap { position: relative; display: flex; align-items: stretch; }
-.s3-secret-wrap input { padding-right: 36px; }
+.s3-secret-wrap input[type] { padding-right: 36px; }
 .s3-secret-toggle {
   position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
   background: transparent; border: 0; color: var(--text-dim);
@@ -2509,6 +2719,14 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text-dim);
 }
 
+@media (max-width: 700px) {
+  .gallery-head { flex-wrap: wrap; padding: 10px 14px; }
+  .gallery-title { font-size: 16px; gap: 6px; }
+  .gallery-path { display: none; }
+  .gallery-toolbar { padding: 10px 14px; }
+  .gallery-grid { padding: 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+}
+
 /* ── Lightbox ────────────────────────────────────────────────────────────
    Fills the whole gallery pane with a dimmed backdrop + center-staged
    image + prev/next nav + bottom action bar. Body-level keyboard handler
@@ -2632,87 +2850,9 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (max-width: 700px) {
-  .gallery-head { flex-wrap: wrap; padding: 10px 14px; }
-  .gallery-title { font-size: 16px; gap: 6px; }
-  .gallery-path { display: none; }
-  .gallery-toolbar { padding: 10px 14px; }
-  .gallery-grid { padding: 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
   .gallery-lightbox { grid-template-columns: 44px 1fr 44px; grid-template-rows: 1fr auto; }
   .lightbox-stage { padding: 10px; }
   .lightbox-nav { width: 32px; height: 32px; }
-}
-
-/* =========================================================
-   BUTTONS
-   ========================================================= */
-
-.actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--text);
-  font: 500 12px/1 var(--f-ui);
-  cursor: pointer;
-  transition: border-color 120ms, background 120ms, transform 80ms;
-}
-.btn kbd { background: transparent; border-color: var(--line); color: var(--text-dim); }
-.btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-chrome); }
-.btn:active:not(:disabled) { transform: translateY(1px); }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0a0a0a;
-  font-weight: 600;
-}
-.btn-primary kbd {
-  background: rgba(0,0,0,0.15);
-  border-color: rgba(0,0,0,0.2);
-  color: rgba(0,0,0,0.7);
-  border-bottom-width: 1px;
-}
-.btn-primary:hover:not(:disabled) {
-  background: #f05a4b;
-  border-color: #f05a4b;
-}
-
-.btn-ghost {
-  display: inline-flex;
-  margin-top: 10px;
-  padding: 7px 12px;
-  font: 500 10px/1 var(--f-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  transition: color 120ms, border-color 120ms;
-}
-.btn-ghost:hover { color: var(--text); border-color: var(--line-strong); }
-
-/* btn-secondary — same visual size as .btn / .btn-primary, transparent
-   bg + outlined. Used as the non-primary partner in modal foots so
-   Reset / Cancel / Apply form one consistent button row. */
-.btn-secondary {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-muted);
-  justify-content: center;
-}
-.btn-secondary:hover:not(:disabled) {
-  background: var(--bg-elev);
-  border-color: var(--line-strong);
-  color: var(--text);
 }
 
 /* =========================================================
@@ -2774,8 +2914,6 @@ input[type="range"]::-moz-range-thumb {
     0 60px 120px -30px rgba(0,0,0,0.8),
     0 0 0 1px rgba(255,255,255,0.04);
   background: var(--bg-canvas);
-  min-height: 240px;
-  min-width: 160px;
   display: block;
   animation: prev-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
   /* Pinch-zoom transform applies inline via JS — origin stays at canvas
@@ -3091,39 +3229,6 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text-dim);
 }
 .rail-foot kbd { font-size: 9px; min-width: 14px; height: 15px; padding: 0 3px; }
-
-/* =========================================================
-   STATUS BAR
-   ========================================================= */
-
-.statusbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 18px;
-  background: var(--bg-chrome);
-  border-top: 1px solid var(--line);
-  font: 500 11px/1 var(--f-mono);
-  color: var(--text-muted);
-}
-
-/* Error state — visible enough that a user can't miss it.
-   - Top border switches to accent red (was --line)
-   - Subtle red wash on the left edge so the bar reads as "alarm strip"
-   - Status dot becomes a small red square + pulses
-   - Text turns brighter red (#ff7a6c) for readability against bg-chrome
-   - Initial 600ms flash on entering err state, then settles */
-.statusbar.err {
-  border-top: 1px solid var(--accent);
-  background:
-    linear-gradient(90deg, var(--accent-soft), transparent 280px),
-    var(--bg-chrome);
-  animation: status-err-flash 600ms ease-out;
-}
-@keyframes status-err-flash {
-  0%   { background-color: rgba(229, 73, 58, 0.32); }
-  100% { background-color: var(--bg-chrome); }
-}
 
 /* =========================================================
    LOOK BAR — vertical left rail, the always-visible hot path.
@@ -3628,41 +3733,6 @@ input[type="range"]::-moz-range-thumb {
   padding-right: 4px;
 }
 
-.picker-section {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-.picker-section-head {
-  font: 500 9.5px/1 var(--f-mono);
-  letter-spacing: 0.18em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  margin-bottom: 10px;
-}
-
-.picker-family-head {
-  font: 500 9.5px/1 var(--f-mono);
-  letter-spacing: 0.22em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line-subtle);
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-}
-.picker-family-head::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  background: var(--accent);
-  border-radius: 50%;
-  box-shadow: 0 0 6px var(--accent-glow);
-  align-self: center;
-}
-
 .frame-family-group { margin-bottom: 14px; }
 .frame-family-group:last-child { margin-bottom: 0; }
 .frame-tile-grid {
@@ -3738,8 +3808,6 @@ input[type="range"]::-moz-range-thumb {
   background: var(--bg-canvas);
   border: 1px solid var(--line);
 }
-.frame-tile-name { display: block; }
-
 .frame-tile-photo {
   display: block;
   position: absolute;
@@ -3749,9 +3817,6 @@ input[type="range"]::-moz-range-thumb {
     linear-gradient(to right, transparent 35%, rgba(0,0,0,0.5) 38%, rgba(0,0,0,0.7) 50%, rgba(0,0,0,0.5) 62%, transparent 65%),
     linear-gradient(135deg, #1d3854 0%, #29466e 30%, #1a2b3e 60%, #08111e 100%);
 }
-.tmpl-tile-name { display: block; }
-.tmpl-tile-preview { display: block; }
-.lookchip-text { display: flex; }    /* override default span inline */
 /* Per-frame tile palettes */
 .frame-tile[data-frame="frosted-noir"] .frame-tile-preview { background: linear-gradient(135deg, #0e1422, #1a1418, #0a0a10); }
 .frame-tile[data-frame="gallery-white"] .frame-tile-preview { background: #f4f3ee; }
@@ -4278,10 +4343,6 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
 .workshop-overlay[data-open="true"] .workshop { transform: translateX(0); }
 
 /* =========================================================
-   TOPBAR — small additions for cmdk trigger / topbar-pill-strong.
-   ========================================================= */
-
-/* =========================================================
    STATUSBAR — narrow strip below the lookbar with a status hint
    line. Picks up whatever the existing status helper writes.
    ========================================================= */
@@ -4289,6 +4350,8 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 14px;
+  font: 500 11px/1 var(--f-mono);
+  color: var(--text-muted);
   height: var(--statusbar-h);
   padding: 0 20px;
   border-top: 1px solid var(--line);
@@ -4304,6 +4367,23 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   box-shadow: 0 0 5px var(--accent-glow);
   margin-right: 2px;
   flex: 0 0 auto;
+}
+/* Error state — visible enough that a user can't miss it.
+   - Top border switches to accent red (was --line)
+   - Subtle red wash on the left edge so the bar reads as "alarm strip"
+   - Status dot becomes a small red square + pulses
+   - Text turns brighter red (#ff7a6c) for readability against bg-chrome
+   - Initial 600ms flash on entering err state, then settles */
+.statusbar.err {
+  border-top: 1px solid var(--accent);
+  background:
+    linear-gradient(90deg, var(--accent-soft), transparent 280px),
+    var(--bg-chrome);
+  animation: status-err-flash 600ms ease-out;
+}
+@keyframes status-err-flash {
+  0%   { background-color: rgba(229, 73, 58, 0.32); }
+  100% { background-color: var(--bg-chrome); }
 }
 .statusbar-spacer { flex: 1; }
 .statusbar-hints {
@@ -4328,16 +4408,6 @@ body[data-bench-strip="true"] #preview-canvas { cursor: pointer; }
   letter-spacing: -0.005em;
 }
 
-/* Body grid: 3 rows · topbar / 1fr / statusbar. The workspace itself is
-   a 3-column grid (lookbar / canvas / filmstrip) — see .workspace below. */
-body {
-  display: grid;
-  grid-template-rows: var(--topbar-h) 1fr var(--statusbar-h);
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-}
-
 /* =========================================================
    RESPONSIVE — narrow desktop / tablet
    ========================================================= */
@@ -4348,8 +4418,6 @@ body {
   .frame-tile-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
-/* Mobile-only / desktop-only utility toggles (used by HTML twin spans) */
-
 /* =========================================================
    RESPONSIVE — phone (≤700px portrait OR landscape ≤500px tall):
    canvas-on-top + bottom sheet.
@@ -4358,7 +4426,7 @@ body {
 
    Breakpoint chosen to EXCLUDE iPad-class tablets (smallest iPad mini
    is 744px wide in portrait): tablets stay on the desktop layout but
-   inherit touch-friendly sizing via the (pointer: coarse) block below.
+   get touch sizes from the block at the end of the file.
    The OR-clause catches landscape phones (e.g. iPhone 14 at 844×390),
    which still need bottom-sheet UX because thumb-zone is at the bottom
    regardless of orientation.
@@ -4383,7 +4451,7 @@ body {
        thumb-tap from the photo — same precedent as LOOK earned its +44
        in 0.18. Workshop stays exiled to a topbar pill since it's
        occasional deep-config, not per-photo. */
-    --lookbar-h: calc(209px + max(8px, env(safe-area-inset-bottom)));
+    --lookbar-h: calc(209px + max(8px, var(--safe-bottom)));
   }
   body {
     /* On phones, the lookbar reverts to a bottom sheet so the workspace
@@ -4395,8 +4463,8 @@ body {
 
   .topbar {
     padding: 0 14px;
-    padding-left: max(14px, env(safe-area-inset-left));
-    padding-right: max(14px, env(safe-area-inset-right));
+    padding-left: max(14px, var(--safe-left));
+    padding-right: max(14px, var(--safe-right));
   }
   .brand { gap: 8px; }
   .brand-name { font-size: 16px; }
@@ -4441,7 +4509,7 @@ body {
     display: flex;
     align-items: center;
     flex: 0 0 auto;
-    padding-right: max(4px, env(safe-area-inset-right));
+    padding-right: max(4px, var(--safe-right));
   }
   .rail-pos {
     font: 500 11px/1 var(--f-mono);
@@ -4481,7 +4549,7 @@ body {
     grid-template-rows: 44px 44px 44px 44px;
     gap: 8px;
     padding: 8px 14px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: max(8px, var(--safe-bottom));
     border-right: none;
     border-top: 1px solid var(--line-strong);
     border-radius: 16px 16px 0 0;
@@ -4549,14 +4617,7 @@ body {
     grid-row: 2; grid-column: 1 / -1;
     align-self: stretch;
     height: 44px;
-    padding: 0 14px;
-    grid-template-columns: 18px 1fr auto;
-    gap: 10px;
   }
-  .lookbar-compose-text { flex-direction: row; align-items: baseline; gap: 8px; }
-  .lookbar-compose-key { font-size: 9px; }
-  .lookbar-compose-value { font-size: 13.5px; }
-  .lookbar-compose-mark { width: 18px; height: 18px; }
   .chip-group {
     grid-row: 3; grid-column: 2;
     flex-direction: row;
@@ -4672,33 +4733,6 @@ body {
   .cmdk-overlay { padding-top: 8vh; }
   .cmdk { width: calc(100vw - 16px); }
 
-  /* Touch-friendly form sizing — 16px to dodge iOS auto-zoom */
-  input[type="text"],
-  input[type="number"],
-  select,
-  textarea {
-    font-size: 16px;
-    padding: 10px 12px;
-    min-height: 44px;
-  }
-
-  input[type="range"] { height: 32px; }
-  input[type="range"]::-webkit-slider-thumb {
-    width: 22px; height: 22px;
-    margin-top: -10px;
-  }
-  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
-  .seg button { padding: 12px 4px; font-size: 12px; min-height: 44px; }
-  .chips { gap: 8px; }
-  /* Chip (radio/checkbox row) bumped to 44px floor; the input grows to
-     18px and the label hit area expands so the whole row is tappable. */
-  .chip { padding: 12px 14px 12px 12px; font-size: 13px; min-height: 44px; gap: 10px; }
-  .chip input { width: 18px; height: 18px; }
-  .chip input:checked { box-shadow: 0 0 0 3px var(--accent-soft); }
-
-  .btn { padding: 13px 14px; font-size: 13px; min-height: 44px; }
-  .btn-ghost { padding: 10px 14px; font-size: 11px; min-height: 38px; }
-
   /* No status bar on phones: the same element becomes a toast under the
      topbar, visible while setStatus() has something to say. */
   .statusbar {
@@ -4725,68 +4759,6 @@ body {
   .statusbar.err { border-color: var(--accent); background: var(--bg-elev); animation: none; }
   .statusbar-spacer, .statusbar-hints { display: none; }
   #status { line-height: 1.4; color: var(--text); }
-
-  /* ── Changelog modal: bottom sheet on phone ─────────────────────── */
-  .changelog-modal {
-    inset: auto 0 0 0;
-    margin: 0;
-    width: 100vw;
-    max-width: 100vw;
-    max-height: 92vh;
-    max-height: 92dvh;
-    border-radius: var(--r-lg) var(--r-lg) 0 0;
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
-    box-shadow: 0 -16px 48px rgba(0,0,0,0.65);
-    animation: changelog-sheet-up 320ms cubic-bezier(0.32, 0.72, 0, 1);
-  }
-  .changelog-modal-inner {
-    max-height: 92vh;
-    max-height: 92dvh;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .changelog-modal-head {
-    position: relative;
-    flex-direction: row-reverse;
-    padding-top: 22px;
-  }
-  .changelog-modal-head::before {
-    content: '';
-    position: absolute;
-    top: 8px; left: 50%;
-    transform: translateX(-50%);
-    width: 36px; height: 4px;
-    border-radius: 999px;
-    background: var(--line-strong);
-  }
-  .changelog-modal-inner::before { top: 50px; }
-  @keyframes changelog-sheet-up {
-    from { transform: translateY(100%); }
-    to   { transform: translateY(0); }
-  }
-
-  .export-modal {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100vh;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-    border: none;
-    box-shadow: none;
-  }
-  .export-modal-inner {
-    padding: 24px 20px 20px;
-    padding-top: max(24px, env(safe-area-inset-top));
-    padding-bottom: max(20px, env(safe-area-inset-bottom));
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .export-modal-body { flex: 1; }
-  .export-counter { font-size: 36px; }
-  .export-modal-head .modal-x { width: 36px; height: 36px; }
 }
 
 /* =========================================================
@@ -4802,7 +4774,7 @@ body {
      44 import − 28 padding − 8 gap = 310px / 4 chips = ~77px each), so
      icon + text get tighter. */
   .pane-canvas{ padding: 8px; }
-  .lookbar { padding: 8px 10px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .lookbar { padding: 8px 10px; padding-bottom: max(8px, var(--safe-bottom)); }
   .lookbar-import-glyph { width: 18px; height: 18px; }
   .lookchip { padding: 10px 6px; gap: 6px; }
   .lookchip-icon { display: none; }   /* room for a five-character frame name */
@@ -4822,7 +4794,7 @@ body {
 @media (max-height: 500px) and (orientation: landscape) {
   :root {
     --lookbar-h: 0px;
-    --lookbar-w: calc(232px + env(safe-area-inset-left));
+    --lookbar-w: calc(232px + var(--safe-left));
   }
   body { grid-template-rows: var(--topbar-h) minmax(0, 1fr); }
   .workspace {
@@ -4840,7 +4812,7 @@ body {
     align-content: start;
     gap: 6px;
     padding: 6px 10px;
-    padding-left: max(10px, env(safe-area-inset-left));
+    padding-left: max(10px, var(--safe-left));
     border-top: 0;
     border-right: 1px solid var(--line-strong);
     border-radius: 0;
@@ -4857,8 +4829,8 @@ body {
 
   body[data-roll="on"] .pane-rail {
     flex-direction: column;
-    width: calc(60px + env(safe-area-inset-right));
-    padding-right: env(safe-area-inset-right);
+    width: calc(60px + var(--safe-right));
+    padding-right: var(--safe-right);
     border-top: 0;
     border-left: 1px solid var(--line);
   }
@@ -4874,36 +4846,9 @@ body {
   }
 }
 
-/* =========================================================
-   TABLET / TOUCH-PRIMARY DESKTOP — iPad-class devices that
-   stay on the desktop layout but need touch-friendly sizing.
-   Targets primary-pointer-coarse devices wider than the phone
-   breakpoint: iPad portrait (744–820), iPad Pro 12.9 (1024),
-   touch-screen Windows tablets in tablet mode, etc.
-   ========================================================= */
+/* Tablets: roomier chips, and tile columns for the wider canvas. */
 @media (min-width: 701px) and (pointer: coarse) {
-  /* Form controls — 16px to dodge iOS auto-zoom on focus, 44px floor for hit area. */
-  input[type="text"],
-  input[type="number"],
-  select,
-  textarea {
-    font-size: 16px;
-    min-height: 44px;
-  }
-  
-  input[type="range"] { height: 32px; }
-  input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
-  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
-
-  .seg button { min-height: 44px; padding: 10px 8px; }
-  .btn { min-height: 44px; }
-  .chip { min-height: 44px; padding: 11px 13px 11px 11px; gap: 10px; }
-  .chip input { width: 18px; height: 18px; }
-  .chip input:checked { box-shadow: 0 0 0 3px var(--accent-soft); }
   .lookchip { padding: 10px 11px 10px 10px; min-height: 44px; }
-
-  /* More columns in the picker on tablet — leverage the wider canvas to
-     compare frames / templates side-by-side. */
   .frame-tile-grid { grid-template-columns: repeat(4, 1fr); }
   .tmpl-tile-grid  { grid-template-columns: repeat(2, 1fr); }
 }
@@ -4918,6 +4863,7 @@ body {
    ========================================================= */
 @media (hover: none) {
   .topbar-pill:hover,
+.compose-close:hover,
 .lookbar-import:hover,
 .lookbar-workshop:hover,
 .btn:hover:not(:disabled),
@@ -5014,22 +4960,6 @@ body {
 
 /* ── Dialog full-bleed + scoped palette ──────────────────────────────── */
 .compose-modal {
-  /* Darkroom palette — scoped so the rest of the app keeps its red accent */
-  --c-ink-0:    #0a0907;
-  --c-ink-1:    #14120f;
-  --c-ink-2:    #1d1a16;
-  --c-ink-3:    #2a2520;
-  --c-ink-4:    #3a322a;
-  --c-cream:    #efe8db;
-  --c-cream-mid:#a89c8b;
-  --c-cream-faint:#5a5249;
-  --c-cream-mute:#6b6259;
-  --c-amber:    #d4a574;
-  --c-amber-hot:#e8b97f;
-  --c-amber-dim:#7a5f43;
-  --c-amber-glow: rgba(212, 165, 116, 0.42);
-  --c-warn:     #c46a52;
-
   /* Full-bleed override — dialog UA stylesheet clamps max-width/height
      to ~calc(100% - 32px); knock them down for edge-to-edge instrument. */
   width: 100vw; height: 100dvh;
@@ -5565,12 +5495,6 @@ input.compose-rot-slider, .compose-rot-slider {
 .seal-bench-item { display: flex; flex-direction: column; gap: 2px; }
 .seal-bench-num { font: 600 14px/1 var(--f-mono); color: #efe8db; font-variant-numeric: tabular-nums; }
 .seal-bench-k { font: 500 8.5px/1 var(--f-mono); letter-spacing: 0.16em; text-transform: uppercase; color: #8a8078; }
-/* coarse pointers: expand handle hit areas to ≥44px (rule 13) via a
-   transparent ::before, keeping the visual dot small. */
-@media (pointer: coarse) {
-  .seal-handle::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
-}
-
 /* min-padding warning bands — soft red wash on edges that violate frame's
    recommended minimum. Not a clamp, just a "you've crossed the line" cue. */
 .compose-minwarn {
@@ -5609,53 +5533,6 @@ input.compose-rot-slider, .compose-rot-slider {
    above the strip instead of behind it. */
 .compose-stage[data-focus="crop"] .compose-hint,
 .compose-stage[data-focus="rot"]  .compose-hint { bottom: 78px; }
-
-/* Measurement HUD — follows cursor during drags */
-.compose-hud {
-  position: fixed; left: 0; top: 0;
-  transform: translate(-50%, calc(-100% - 14px));
-  pointer-events: none; z-index: 99;
-  opacity: 0;
-  transition: opacity .12s cubic-bezier(.4,0,.2,1);
-}
-.compose-hud.is-on { opacity: 1; }
-.compose-hud-card {
-  background: rgba(15,12,9,0.93);
-  border: 1px solid var(--c-amber-dim);
-  backdrop-filter: blur(8px);
-  border-radius: 6px;
-  padding: 9px 12px 8px;
-  min-width: 96px;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.7), 0 0 24px rgba(212,165,116,0.25);
-  font-family: var(--f-mono);
-  position: relative;
-}
-.compose-hud-card::after {
-  content: ""; position: absolute; left: 50%; bottom: -5px;
-  width: 9px; height: 9px;
-  background: rgba(15,12,9,0.93);
-  border-right: 1px solid var(--c-amber-dim);
-  border-bottom: 1px solid var(--c-amber-dim);
-  transform: translateX(-50%) rotate(45deg);
-}
-.compose-hud-key {
-  font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
-  color: var(--c-amber);
-}
-.compose-hud-val {
-  font-size: 18px; letter-spacing: -0.01em;
-  color: var(--c-cream);
-  margin-top: 3px;
-  font-variant-numeric: tabular-nums;
-  display: flex; align-items: baseline; gap: 2px;
-}
-.compose-hud-unit { font-size: 11px; color: var(--c-cream-mute); letter-spacing: 0.18em; }
-.compose-hud-aux {
-  font-size: 8.5px; letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--c-cream-mute);
-  margin-top: 3px;
-}
-.compose-hud-aux.is-warn { color: var(--c-warn); }
 
 /* ── Bench (bottom strip — state readouts, always live + editable) ──── */
 .compose-bench {
@@ -6413,7 +6290,7 @@ input.compose-vnum, .compose-vnum {
   .compose-mobile-actions {
     display: flex;
     gap: 10px;
-    padding: 10px 14px max(10px, env(safe-area-inset-bottom)) 14px;
+    padding: 10px 14px max(10px, var(--safe-bottom)) 14px;
     border-top: 1px solid var(--c-ink-3);
     background: linear-gradient(to top, rgba(20,18,15,0.95), rgba(20,18,15,0.7));
   }
@@ -6465,7 +6342,7 @@ input.compose-vnum, .compose-vnum {
     border-top-right-radius: 18px;
     border-top: 1px solid var(--c-ink-3);
     box-shadow: 0 -10px 40px rgba(0,0,0,0.7);
-    padding: 18px 18px max(18px, env(safe-area-inset-bottom)) 18px;
+    padding: 18px 18px max(18px, var(--safe-bottom)) 18px;
     animation: composeSheetSlideUp .22s cubic-bezier(.22,.61,.36,1);
   }
   @keyframes composeSheetSlideUp {
@@ -6542,33 +6419,6 @@ input.compose-vnum, .compose-vnum {
   .compose-numeric-sheet-body .quick-row button:active {
     background: var(--c-amber); color: var(--c-ink-0); border-color: var(--c-amber);
   }
-}
-
-/* Touch-coarse devices — enlarge handles regardless of width. Note: with
-   v1.1.1 strict-exclusive modes, only the active mode's handles are
-   pointer-interactive, so we no longer force-show all handles. */
-@media (pointer: coarse) {
-  .compose-crop-corner { width: 44px; height: 44px; }
-  .compose-crop-corner::before { width: 22px; height: 2px; }
-  .compose-crop-corner::after  { width: 2px; height: 22px; }
-  .compose-crop-edge[data-h="crop:t"], .compose-crop-edge[data-h="crop:b"] { width: 44px; height: 16px; }
-  .compose-crop-edge[data-h="crop:l"], .compose-crop-edge[data-h="crop:r"] { width: 16px; height: 44px; }
-  .compose-pad-handle[data-h="pad:top"], .compose-pad-handle[data-h="pad:bottom"] { width: 56px; height: 24px; }
-  .compose-pad-handle[data-h="pad:left"], .compose-pad-handle[data-h="pad:right"] { width: 24px; height: 56px; }
-  .compose-rot-slider::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
-  .compose-rot-slider::-moz-range-thumb { width: 22px; height: 22px; }
-  .compose-rot-quick { width: 40px; height: 40px; font-size: 18px; }
-  /* iOS Safari :hover stickiness — neutralize transforms on touch */
-  .compose-close:hover { transform: none; }
-  /* Workshop bench touch targets — rule 13: every touch-tappable control
-     ≥44px on coarse pointers (1.10.6). Desktop fine-pointer keeps the
-     compact sizes. <button> centers its content vertically by default, so
-     min-height alone is enough. Caught by the 1.10.x audit: the top-badge
-     chip (added 1.10.0), footer Apply/Reset, and the mobile tool pills were
-     all ~18–28px tall. */
-  .workshop--bench .ws-btn { min-height: 44px; }
-  .workshop--bench .bench-top-badge-chip { min-height: 44px; }
-  .workshop--bench .bench-tool-btn { min-height: 44px; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -6677,9 +6527,6 @@ input.compose-vnum, .compose-vnum {
 .workshop--bench .bench-idbtn:disabled {
   opacity: 0.3;
   cursor: default;
-}
-@media (pointer: coarse) {
-  .workshop--bench .bench-idbtn { width: 34px; height: 34px; font-size: 15px; }
 }
 /* ─── Body · dock + stage layout ─── */
 .workshop--bench .bench-body {
@@ -6958,129 +6805,6 @@ input.compose-vnum, .compose-vnum {
   color: var(--wk-mute);
 }
 
-.workshop--bench .caliper-row {
-  display: grid;
-  grid-template-columns: 60px 1fr 60px;
-  align-items: center;
-  gap: 12px;
-  margin: 8px 0;
-}
-.workshop--bench .caliper-row-label {
-  font: 400 11.5px/1.3 var(--f-ui);
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: var(--wk-text);
-}
-.workshop--bench .caliper-row-readout {
-  font: 500 10.5px/1.2 var(--f-mono);
-  letter-spacing: 0.04em;
-  text-align: right;
-  color: var(--wk-amber);
-  font-variant-numeric: tabular-nums;
-}
-.workshop--bench .caliper-row-readout .ru {
-  margin-left: 2px;
-  opacity: 0.6;
-  font-size: 9px;
-}
-
-/* Caliper slider — same graphite instrument as the card sliders */
-.workshop--bench .caliper-slider {
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  height: 20px;
-  cursor: pointer;
-}
-.workshop--bench .caliper-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
-}
-.workshop--bench .caliper-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -6px;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  transition: transform 120ms;
-}
-.workshop--bench .caliper-slider::-webkit-slider-thumb:active { transform: scale(0.9); }
-.workshop--bench .caliper-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 2px var(--wk-amber-dim), 0 1px 3px rgba(0, 0, 0, 0.5);
-}
-.workshop--bench .caliper-slider::-moz-range-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
-}
-.workshop--bench .caliper-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
-}
-
-/* Overlay / frameless toggle · graphite pill, amber when on */
-.workshop--bench .caliper-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  cursor: pointer;
-}
-.workshop--bench .caliper-toggle-row input[type="checkbox"] {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.workshop--bench .caliper-toggle-knob {
-  position: relative;
-  width: 36px;
-  height: 18px;
-  border-radius: 10px;
-  background: var(--wk-g2);
-  border: 1px solid var(--wk-line-strong);
-  flex-shrink: 0;
-  transition: background 200ms, border-color 200ms;
-}
-.workshop--bench .caliper-toggle-knob::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--wk-mute);
-  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms;
-}
-.workshop--bench .caliper-toggle-row input:checked + .caliper-toggle-knob {
-  background: var(--wk-amber-faint);
-  border-color: var(--wk-amber);
-}
-.workshop--bench .caliper-toggle-row input:checked + .caliper-toggle-knob::after {
-  transform: translateX(18px);
-  background: var(--wk-amber);
-}
-.workshop--bench .caliper-toggle-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.workshop--bench .caliper-toggle-label {
-  font: 500 11px/1.2 var(--f-ui);
-  color: var(--wk-text);
-}
-.workshop--bench .caliper-toggle-hint {
-  font: 300 10px/1.3 var(--f-ui);
-  color: var(--wk-dim);
-}
-
 /* ─── Sticky footer (1.9.0 「The Bench」) ─────────────────────────────── */
 .workshop--bench .ws-footer {
   position: relative;
@@ -7092,7 +6816,7 @@ input.compose-vnum, .compose-vnum {
   /* safe-area insets (1.10.6) — portrait home indicator (bottom) + both
      landscape orientations (left/right). max() degrades to the literal off
      notched devices, so desktop is unchanged. Matches the lookbar pattern. */
-  padding: 12px max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  padding: 12px max(20px, var(--safe-right)) max(12px, var(--safe-bottom)) max(20px, var(--safe-left));
   border-top: 1px solid var(--wk-line);
   background: var(--wk-g1);
   flex-shrink: 0;
@@ -7183,16 +6907,6 @@ input.compose-vnum, .compose-vnum {
     grid-template-columns: 54px 1fr 54px;
     gap: 10px;
   }
-  .workshop--bench .caliper-slider { height: 32px; }
-  .workshop--bench .caliper-slider::-webkit-slider-thumb {
-    width: 22px;
-    height: 22px;
-    margin-top: -9.5px;
-  }
-  .workshop--bench .caliper-slider::-moz-range-thumb {
-    width: 22px;
-    height: 22px;
-  }
 }
 
 /* ═════════════════════════════════════════════════════════════════════
@@ -7211,9 +6925,6 @@ input.compose-vnum, .compose-vnum {
   border: 1px solid var(--wk-line);
   border-radius: 4px;
 }
-
-/* paper binding holes retired */
-.workshop--bench .notebook-binding { display: none; }
 
 .workshop--bench .notebook-page {
   position: relative;
@@ -7404,10 +7115,6 @@ input.compose-vnum, .compose-vnum {
     grid-template-columns: 54px 1fr 1fr;
     gap: 8px;
   }
-  .workshop--bench .notebook-handwriting {
-    font-size: 16px;       /* iOS minimum to avoid zoom-on-focus */
-  }
-  .workshop--bench .notebook-handwriting::placeholder { font-size: 14px; }
 }
 
 /* ═════════════════════════════════════════════════════════════════════
@@ -7743,16 +7450,6 @@ input.compose-vnum, .compose-vnum {
   .workshop--bench .sealcard-zone { padding: 14px 14px; }
   .workshop--bench .sealcard-clamps { gap: 6px; }
   .workshop--bench .sealcard-clamp { padding: 8px 6px 6px; }
-  .workshop--bench .sealcard-meter { height: 32px; }
-  .workshop--bench .sealcard-meter::-webkit-slider-thumb {
-    width: 20px;
-    height: 20px;
-    margin-top: -9px;
-  }
-  .workshop--bench .sealcard-meter::-moz-range-thumb {
-    width: 20px;
-    height: 20px;
-  }
 }
 
 /* Compose + Seal on phones: while cropping, the photo takes the stage except
@@ -7770,25 +7467,25 @@ input.compose-vnum, .compose-vnum {
 @media (max-height: 500px) and (orientation: landscape) {
   .compose-stage {
     --side: 288px;
-    padding-left: calc(80px + env(safe-area-inset-left));
-    padding-right: calc(var(--side) + env(safe-area-inset-right));
+    padding-left: calc(80px + var(--safe-left));
+    padding-right: calc(var(--side) + var(--safe-right));
     justify-content: center;
   }
-  .seal-stage { padding-left: env(safe-area-inset-left); }
+  .seal-stage { padding-left: var(--safe-left); }
   .compose-stage.aperture-active .compose-stage-inner { width: 100% !important; }
-  .compose-mode-pills { right: auto; left: calc(8px + env(safe-area-inset-left)); gap: 2px; }
+  .compose-mode-pills { right: auto; left: calc(8px + var(--safe-left)); gap: 2px; }
   .compose-aspect-bar,
   .compose-rot-bar,
   .compose-mobile-pad-strip,
   .compose-mobile-actions {
     position: absolute;
-    right: env(safe-area-inset-right);
+    right: var(--safe-right);
     width: var(--side);
     border-left: 1px solid var(--c-ink-3);
   }
   .compose-aspect-bar,
   .compose-rot-bar,
-  .compose-mobile-pad-strip { top: 0; bottom: calc(56px + max(10px, env(safe-area-inset-bottom))); border-top: 0; align-content: start; overflow-y: auto; }
+  .compose-mobile-pad-strip { top: 0; bottom: calc(56px + max(10px, var(--safe-bottom))); border-top: 0; align-content: start; overflow-y: auto; }
   .compose-aspect-bar { align-items: flex-start; }
   .compose-aspect-seg { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .compose-mobile-actions { bottom: 0; }
@@ -7807,11 +7504,10 @@ input.compose-vnum, .compose-vnum {
   display: grid;
   grid-template: "head" auto "photos" minmax(0, 1fr) "side" auto / minmax(0, 1fr);
   gap: 14px;
-  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: max(12px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
 }
 .share-head { grid-area: head; display: flex; align-items: center; justify-content: space-between; }
 .share-head h3 { margin: 0; font: 500 18px/1.3 var(--f-display); }
-.share-head .modal-x { width: 44px; height: 44px; }
 .share-photos { grid-area: photos; display: grid; place-items: center; min-height: 0; }
 .share-photos img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: var(--r-sm); }
 .share-photos[data-many="true"] {
@@ -7838,15 +7534,6 @@ input.compose-vnum, .compose-vnum {
 @media (max-height: 500px) and (orientation: landscape) {
   .share-inner { grid-template: "photos head" auto "photos side" 1fr / minmax(0, 1fr) 300px; gap: 10px 20px; }
   .share-side { align-self: end; }
-}
-
-/* Landscape phone: one row of footer buttons, so the looks get the height. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .picker-look .picker-header { padding: 14px 18px 8px; }
-  .has-shots .look-factory-grid { grid-template-columns: repeat(4, 1fr); }
-  .look-footer { display: flex; flex-direction: row; gap: 8px; }
-  .look-footer > * { flex: 1 1 0; min-width: 0; width: auto; }
-  .look-footer .look-footer-secondary { flex: 2 1 0; }
 }
 
 /* ─── Thumbnail menu (right-click, long press) ─────────────────────────── */
@@ -7876,4 +7563,68 @@ input.compose-vnum, .compose-vnum {
 .rail-context-item:hover, .rail-context-item:focus-visible { background-color: rgba(255, 255, 255, 0.07); }
 .rail-context-item-danger { color: var(--accent); }
 .rail-context-sep { margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
-@media (pointer: coarse) { .rail-context-item { min-height: 44px; font-size: 15px; } }
+
+/* =========================================================
+   TOUCH SIZES — depend on the pointer, never on the width. The last
+   block of the file: it only changes sizes and must win over the rules
+   above.
+   ========================================================= */
+@media (pointer: coarse) {
+  /* Below 16px iOS zooms the page into the field. */
+  input[type="text"],
+  input[type="number"],
+  .s3-field input:is([type="text"], [type="password"]),
+  .workshop--bench .notebook-handwriting,
+  select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .workshop--bench .notebook-handwriting::placeholder { font-size: 14px; }
+
+  input[type="range"] { height: 32px; }
+  input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
+  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
+  .workshop--bench input[type="range"] { height: 32px; }
+  .workshop--bench input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -9px; }
+  .workshop--bench input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
+  .bg-channel { padding: 7px 0; }
+
+  .seg button { min-width: 44px; min-height: 44px; padding-inline: 4px; font-size: 12px; }
+  .chips { gap: 8px; }
+  .chip { min-height: 44px; padding: 12px 14px 12px 12px; gap: 10px; font-size: 13px; }
+  .chip input { width: 18px; height: 18px; }
+  .chip input:checked { box-shadow: 0 0 0 3px var(--accent-soft); }
+  .btn { min-height: 44px; }
+  .btn-ghost { min-height: 44px; font-size: 11px; }
+  /* The margin takes back what the button grows, so the heads keep their height. */
+  .modal-x { width: 44px; height: 44px; margin: -8px -8px -8px 0; }
+  .workshop--bench .modal-x { margin: 0; }
+  .rail-context-item { min-height: 44px; font-size: 15px; }
+  .update-banner-btn, .update-banner-dismiss { min-width: 44px; min-height: 44px; }
+
+  .s3-provider-seg button, .gallery-back { min-height: 44px; }
+  .s3-guide summary { padding: 16px 0; }
+  .s3-secret-wrap input[type] { padding-right: 44px; }
+  .s3-secret-toggle { right: 0; width: 44px; height: 44px; }
+  .gallery-config-btn { width: 44px; height: 44px; }
+
+  .gallery-sw, .instax-sw, .slide-sw, .ht-sw, .ht-pick { width: 28px; height: 28px; }
+  .film35-step, .ht-shape-seg button { padding: 8px 12px; }
+  .workshop--bench .bench-idbtn { width: 34px; height: 34px; font-size: 15px; }
+  .workshop--bench .ws-btn,
+  .workshop--bench .bench-top-badge-chip,
+  .workshop--bench .bench-tool-btn { min-height: 44px; }
+
+  .compose-crop-corner { width: 44px; height: 44px; }
+  .compose-crop-corner::before { width: 22px; height: 2px; }
+  .compose-crop-corner::after  { width: 2px; height: 22px; }
+  .compose-crop-edge[data-h="crop:t"], .compose-crop-edge[data-h="crop:b"] { width: 44px; height: 16px; }
+  .compose-crop-edge[data-h="crop:l"], .compose-crop-edge[data-h="crop:r"] { width: 16px; height: 44px; }
+  .compose-pad-handle[data-h="pad:top"], .compose-pad-handle[data-h="pad:bottom"] { width: 56px; height: 24px; }
+  .compose-pad-handle[data-h="pad:left"], .compose-pad-handle[data-h="pad:right"] { width: 24px; height: 56px; }
+  .compose-rot-slider::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
+  .compose-rot-slider::-moz-range-thumb { width: 22px; height: 22px; }
+  .compose-rot-quick { width: 40px; height: 40px; font-size: 18px; }
+  /* The dot stays small, the area around it is what the finger hits. */
+  .seal-handle::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+}
