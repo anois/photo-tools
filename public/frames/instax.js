@@ -120,9 +120,9 @@
     },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      instaxSlab:    { kind: 'slider',   min: 60, max: 360, step: 4,   default: null, frameDefault: 240, format: 'px0' },
-      instaxTint:    { kind: 'swatches', options: ['pure', 'cream', 'aged'],          default: null, frameDefault: 'pure', optionColors: TINT_COLORS },
-      instaxStamp:   { kind: 'toggle',                                                default: null, frameDefault: false },
+      instaxSlab:    { main: true, kind: 'slider',   min: 60, max: 360, step: 4,   default: null, frameDefault: 240, format: 'px0' },
+      instaxTint:    { main: true, kind: 'swatches', options: ['pure', 'cream', 'aged'],          default: null, frameDefault: 'pure', optionColors: TINT_COLORS },
+      instaxStamp:   { main: true, kind: 'toggle',                                                default: null, frameDefault: false },
       instaxRainbow: { kind: 'toggle',                                                default: null, frameDefault: false }
     },
     decorate: decorate

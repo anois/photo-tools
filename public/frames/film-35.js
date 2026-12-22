@@ -244,10 +244,10 @@
     film35: { sprocketScale: 1.0, grain: 0, edgePrint: true, frameNo: '1-36' },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      f35Sprocket:  { kind: 'slider',  min: 0.5, max: 2,   step: 0.05, default: null, frameDefault: 1.0,   format: 'times2' },
+      f35Sprocket:  { main: true, kind: 'slider',  min: 0.5, max: 2,   step: 0.05, default: null, frameDefault: 1.0,   format: 'times2' },
       f35Grain:     { kind: 'slider',  min: 0,   max: 1,   step: 0.02, default: null, frameDefault: 0,     format: 'fixed2' },
-      f35EdgePrint: { kind: 'toggle',                                  default: null, frameDefault: true },
-      f35FrameNo:   { kind: 'stepper', options: ['xx', '1-36', 'a-z'], default: null, frameDefault: '1-36' }
+      f35EdgePrint: { main: true, kind: 'toggle',                                  default: null, frameDefault: true },
+      f35FrameNo:   { main: true, kind: 'stepper', options: ['xx', '1-36', 'a-z'], default: null, frameDefault: '1-36' }
     },
     decorate: decorate
   });

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { sleep } from './lib/chrome.mjs';
-import { SELECTORS as S, VENDOR } from './lib/adapter.mjs';
+import { SELECTORS as S, KNOBS, VENDOR } from './lib/adapter.mjs';
 import { ROOT, tempDir } from './lib/env.mjs';
 import { unzip } from './lib/unzip.mjs';
 
@@ -112,6 +112,48 @@ export default async function e2e(ctx) {
       check('picking a frame changes the photo', await page.eval(`__app.cfg().frame`) === 'torn');
       await page.eval(`__app.setExif('latitude', ${TYPED_GPS[0]}); __app.setExif('longitude', ${TYPED_GPS[1]})`);
       await sleep(400);   // picker closing animation
+
+      // ── a finger on a slider ──
+      if (screen.touch) {
+        await page.eval('__app.showMargins(true)');
+        await page.eval(`document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' })`);
+        const read = () => page.eval(`({ cfg: JSON.stringify(__app.cfg()), margin: __app.cfg().padding, at: +document.querySelector('${KNOBS.margin}').value, undo: __app.canTravel('undo'), everything: JSON.stringify(__app.everything()) })`);
+        const { x, y, w, thumb } = await page.eval(`(() => {
+          const s = document.querySelector('${KNOBS.margin}'), b = s.getBoundingClientRect(), t = 22;
+          return { x: b.x, y: b.y + b.height / 2, w: b.width, thumb: b.x + t / 2 + (b.width - t) * (s.value - s.min) / (s.max - s.min) };
+        })()`);
+        const line = (from, dx, dy, n = 8) => Array.from({ length: n + 1 }, (_, i) => ({ x: from + dx * i / n, y: y + dy * i / n }));
+        await page.eval(`window.__dimmed = false; new MutationObserver(() => { window.__dimmed ||= __app.dimmed(); }).observe(document.body, { attributes: true })`);
+        for (const [where, from] of [['track', x + w * 0.85], ['thumb', thumb]]) {
+          for (const [way, dy] of [['up', -90], ['down', 90]]) {
+            const before = await read();
+            await page.drag(line(from, 3, dy));
+            await sleep(300);
+            const after = await read();
+            const wrong = after.cfg !== before.cfg ? 'the photo changed' : after.at !== before.at ? 'the slider moved' : await page.eval('__dimmed') ? 'the panel was dimmed' : '';
+            check(`scrolling ${way} from the ${where} of a slider changes nothing`, !wrong, wrong);
+          }
+        }
+        // No step was added: one undo takes back what was done before the swipes.
+        const start = await read();
+        await page.tap(x + w * 0.85, y);
+        await page.waitFor(`__app.cfg().padding !== ${start.margin}`, 'the tap on the slider', 3000).catch(() => {});
+        const tapped = await read();
+        check('a tap on a slider sets it', tapped.margin > start.margin, `${start.margin} → ${tapped.margin}`);
+        await page.drag(line(x + w * 0.85, -w * 0.5, 4), { end: 'hold' });
+        const held = await read();
+        check('a sideways drag moves a slider at once', held.margin < tapped.margin - 40, `${tapped.margin} → ${held.margin}`);
+        await page.waitFor('__app.dimmed()', 'the panel to clear for the photo', 3000);
+        await page.release();
+        for (const [what, want] of [['drag', tapped], ['tap', start]]) {
+          await page.eval(`__app.travel('undo'); __app.settled()`);
+          check(`one undo takes back the ${what}`, (await read()).everything === want.everything);
+        }
+        await page.eval(`__app.travel('undo')`);
+        check('the swipes added no undo step', (await read()).cfg !== start.cfg);
+        await page.eval(`__app.travel('redo'); __app.settled()`);
+        await page.eval('__app.showMargins(false)');
+      }
 
       // ── single export ──
       await page.eval(`__app.openPage('export')`);

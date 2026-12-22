@@ -747,73 +747,200 @@ input[type="range"]::-moz-range-thumb {
 #metadata-seg { width: 100%; }
 #metadata-seg button { flex: 1; padding-inline: 6px; }
 
-/* Rows with a slider or a switch */
-.workshop--bench .caliper-row {
+/* ── Generated rows (ui/knobs.js): label, control, value ──
+   Amber marks what the user can touch. A frame keeps its accent as a thin
+   bar on the left of its card. */
+.knob {
   display: grid;
-  grid-template-columns: 60px 1fr 60px;
+  grid-template-columns: minmax(72px, 27%) minmax(0, 1fr) 52px;
   align-items: center;
-  gap: 12px;
-  margin: 8px 0;
+  column-gap: 10px;
+  min-height: 34px;
 }
-.workshop--bench .caliper-row-label {
-  font: 400 11.5px/1.3 var(--f-ui);
-  letter-spacing: 0.01em;
-  text-transform: none;
+.knob[hidden] { display: none; }
+.knob-label {
+  font: 400 12px/1.3 var(--f-ui);
   color: var(--wk-text);
 }
-.workshop--bench .caliper-row-readout {
-  font: 500 10.5px/1.2 var(--f-mono);
-  letter-spacing: 0.04em;
+.knob-value {
+  justify-self: end;
+  min-width: 44px;
+  min-height: 34px;
+  padding: 0;
+  font: 500 11px/1.2 var(--f-mono);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--wk-amber);
-  font-variant-numeric: tabular-nums;
-}
-.workshop--bench .caliper-row-readout .ru {
-  margin-left: 2px;
-  opacity: 0.6;
-  font-size: 9px;
-}
-
-/* Caliper slider — same graphite instrument as the card sliders */
-.workshop--bench .caliper-slider {
-  appearance: none;
-  -webkit-appearance: none;
   background: transparent;
-  height: 20px;
+  border: 0;
   cursor: pointer;
 }
-.workshop--bench .caliper-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
+/* These need the full width, so the control gets a line of its own. */
+.knob--swatches, .knob--color, .knob--stepper {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-bottom: 6px;
 }
-.workshop--bench .caliper-slider::-webkit-slider-thumb {
-  appearance: none;
+.knob--swatches > [role="radiogroup"],
+.knob--color > [role="radiogroup"],
+.knob--stepper > [role="radiogroup"] { grid-area: 2 / 1 / auto / -1; }
+.knob--toggle .knob-switch { justify-self: end; }
+
+/* Up and down scrolls the panel, see guardSliders in ui/knobs.js. */
+.workshop--bench input[type="range"] { touch-action: pan-y; }
+.knob input[type="range"]::-webkit-slider-runnable-track { background: var(--wk-line-strong); }
+.knob input[type="range"]::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   margin-top: -6px;
-  border-radius: 50%;
   background: var(--wk-g2);
   border: 1.5px solid var(--wk-amber);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  transition: transform 120ms;
 }
-.workshop--bench .caliper-slider::-webkit-slider-thumb:active { transform: scale(0.9); }
-.workshop--bench .caliper-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 2px var(--wk-amber-dim), 0 1px 3px rgba(0, 0, 0, 0.5);
+.knob input[type="range"]:focus-visible { outline: none; }
+.knob input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--wk-amber-dim), 0 1px 3px rgba(0, 0, 0, 0.5);
 }
-.workshop--bench .caliper-slider::-moz-range-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
+.knob input[type="range"]::-moz-range-track { background: var(--wk-line-strong); }
+.knob input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--wk-g2);
+  border: 1.5px solid var(--wk-amber);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
-.workshop--bench .caliper-slider::-moz-range-thumb {
+
+/* A 28px dot in a 44px button. The row is 8px wider on both sides, so that
+   the first dot still lines up with the label. */
+.knob-swatches { display: flex; flex-wrap: wrap; }
+.knob--swatches, .knob--color { margin-inline: -8px; }
+:is(.knob--swatches, .knob--color) > .knob-label { padding-left: 8px; }
+:is(.knob--swatches, .knob--color) > .knob-value { margin-right: 8px; }
+.knob-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.knob-swatch::before, .knob-swatch input {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--wk-line-strong);
+  border-radius: 50%;
+}
+.knob-swatch::before { content: ""; background: var(--c); }
+.knob-swatch--free::before { content: none; }
+.knob-swatch input { padding: 3px; background: transparent; border-style: dashed; border-color: var(--wk-mute); cursor: pointer; }
+.knob-swatch input::-webkit-color-swatch-wrapper { padding: 0; }
+.knob-swatch input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.knob-swatch input::-moz-color-swatch { border: 0; border-radius: 50%; }
+.knob-swatch.active::before, .knob-swatch.active input {
+  border: 2px solid var(--wk-g1);
+  box-shadow: 0 0 0 2px var(--wk-amber);
+}
+
+.knob-switch {
+  position: relative;
+  width: 44px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.knob-switch::before {
+  content: "";
+  position: absolute;
+  inset: 7px 2px;
+  background: var(--wk-g2);
+  border: 1px solid var(--wk-line-strong);
+  border-radius: 10px;
+  transition: background 200ms, border-color 200ms;
+}
+.knob-switch::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 7px);
+  left: 5px;
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
+  background: var(--wk-mute);
+  transition: transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms;
 }
+.knob-switch[aria-checked="true"]::before { background: var(--wk-amber-faint); border-color: var(--wk-amber); }
+.knob-switch[aria-checked="true"]::after { transform: translateX(20px); background: var(--wk-amber); }
+
+.knob .seg button { font: 500 11px/1.2 var(--f-ui); letter-spacing: 0; }
+.knob .seg button.active { background: var(--wk-amber-faint); color: var(--wk-amber); box-shadow: inset 0 0 0 1px var(--wk-amber-dim); }
+
+.knob-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+.knob-title { font: 600 12px/1.3 var(--f-ui); color: var(--wk-text); }
+.knob-reset, .knob-more summary {
+  font: 500 11px/1.2 var(--f-ui);
+  color: var(--wk-mute);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.knob-reset { min-width: 44px; min-height: 34px; padding: 0; text-align: right; }
+.knob-more summary { display: flex; align-items: center; gap: 6px; min-height: 34px; list-style: none; }
+.knob-more summary::-webkit-details-marker { display: none; }
+.knob-more summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 150ms;
+}
+.knob-more[open] summary::before { transform: rotate(45deg); }
+@media (hover: hover) and (pointer: fine) {
+  .knob-reset:hover, .knob-more summary:hover { color: var(--wk-text); }
+  .knob-value:hover { color: var(--wk-amber-hi); }
+}
+:is(.knob-value, .knob-reset, .knob-switch, .knob-swatch, .knob-more summary, .knob .seg button):focus-visible {
+  outline: 2px solid var(--wk-amber);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.knob-card {
+  position: relative;
+  margin-bottom: 14px;
+  padding: 6px 14px 8px 16px;
+  background: var(--wk-g1);
+  border: 1px solid var(--wk-line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.knob-card[hidden] { display: none; }
+.knob-card[data-frame]::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  background: var(--fa);
+}
+.knob-card[data-frame="frosted-noir"]  { --fa: #5a7fb8; }
+.knob-card[data-frame="gallery-white"] { --fa: #cfc9b8; }
+.knob-card[data-frame="instax"]        { --fa: #ee6a39; }
+.knob-card[data-frame="torn"]          { --fa: #b89b76; }
+.knob-card[data-frame="film-35"]       { --fa: #d0524a; }
+.knob-card[data-frame="film-mf"]       { --fa: #c79a55; }
+.knob-card[data-frame="slide-mount"]   { --fa: #a4576a; }
+.knob-card[data-frame="halftone"]      { --fa: #4f79c9; }
 
 /* Overlay / frameless toggle · graphite pill, amber when on */
 .workshop--bench .caliper-toggle-row {
@@ -937,351 +1064,6 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 3px;
 }
 .compose-hud-aux.is-warn { color: var(--c-warn); }
-
-.frame-instrument {
-  display: block;
-}
-.frame-instrument[hidden] { display: none; }
-.frame-instrument + .frame-instrument { margin-top: 14px; }
-
-/* ════════════════════════════════════════════════════════════════════════
-   DARKROOM INSTRUMENT CARDS · 1.12.1 「暗房纪律」
-   One graphite recipe for all 8 frame cards. The per-frame material themes
-   (editorial console / kraft / riso proof-press / archive paper / museum
-   placard / brushed steel / cream plastic / wine leather) are retired —
-   frame identity survives as a 2px accent bar + the mono tag line. Amber
-   (#d4a574, the Compose safelight) is the drawer's ONE light: it marks
-   what the user touched. Red is reserved for destructive actions.
-   Design spec: docs/workshop-darkroom-rev2.html.
-   All input ids / class names / DOM structure unchanged — pure reskin.
-   ════════════════════════════════════════════════════════════════════════ */
-/* ── card shells + per-frame accent (2px left bar via --fa) ── */
-.bg-rack, .torn-card, .ht-card, .filmmf-card,
-.gallery-card, .film35-card, .instax-card, .slide-card {
-  position: relative;
-  margin: 10px 0 0;
-  padding: 12px 14px 12px 16px;
-  background: var(--wk-g1);
-  color: var(--wk-text);
-  border: 1px solid var(--wk-line);
-  border-radius: 4px;
-  overflow: hidden;
-  isolation: isolate;
-}
-.bg-rack     { --fa: #5a7fb8; }   /* frosted-noir · deep blue */
-.gallery-card{ --fa: #cfc9b8; }   /* gallery bone */
-.instax-card { --fa: #ee6a39; }   /* fuji orange */
-.torn-card   { --fa: #b89b76; }   /* kraft */
-.film35-card { --fa: #d0524a; }   /* cine red (lifted for dark bg) */
-.filmmf-card { --fa: #c79a55; }   /* brass */
-.slide-card  { --fa: #a4576a; }   /* wine (lifted) */
-.ht-card     { --fa: #4f79c9; }   /* riso ink (lifted) */
-.bg-rack::before, .torn-card::before, .ht-card::before, .filmmf-card::before,
-.gallery-card::before, .film35-card::before, .instax-card::before, .slide-card::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 2px;
-  background: var(--fa);
-}
-
-/* ── card tag line (the retired stamps / nameplates, unified) ── */
-.torn-stamp, .ht-stamp, .gallery-stamp, .filmmf-stamp,
-.film35-nameplate, .instax-nameplate, .slide-nameplate {
-  position: static;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0 0 10px;
-  font: 500 9px/1.5 var(--f-mono);
-  font-style: normal;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--wk-mute);
-  text-align: left;
-  pointer-events: none;
-  user-select: none;
-}
-.film35-np-left { display: flex; gap: 8px; align-items: baseline; }
-.filmmf-stamp-l1, .filmmf-stamp-l2,
-.film35-np-tag, .film35-np-title,
-.instax-np-tag, .instax-np-title,
-.slide-np-tag, .slide-np-title {
-  font: inherit;
-  color: inherit;
-  letter-spacing: inherit;
-}
-.film35-np-title, .instax-np-title, .slide-np-title, .filmmf-stamp-l2 { color: var(--fa); }
-
-/* ── knob rows ── */
-.torn-knob, .ht-knob, .ht-color-block, .ht-shape-block, .filmmf-knob,
-.gallery-knob, .film35-knob, .instax-knob, .slide-knob {
-  position: static;
-  margin: 10px 0;
-  z-index: auto;
-}
-.torn-knob:first-of-type, .filmmf-knob:first-of-type, .gallery-knob:first-of-type,
-.film35-knob:first-of-type, .instax-knob:first-of-type, .slide-knob:first-of-type,
-.ht-color-block:first-of-type { margin-top: 4px; }
-.torn-knob-head, .ht-knob-head, .filmmf-knob-head, .gallery-knob-head,
-.film35-knob-head, .instax-knob-head, .slide-knob-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 6px;
-}
-.torn-knob-label, .ht-knob-label, .filmmf-knob-label, .gallery-knob-label,
-.film35-knob-label, .instax-knob-label, .slide-knob-label {
-  font: 400 11.5px/1.3 var(--f-ui);
-  font-style: normal;
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: var(--wk-text);
-}
-.torn-knob-readout, .ht-knob-readout, .filmmf-knob-readout, .gallery-knob-readout,
-.film35-knob-readout, .instax-knob-readout, .slide-knob-readout {
-  font: 500 10.5px/1.3 var(--f-mono);
-  letter-spacing: 0.04em;
-  color: var(--wk-amber);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── sliders — one instrument for all 8 cards ── */
-.workshop--bench .bg-ch-slider, .workshop--bench .torn-slider, .workshop--bench .ht-slider, .workshop--bench .filmmf-slider,
-.workshop--bench .gallery-slider, .workshop--bench .film35-slider, .workshop--bench .instax-slider, .workshop--bench .slide-slider {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  height: 20px;
-  background: transparent;
-  cursor: pointer;
-}
-.workshop--bench .bg-ch-slider::-webkit-slider-runnable-track, .workshop--bench .torn-slider::-webkit-slider-runnable-track,
-.workshop--bench .ht-slider::-webkit-slider-runnable-track, .workshop--bench .filmmf-slider::-webkit-slider-runnable-track,
-.workshop--bench .gallery-slider::-webkit-slider-runnable-track, .workshop--bench .film35-slider::-webkit-slider-runnable-track,
-.workshop--bench .instax-slider::-webkit-slider-runnable-track, .workshop--bench .slide-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
-}
-.workshop--bench .bg-ch-slider::-webkit-slider-thumb, .workshop--bench .torn-slider::-webkit-slider-thumb,
-.workshop--bench .ht-slider::-webkit-slider-thumb, .workshop--bench .filmmf-slider::-webkit-slider-thumb,
-.workshop--bench .gallery-slider::-webkit-slider-thumb, .workshop--bench .film35-slider::-webkit-slider-thumb,
-.workshop--bench .instax-slider::-webkit-slider-thumb, .workshop--bench .slide-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -5px;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  transition: transform 120ms;
-}
-.workshop--bench .bg-ch-slider::-webkit-slider-thumb:active, .workshop--bench .torn-slider::-webkit-slider-thumb:active,
-.workshop--bench .ht-slider::-webkit-slider-thumb:active, .workshop--bench .filmmf-slider::-webkit-slider-thumb:active,
-.workshop--bench .gallery-slider::-webkit-slider-thumb:active, .workshop--bench .film35-slider::-webkit-slider-thumb:active,
-.workshop--bench .instax-slider::-webkit-slider-thumb:active, .workshop--bench .slide-slider::-webkit-slider-thumb:active { transform: scale(0.9); }
-.workshop--bench .bg-ch-slider:focus-visible::-webkit-slider-thumb, .workshop--bench .torn-slider:focus-visible::-webkit-slider-thumb,
-.workshop--bench .ht-slider:focus-visible::-webkit-slider-thumb, .workshop--bench .filmmf-slider:focus-visible::-webkit-slider-thumb,
-.workshop--bench .gallery-slider:focus-visible::-webkit-slider-thumb, .workshop--bench .film35-slider:focus-visible::-webkit-slider-thumb,
-.workshop--bench .instax-slider:focus-visible::-webkit-slider-thumb, .workshop--bench .slide-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 2px var(--wk-amber-dim), 0 1px 3px rgba(0, 0, 0, 0.5);
-}
-.workshop--bench .bg-ch-slider::-moz-range-track, .workshop--bench .torn-slider::-moz-range-track,
-.workshop--bench .ht-slider::-moz-range-track, .workshop--bench .filmmf-slider::-moz-range-track,
-.workshop--bench .gallery-slider::-moz-range-track, .workshop--bench .film35-slider::-moz-range-track,
-.workshop--bench .instax-slider::-moz-range-track, .workshop--bench .slide-slider::-moz-range-track {
-  height: 2px;
-  background: var(--wk-line-strong);
-  border-radius: 1px;
-}
-.workshop--bench .bg-ch-slider::-moz-range-thumb, .workshop--bench .torn-slider::-moz-range-thumb,
-.workshop--bench .ht-slider::-moz-range-thumb, .workshop--bench .filmmf-slider::-moz-range-thumb,
-.workshop--bench .gallery-slider::-moz-range-thumb, .workshop--bench .film35-slider::-moz-range-thumb,
-.workshop--bench .instax-slider::-moz-range-thumb, .workshop--bench .slide-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--wk-g2);
-  border: 1.5px solid var(--wk-amber);
-}
-
-/* ── frosted console rows ── */
-.bg-channel {
-  display: grid;
-  grid-template-columns: 1fr 56px;
-  align-items: center;
-  column-gap: 12px;
-  padding: 5px 0;
-  border-bottom: 0;
-}
-.bg-ch-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.bg-ch-label {
-  font: 400 11.5px/1.3 var(--f-ui);
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: var(--wk-text);
-}
-.bg-ch-value {
-  font: 500 10.5px/1.3 var(--f-mono);
-  letter-spacing: 0.04em;
-  color: var(--wk-amber);
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── swatch rows (gallery line color / instax tint / slide mount+ring / ht ink+paper) ── */
-.gallery-swatches, .instax-swatches, .slide-swatches, .ht-swatches {
-  display: flex;
-  gap: 8px;
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-  width: auto;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.gallery-sw, .instax-sw, .slide-sw {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.4);
-  background: var(--c);
-  cursor: pointer;
-  padding: 0;
-  box-shadow: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.ht-sw {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.4);
-  background: var(--sw, #2b56a5);
-  cursor: pointer;
-  padding: 0;
-  box-shadow: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.gallery-sw.on, .instax-sw.on, .slide-sw.on, .ht-sw.on {
-  border-color: var(--wk-amber);
-  box-shadow: 0 0 0 1.5px var(--wk-amber);
-}
-.gallery-sw:focus-visible, .instax-sw:focus-visible, .slide-sw:focus-visible, .ht-sw:focus-visible {
-  outline: 2px solid var(--wk-amber);
-  outline-offset: 2px;
-}
-.ht-pick {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  background: transparent;
-  border: 1px dashed var(--wk-line-strong);
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-/* ── toggles (film35 edge print / instax stamp + rainbow) ── */
-.film35-toggle, .instax-toggle {
-  position: relative;
-  width: 40px;
-  height: 20px;
-  border-radius: 11px;
-  background: var(--wk-g2);
-  border: 1px solid var(--wk-line-strong);
-  cursor: pointer;
-  padding: 0;
-  transition: background 200ms, border-color 200ms;
-}
-.film35-toggle.on, .instax-toggle.on {
-  background: var(--wk-amber-faint);
-  border-color: var(--wk-amber);
-}
-.film35-toggle-nub, .instax-toggle-nub {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--wk-mute);
-  border: 0;
-  box-shadow: none;
-  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms;
-}
-.film35-toggle.on .film35-toggle-nub, .instax-toggle.on .instax-toggle-nub {
-  transform: translateX(20px);
-  background: var(--wk-amber);
-}
-
-/* ── steppers / segs (film35 frame-№ · halftone dot shape) ── */
-.film35-stepper, .ht-shape-seg {
-  display: inline-flex;
-  border: 1px solid var(--wk-line-strong);
-  border-radius: 3px;
-  overflow: hidden;
-  background: transparent;
-}
-.film35-step, .ht-shape-seg button {
-  padding: 6px 10px;
-  font: 500 10px/1.3 var(--f-mono);
-  letter-spacing: 0.08em;
-  color: var(--wk-mute);
-  background: transparent;
-  border: 0;
-  border-right: 1px solid var(--wk-line);
-  cursor: pointer;
-  transition: background 150ms, color 150ms;
-  text-transform: uppercase;
-}
-.film35-step:last-child, .ht-shape-seg button:last-child { border-right: 0; }
-@media (hover: hover) and (pointer: fine) {
-  .film35-step:hover, .ht-shape-seg button:hover { color: var(--wk-text); }
-}
-.film35-step.on, .ht-shape-seg button.on {
-  background: var(--wk-amber-faint);
-  color: var(--wk-amber);
-  font-weight: 600;
-}
-.film35-step:focus-visible, .ht-shape-seg button:focus-visible {
-  outline: 2px solid var(--wk-amber);
-  outline-offset: -2px;
-}
-
-/* ── per-card reset buttons ── */
-.torn-reset, .ht-reset, .filmmf-reset, .gallery-reset,
-.film35-reset, .instax-reset, .slide-reset {
-  position: static;
-  display: inline-block;
-  margin-top: 12px;
-  padding: 6px 12px;
-  font: 500 10px/1.3 var(--f-mono);
-  font-style: normal;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--wk-mute);
-  background: transparent;
-  border: 1px solid var(--wk-line-strong);
-  border-radius: 3px;
-  cursor: pointer;
-  transition: color 150ms, border-color 150ms;
-}
-@media (hover: hover) and (pointer: fine) {
-  .torn-reset:hover, .ht-reset:hover, .filmmf-reset:hover, .gallery-reset:hover,
-  .film35-reset:hover, .instax-reset:hover, .slide-reset:hover {
-    color: var(--wk-text);
-    border-color: var(--wk-mute);
-  }
-}
 
 /* ──────────────────────────────────────────────────────────────────────────
    LOOK system — meta-primitive + library picker.
@@ -1747,7 +1529,8 @@ input[type="range"]::-moz-range-thumb {
 .collage-drop { padding: 12px; }
 
 /* ── Custom bg image (frosted-only override) ─────────────────────────── */
-.custom-bg-block { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.custom-bg-block { margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.custom-bg-block[hidden] { display: none; }
 .custom-bg-readout {
   display: flex;
   align-items: center;
@@ -6658,7 +6441,7 @@ input.compose-vnum, .compose-vnum {
 }
 
 /* ─── Instrument · universal top-of-frame badge picker ──────────────────
-   Sits between the Instrument panel hint and the 7 frame-instrument cards.
+   Sits between the Instrument panel hint and the frame cards.
    Stamps brand identity into the frame's top padding. Visual treatment is
    intentionally generic (mono label + amber-highlight chips) — it belongs
    to "all frames" not to any one frame's material chrome. Moved here from
@@ -6710,34 +6493,6 @@ input.compose-vnum, .compose-vnum {
   border-color: var(--wk-amber);
 }
 
-/* ─── Instrument · universal Lighting (shadow trio) ─────────────────────
-   1.10.2 — panel-level sub-section sitting below the active frame card.
-   Shadow defaults are intimately frame-bound (film-35 = 0/0/0, instax has
-   a soft drop), so the trio belongs with frame identity, not the Caliper
-   ruler. Reuses .caliper-row chrome from the brass-ruler family — same
-   look-and-feel as padding/radius but in its own panel-level container.
-   Dark workshop-bench background to distinguish from the bright frame
-   instrument cards above. */
-.workshop--bench .instrument-lighting {
-  margin: 14px 0 4px;
-  padding: 12px 14px 10px;
-  background: var(--wk-g1);
-  border: 1px solid var(--wk-line);
-  border-radius: 4px;
-}
-.workshop--bench .instrument-lighting-head {
-  margin-bottom: 8px;
-}
-.workshop--bench .instrument-lighting-eyebrow {
-  font: 500 9px/1.5 var(--f-mono);
-  letter-spacing: 0.2em;
-  color: var(--wk-mute);
-  text-transform: uppercase;
-}
-.workshop--bench .instrument-lighting .caliper-row {
-  padding: 4px 0;
-}
-
 /* ─── ┃ CALIPER · 黄铜测距尺 ─────────────────────────────────────────────
    The hero of Phase 12. A brass-rim caliper instrument enclosing two
    zones of measurement (frame geometry / shadow depth) plus a CTA to
@@ -6785,25 +6540,7 @@ input.compose-vnum, .compose-vnum {
   background: rgba(240, 238, 230, 0.3);
 }
 
-.workshop--bench .caliper-zone {
-  padding: 10px 18px 14px;
-  position: relative;
-}
-.workshop--bench .caliper-zone + .caliper-zone {
-  border-top: 1px dashed var(--wk-line);
-  margin-top: 4px;
-  padding-top: 14px;
-}
-.workshop--bench .caliper-zone-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  font: 500 9px/1.5 var(--f-mono);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--wk-mute);
-}
+.workshop--bench .caliper-zone { padding: 0 18px; }
 
 /* ─── Sticky footer (1.9.0 「The Bench」) ─────────────────────────────── */
 .workshop--bench .ws-footer {
@@ -6903,10 +6640,6 @@ input.compose-vnum, .compose-vnum {
     width: 4px;
     height: 4px;
   }
-  .workshop--bench .caliper-row {
-    grid-template-columns: 54px 1fr 54px;
-    gap: 10px;
-  }
 }
 
 /* ═════════════════════════════════════════════════════════════════════
@@ -6931,7 +6664,7 @@ input.compose-vnum, .compose-vnum {
   padding: 14px 16px 16px;
 }
 
-/* zone label · numbered marker + section name */
+/* zone label */
 .workshop--bench .notebook-zone { margin: 0 0 18px; }
 .workshop--bench .notebook-zone:last-child { margin-bottom: 0; }
 .workshop--bench .notebook-zone-label {
@@ -6944,33 +6677,7 @@ input.compose-vnum, .compose-vnum {
   text-transform: uppercase;
   color: var(--wk-mute);
 }
-.workshop--bench .notebook-zone-num {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1px solid var(--wk-line-strong);
-  font: 600 9px/1 var(--f-mono);
-  color: var(--wk-mute);
-  background: transparent;
-}
-
-/* ── Caption strip · caliper rows on graphite ── */
-.workshop--bench .notebook-zone--caption .notebook-caption-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px 8px;
-  background: transparent;
-  border: 1px dashed var(--wk-line-strong);
-  border-radius: 4px;
-}
-.workshop--bench .notebook-zone--caption .caliper-row {
-  padding: 4px 0;
-}
-
-/* ── Zone 2 · EXIF · double-column ── */
+/* ── EXIF · double-column ── */
 .workshop--bench .notebook-zone--exif { margin-top: 0; }
 .workshop--bench .notebook-cols {
   display: grid;
@@ -7584,10 +7291,11 @@ input.compose-vnum, .compose-vnum {
   input[type="range"] { height: 32px; }
   input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
   input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
-  .workshop--bench input[type="range"] { height: 32px; }
-  .workshop--bench input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -9px; }
-  .workshop--bench input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
-  .bg-channel { padding: 7px 0; }
+  .workshop--bench input[type="range"] { height: 44px; }
+  .workshop--bench input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
+  .workshop--bench input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
+  .knob, .knob-value, .knob-switch, .knob-head, .knob-reset, .knob-more summary { min-height: 44px; }
+  .knob-switch::before { inset: 12px 2px; }
 
   .seg button { min-width: 44px; min-height: 44px; padding-inline: 4px; font-size: 12px; }
   .chips { gap: 8px; }
@@ -7608,8 +7316,6 @@ input.compose-vnum, .compose-vnum {
   .s3-secret-toggle { right: 0; width: 44px; height: 44px; }
   .gallery-config-btn { width: 44px; height: 44px; }
 
-  .gallery-sw, .instax-sw, .slide-sw, .ht-sw, .ht-pick { width: 28px; height: 28px; }
-  .film35-step, .ht-shape-seg button { padding: 8px 12px; }
   .workshop--bench .bench-idbtn { width: 34px; height: 34px; font-size: 15px; }
   .workshop--bench .ws-btn,
   .workshop--bench .bench-top-badge-chip,

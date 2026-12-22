@@ -30,10 +30,10 @@
     // frameDefault here duplicates `bg.*` above (legacy resolveRenderParams
     // still reads from frame.bg.*); both will consolidate in a follow-up.
     cfg: {
-      bgBlur:       { kind: 'slider', min: 0,   max: 120, step: 2,    default: null, frameDefault: 70,   format: 'pxDim',  label: 'frame.blur' },
-      bgBrightness: { kind: 'slider', min: 0.5, max: 1.2, step: 0.02, default: null, frameDefault: 0.78, format: 'fixed2', label: 'frame.brightness' },
+      bgBlur:       { main: true, kind: 'slider', min: 0,   max: 120, step: 2,    default: null, frameDefault: 70,   format: 'px0',  label: 'frame.blur' },
+      bgBrightness: { main: true, kind: 'slider', min: 0.5, max: 1.2, step: 0.02, default: null, frameDefault: 0.78, format: 'fixed2', label: 'frame.brightness' },
       bgSaturation: { kind: 'slider', min: 0.5, max: 1.6, step: 0.02, default: null, frameDefault: 1.0,  format: 'fixed2', label: 'frame.saturation' },
-      bgDarken:     { kind: 'slider', min: 0,   max: 0.7, step: 0.02, default: null, frameDefault: 0.22, format: 'fixed2' },
+      bgDarken:     { main: true, kind: 'slider', min: 0,   max: 0.7, step: 0.02, default: null, frameDefault: 0.22, format: 'fixed2' },
       bgGrain:      { kind: 'slider', min: 0,   max: 0.5, step: 0.01, default: null, frameDefault: 0.14, format: 'fixed2' }
     }
   };

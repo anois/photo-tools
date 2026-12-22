@@ -51,6 +51,7 @@ const VERSIONED = [
   'progressModal.js',
   'shareSheet.js',
   'history.js',
+  'ui/knobs.js',
   'app.js',
   'worker.js'
 ];

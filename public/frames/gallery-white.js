@@ -86,10 +86,10 @@
     galleryWhite: { matWidth: 26, lineSpacing: 18, lineWeight: 1.0, lineColor: 'ink' },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      galMatWidth:    { kind: 'slider',   min: 8,   max: 60,  step: 1,   default: null, frameDefault: 26,  format: 'px0' },
+      galMatWidth:    { main: true, kind: 'slider',   min: 8,   max: 60,  step: 1,   default: null, frameDefault: 26,  format: 'px0' },
       galLineSpacing: { kind: 'slider',   min: 4,   max: 24,  step: 1,   default: null, frameDefault: 18,  format: 'px0' },
       galLineWeight:  { kind: 'slider',   min: 0.5, max: 2.4, step: 0.1, default: null, frameDefault: 1.0, format: 'times2' },
-      galLineColor:   { kind: 'swatches', options: ['ink', 'charcoal', 'warm'],         default: null, frameDefault: 'ink', optionLabel: 'frame.galColor.',
+      galLineColor:   { main: true, kind: 'swatches', options: ['ink', 'charcoal', 'warm'],         default: null, frameDefault: 'ink', optionLabel: 'frame.galColor.',
                         optionColors: { ink: '#2a2520', charcoal: '#6b6259', warm: '#a8987d' } }
     },
     decorate: decorate

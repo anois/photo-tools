@@ -143,6 +143,9 @@ export function adapt(win) {
       knob: () => drag('#torn-jitter', [8, 12]),
       field: () => press('#show-fields input[type=checkbox]'),
       badge: () => press('#top-template-seg [data-val="wordmark"]'),
+      resetOne: () => press(KNOBS.margin + '-val'),
+      resetGroup: () => press('[data-knobs="geometry"] .knob-reset'),
+      edge: () => drag('#padding-top', [40, 20]),
       exif: () => type(FIELDS.make, 'LEICA'),
       exifToAll: () => press('#apply-exif-all-btn'),
       look: () => press('#look-factory-grid > :nth-child(3)'),
@@ -182,6 +185,13 @@ export function adapt(win) {
 
     // ── UI state for the end-to-end run ──
     openPage(name) {},   // every control is reachable without it before 2.0
+    async showMargins(on) {
+      press(on ? '#workshop-trigger' : '#workshop-close');
+      if (on) press('.bench-tool-btn[data-tool="caliper"]');
+      await pause(400);   // slides in
+    },
+    // Rows dimmed and the value shown on the photo, as during a drag.
+    dimmed: () => 'benchLive' in win.document.body.dataset,
     async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await pause(5); },
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     shareSheetOpen: () => $('#share-modal').open,

@@ -386,8 +386,8 @@
     },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      slideMountColor: { kind: 'swatches', options: ['cream', 'leather', 'black'], default: null, frameDefault: 'cream', optionColors: MOUNT_COLORS },
-      slideOuterRing:  { kind: 'swatches', options: ['wine', 'brass', 'charcoal'], default: null, frameDefault: 'wine',  optionColors: RING_COLORS },
+      slideMountColor: { main: true, kind: 'swatches', options: ['cream', 'leather', 'black'], default: null, frameDefault: 'cream', optionColors: MOUNT_COLORS },
+      slideOuterRing:  { main: true, kind: 'swatches', options: ['wine', 'brass', 'charcoal'], default: null, frameDefault: 'wine',  optionColors: RING_COLORS },
       slidePebble:     { kind: 'slider', min: 0.5, max: 1.5, step: 0.25, default: null, frameDefault: 1.0, format: 'times2' },
       slideBevel:      { kind: 'slider', min: 4,   max: 20,  step: 1,    default: null, frameDefault: 8,   format: 'px0' }
     },

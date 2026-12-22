@@ -123,7 +123,7 @@
           hint: '点条采用 · ◫ 退出'
         },
         instrument: {
-          lighting: '▾ 光影 · shadow'
+          lighting: '阴影'
         },
         caliper: {
           frameGeom: '画幅几何'
@@ -193,6 +193,12 @@
         aspectCustomPresets: '常用比例',
         aspectCustomError: '请输入 0.1 ~ 10 之间的有效比例',
         padding: '边距',
+        eachSide: '分别调整四边',
+        paddingTop: '上',
+        paddingRight: '右',
+        paddingBottom: '下',
+        paddingLeft: '左',
+        more: '更多',
         captionH: '文字带高度',
         captionAuto: '自动',
         customBg: '自定义背景图',
@@ -761,7 +767,7 @@
           hint: 'tap to adopt · ◫ exits'
         },
         instrument: {
-          lighting: '▾ LIGHTING · shadow'
+          lighting: 'Shadow'
         },
         caliper: {
           frameGeom: 'Frame geometry'
@@ -831,6 +837,12 @@
         aspectCustomPresets: 'Presets',
         aspectCustomError: 'Enter a valid ratio between 0.1 and 10',
         padding: 'Padding',
+        eachSide: 'Each side',
+        paddingTop: 'Top',
+        paddingRight: 'Right',
+        paddingBottom: 'Bottom',
+        paddingLeft: 'Left',
+        more: 'More',
         captionH: 'Caption height',
         captionAuto: 'auto',
         customBg: 'Custom bg image',
@@ -883,7 +895,7 @@
         toggleOff: 'OFF',
         // 1.12.1 darkroom discipline — untouched knobs read as a dim dash.
         defaultReadout: '—',
-        resetDefault: 'Reset to default',
+        resetDefault: 'Reset',
         radius: 'Corner radius',
         captionOverlay: 'Caption inside photo',
         captionOverlayHint: 'stamp on photo bottom (35mm authentic look)',

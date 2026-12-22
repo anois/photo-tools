@@ -166,9 +166,9 @@
     torn: { jitter: 6, step: 7, edgeOpacity: 0.22 },
     // ─── 1.7.x harness · cfg schema (3 knobs) ─────────────────────────
     cfg: {
-      tornJitter:      { kind: 'slider', min: 0, max: 14,  step: 0.5,  default: null, frameDefault: 6,    format: 'px1',    dblReset: true },
-      tornStep:        { kind: 'slider', min: 3, max: 14,  step: 0.5,  default: null, frameDefault: 7,    format: 'px1',    dblReset: true },
-      tornEdgeOpacity: { kind: 'slider', min: 0, max: 0.5, step: 0.02, default: null, frameDefault: 0.22, format: 'fixed2', dblReset: true }
+      tornJitter:      { main: true, kind: 'slider', min: 0, max: 14,  step: 0.5,  default: null, frameDefault: 6,    format: 'px1' },
+      tornStep:        { main: true, kind: 'slider', min: 3, max: 14,  step: 0.5,  default: null, frameDefault: 7,    format: 'px1' },
+      tornEdgeOpacity: { kind: 'slider', min: 0, max: 0.5, step: 0.02, default: null, frameDefault: 0.22, format: 'fixed2' }
     },
     clipPath: tornClip,
     decorate: decorate

@@ -160,7 +160,6 @@ const els = {
   format: document.getElementById('format'),
   quality: document.getElementById('quality'),
   captionOverlayToggle: document.getElementById('caption-overlay-toggle'),
-  captionOverlayLiftRow: document.getElementById('caption-overlay-lift-row'),
   topTemplateSeg: document.getElementById('top-template-seg'),
   // Frameless mode toggle (Caliper) + Notation no-caption hint
   framelessToggle: document.getElementById('frameless-toggle'),
@@ -200,6 +199,7 @@ const els = {
   changelogModal: document.getElementById('changelog-modal'),
   changelogModalCloseBtn: document.getElementById('changelog-modal-close'),
   changelogBody: document.getElementById('changelog-body'),
+  customBgBlock: document.getElementById('custom-bg-block'),
   customBgInput: document.getElementById('custom-bg-input'),
   customBgReadout: document.getElementById('custom-bg-readout'),
   customBgPreview: document.getElementById('custom-bg-preview'),
@@ -279,7 +279,6 @@ function setReadoutNum(el, value, unit) {
 
 function refreshLocaleSensitive() {
   els.status.textContent = T(currentStatus.key, currentStatus.vars);
-  // The dictionary walk just put every knob readout back to its resting text.
   const cfg = activeCfg();
   paintKnobs(cfg);
   // Aspect seg's Custom button label is either i18n'd ("自定义"/"⋯") or the
@@ -584,6 +583,9 @@ function unlockCanvasBox() {
 }
 
 function benchBeginDrag(input) {
+  // Grabbing a knob while a test strip is up dissolves the strip first
+  // (the drag's own renders will repaint the canvas anyway).
+  if (benchStrip.active && benchStrip.exitSilent) benchStrip.exitSilent();
   benchDrag.lastInput = input;
   if (benchDrag.live) return;
   benchDrag.live = true;
@@ -636,21 +638,6 @@ const benchLive = (() => {
   let pathEls = [];
   let engageTimer = 0, restoreTimer = 0, hudTimer = 0, kbTimer = 0;
   let choreoOn = false;
-
-  // The "row" is the smallest container holding the knob's label + readout:
-  // walk up while the container holds exactly one range input, capped at
-  // the tool panel. Single-knob cards (film-mf age, instax slab) expand to
-  // the whole instrument card — deliberate: the lit card tag gives context.
-  function rowOf(input) {
-    const stop = input.closest('.bench-tool-panel') || document.getElementById('bench-stage');
-    let node = input.parentElement, row = input.parentElement;
-    while (node && node !== stop) {
-      if (node.querySelectorAll('input[type="range"]').length > 1) break;
-      row = node;
-      node = node.parentElement;
-    }
-    return row;
-  }
 
   function applyDim(row) {
     clearDim();
@@ -711,8 +698,7 @@ const benchLive = (() => {
   }
 
   function enterChoreo(input) {
-    const row = rowOf(input);
-    if (!row) return;
+    const row = input.parentElement;   // label, slider and value label
     choreoOn = true;
     activeRow = row;
     activeInput = input;
@@ -769,13 +755,9 @@ const benchLive = (() => {
   (function wire() {
     const stage = document.getElementById('bench-stage');
     if (!stage) return;
+    // A finger may only be scrolling; ui/knobs.js decides and begins the drag.
     stage.addEventListener('pointerdown', (e) => {
-      const input = e.target.closest && e.target.closest('input[type="range"]');
-      if (!input) return;
-      // Grabbing a knob while a test strip is up dissolves the strip first
-      // (the drag's own renders will repaint the canvas anyway).
-      if (benchStrip.active && benchStrip.exitSilent) benchStrip.exitSilent();
-      benchBeginDrag(input);
+      if (e.pointerType !== 'touch' && e.target.type === 'range') benchBeginDrag(e.target);
     });
     // Release can land anywhere (implicit pointer capture retargets to the
     // input but the event still bubbles to window). pointercancel must be
@@ -1100,112 +1082,25 @@ const TESTSTRIP = (() => {
   return { exit };
 })();
 
-// ─── Workshop knobs ──────────────────────────────────────────────────────
-// A knob is one cfg key with a control and a readout. Each frame declares its
-// own in `cfg` (public/frames/*.js); the ones every frame shares are below.
-//   kind         slider | toggle | swatches | stepper | color
-//   frameDefault what the control shows while cfg holds null ("follow the
-//                frame"): a value, or a function of frame and cfg. Without one the
-//                control stays where it is.
-//   format       how a slider's number reads, a key of KNOB_FORMATS
-//   optionLabel  i18n prefix of the option names, default 'frame.<key>Opt.'
-//   emptyText    readout for null, default 'frame.defaultReadout'
-//   dblReset     double-clicking the readout goes back to null
-//   id           element id, default the key in kebab-case
-// `label` (i18n key, default 'frame.<key>') and `optionColors` describe the
-// markup, which index.html still spells out by hand.
-const KNOB_FORMATS = {
-  px0: (v) => Math.round(v) + 'px',
-  px1: (v) => v.toFixed(1) + 'px',
-  fixed2: (v) => v.toFixed(2),
-  signed2: (v) => (v > 0 ? '+' : '') + v.toFixed(2),
-  times0: (v) => Math.round(v) + '×',
-  times2: (v) => v.toFixed(2) + '×',
-  deg0: (v) => Math.round(v) + '°',
-  pct0: (v) => Math.round(v * 100) + '%'
-  // 'pxDim' (small grey unit) is markup, see paintKnob.
-};
-const SHARED_KNOBS = {
-  shadowBlur:             { kind: 'slider', format: 'pxDim' },
-  shadowOffsetY:          { kind: 'slider', format: 'pxDim', id: 'shadow-offset' },
-  shadowOpacity:          { kind: 'slider', format: 'fixed2' },
-  padding:                { kind: 'slider', format: 'pxDim' },
-  radiusOverride:         { kind: 'slider', format: 'pxDim', id: 'radius', dblReset: true,
-                            frameDefault: (frame) => frame.layout.radiusOverride ?? 36 },
-  captionHeight:          { kind: 'slider', format: 'pxDim', id: 'caption-h', dblReset: true, emptyText: 'frame.captionAuto',
-                            frameDefault: (frame, cfg) => R.resolveAspectPreset(cfg.aspect).bottomCaptionH + (frame.layout.extraBottom || 0) },
-  captionOverlayTextLift: { kind: 'slider', format: 'pxDim', id: 'caption-overlay-lift' }
-};
-const KNOBS = Object.assign({}, ...Object.values(R.FRAMES).map((frame) => frame.cfg), SHARED_KNOBS);
-for (const [key, spec] of Object.entries(KNOBS)) {
-  const id = spec.id || key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
-  const part = (suffix) => document.getElementById(id + suffix);
-  const control = part('') || part('-seg') || part('-swatches');
-  KNOBS[key] = { ...spec, key, control, readout: part('-val'), picker: part('-pick'), card: control.closest('.frame-instrument') };
-}
+// ─── Panel controls ──────────────────────────────────────────────────────
+// The rows with a value label come from ui/knobs.js.
+const { setKnob, paintKnobs } = window.createKnobs({
+  activeCfg,
+  defaults: lookDefaults,
+  paintOthers: paintSwitches,
+  changed: requestRender,
+  hold: benchBeginDrag
+});
 
-// The one place where a knob writes to cfg.
-function setKnob(key, value) {
-  const cfg = activeCfg();
-  cfg[key] = value;
-  // Margins set edge by edge in Compose override this one; moving it takes
-  // over again, otherwise the slider would do nothing.
-  if (key === 'padding') cfg.paddingTop = cfg.paddingRight = cfg.paddingBottom = cfg.paddingLeft = null;
-  if (KNOBS[key]) paintKnob(KNOBS[key], cfg);
-  else paintSwitches(cfg);
-  requestRender();
-}
-
-function bindKnob({ key, kind, control, picker, readout, dblReset }) {
-  if (kind === 'slider') control.addEventListener('input', () => setKnob(key, Number(control.value)));
-  else if (kind === 'toggle') control.addEventListener('click', () => setKnob(key, !control.classList.contains('on')));
-  else control.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-val]');
-    if (btn) setKnob(key, btn.dataset.val);
-  });
-  if (picker) picker.addEventListener('input', () => setKnob(key, picker.value));
-  if (dblReset) readout.addEventListener('dblclick', () => setKnob(key, null));
-}
-Object.values(KNOBS).forEach(bindKnob);
-
-// Painting only reads cfg. A slider can't always stand on the stored value
-// (0.45 on a 0.02 grid), so its position must never be written back.
-function paintKnob(k, cfg) {
-  const own = cfg[k.key];
-  const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame], cfg) : k.frameDefault;
-  const v = own ?? rest;
-  if (k.kind === 'slider') { if (v != null) k.control.value = v; }
-  else if (k.kind === 'toggle') k.control.classList.toggle('on', !!v);
-  else k.control.querySelectorAll('[data-val]').forEach((b) => b.classList.toggle('on', b.dataset.val === v));
-  if (k.picker) k.picker.value = /^#[0-9a-fA-F]{6}$/.test(v) ? v : rest;
-
-  if (own == null) k.readout.textContent = T(k.emptyText || 'frame.defaultReadout');
-  else if (k.format === 'pxDim') setReadoutNum(k.readout, Number(own), 'px');
-  else if (k.kind === 'slider') k.readout.textContent = KNOB_FORMATS[k.format](Number(own));
-  else if (k.kind === 'toggle') k.readout.textContent = T(own ? 'frame.toggleOn' : 'frame.toggleOff');
-  else if (k.kind === 'color') k.readout.textContent = own;
-  else k.readout.textContent = T((k.optionLabel || 'frame.' + k.key + 'Opt.') + own);
-}
-
-// The shared controls without a readout of their own.
+// What depends on the look but has no value label.
 function paintSwitches(cfg) {
+  const frame = R.FRAMES[cfg.frame];
   setSegActive(els.topTemplateSeg, cfg.topTemplate || 'none');
   els.captionOverlayToggle.checked = !!cfg.captionForceOverlay;
-  // The lift only does something while the caption sits on the photo.
-  els.captionOverlayLiftRow.hidden = !cfg.captionForceOverlay;
   els.framelessToggle.checked = !!cfg.frameless;
   // Dims the geometry and caption zones, which do nothing without a frame.
   document.body.classList.toggle('is-frameless', !!cfg.frameless);
-}
-
-// Every knob, and the instrument card of the active frame.
-function paintKnobs(cfg) {
-  const frame = R.FRAMES[cfg.frame];
-  for (const k of Object.values(KNOBS)) {
-    if (k.card) k.card.hidden = !(k.key in (frame.cfg || {}));
-    paintKnob(k, cfg);
-  }
-  paintSwitches(cfg);
+  els.customBgBlock.hidden = frame.bg.type !== 'frosted';
   // Halftone has no caption, so the caption controls do nothing there.
   els.notationNoCaptionHint.hidden = !frame.noCaption;
 }
@@ -2024,11 +1919,6 @@ function onFrameChange(frameName) {
   refreshTemplateCompatHint();
 }
 
-// "Reset to default" on an instrument card replays the frame switch.
-document.querySelectorAll('.frame-instrument [id^="reset-"]').forEach((btn) => btn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-}));
 els.framelessToggle.addEventListener('change', () => setKnob('frameless', els.framelessToggle.checked));
 els.captionOverlayToggle.addEventListener('change', () => setKnob('captionForceOverlay', els.captionOverlayToggle.checked));
 els.topTemplateSeg.addEventListener('click', (e) => {
@@ -2574,9 +2464,9 @@ const HISTORY_NAMES = [
   ['seal', ['customLogo']],
   ['background', ['customBg', 'bgBlur', 'bgBrightness', 'bgSaturation', 'bgDarken', 'bgGrain']],
   ['collage', ['collage', 'partners']],
+  ['margins', ['padding', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']],
   ['compose', ['crop', 'rotation', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']],
   ['aspect', ['aspect']],
-  ['margins', ['padding']],
   ['radius', ['radiusOverride']],
   ['shadow', ['shadowBlur', 'shadowOffsetY', 'shadowOpacity']],
   ['caption', ['template', 'showFields', 'captionHeight', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']],

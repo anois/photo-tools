@@ -664,11 +664,8 @@
       <div class="bench-stage" id="bench-stage">
 
         <!-- ═════════════════════ ◉ INSTRUMENT · 仪器 ═════════════════════ -->
-        <!-- Default-active tool. Hosts the 7 existing frame-instrument cards
-             (frosted-noir channel-strip / torn kraft / film-mf brass / etc.)
-             from 1.3-1.7. Card content unchanged — only outer wrapper changed
-             from <section class="ws-major"> to <section class="bench-tool-panel">.
-             customBg upload stays inside frosted-noir's card. -->
+        <!-- Default-active tool: the top badge, the settings of the active
+             frame, the shadow. -->
         <section class="bench-tool-panel" data-tool="instrument" id="bench-tool-instrument" data-active="true" role="tabpanel">
           <header class="bench-tool-panel-head">
             <span class="bench-tool-panel-eyebrow">◉ INSTRUMENT</span>
@@ -678,11 +675,8 @@
 
           <!-- ─── Universal top-of-frame badge picker ───
                cfg.topTemplate · independent of bottom caption · stamps brand
-               identity into the frame's top padding. Lives at the Instrument
-               panel level (not inside any one frame card) because it applies
-               across all 7 frames as a frame-level decoration. Moved here
-               from Notation in 1.10.0 — top badge is a frame decoration,
-               not a caption decision. -->
+               identity into the frame's top padding. Not inside a frame's
+               card, because it applies to every frame. -->
           <div class="bench-top-badge">
             <span class="bench-top-badge-label" data-i18n="workshop.topBadgeRow">Top badge ▸</span>
             <div class="bench-top-badge-seg" id="top-template-seg" role="radiogroup">
@@ -693,50 +687,8 @@
             </div>
           </div>
 
-          <!-- ─── frosted-noir · editorial console ─── -->
-          <section class="frame-instrument" id="frosted-advanced">
-          <!-- Channel-strip rack — 5 horizontal sliders styled like an
-               editorial mixing console. Each row is one bg parameter.
-               See docs/frame-instruments-design.html (rev.2) for the
-               design language this implements. -->
-          <div class="bg-rack" id="bg-channel-rack">
-            <div class="bg-channel">
-              <div class="bg-ch-body">
-                <span class="bg-ch-label" data-i18n="frame.blur">Blur</span>
-                <input id="bg-blur" type="range" min="0" max="120" step="2" class="bg-ch-slider" />
-              </div>
-              <span class="bg-ch-value" id="bg-blur-val" data-i18n="frame.defaultReadout">preset</span>
-            </div>
-            <div class="bg-channel">
-              <div class="bg-ch-body">
-                <span class="bg-ch-label" data-i18n="frame.brightness">Brightness</span>
-                <input id="bg-brightness" type="range" min="0.5" max="1.2" step="0.02" class="bg-ch-slider" />
-              </div>
-              <span class="bg-ch-value" id="bg-brightness-val" data-i18n="frame.defaultReadout">preset</span>
-            </div>
-            <div class="bg-channel">
-              <div class="bg-ch-body">
-                <span class="bg-ch-label" data-i18n="frame.saturation">Saturation</span>
-                <input id="bg-saturation" type="range" min="0.5" max="1.6" step="0.02" class="bg-ch-slider" />
-              </div>
-              <span class="bg-ch-value" id="bg-saturation-val" data-i18n="frame.defaultReadout">preset</span>
-            </div>
-            <div class="bg-channel">
-              <div class="bg-ch-body">
-                <span class="bg-ch-label" data-i18n="frame.bgDarken">Darken</span>
-                <input id="bg-darken" type="range" min="0" max="0.7" step="0.02" class="bg-ch-slider" />
-              </div>
-              <span class="bg-ch-value" id="bg-darken-val" data-i18n="frame.defaultReadout">preset</span>
-            </div>
-            <div class="bg-channel">
-              <div class="bg-ch-body">
-                <span class="bg-ch-label" data-i18n="frame.bgGrain">Grain</span>
-                <input id="bg-grain" type="range" min="0" max="0.5" step="0.01" class="bg-ch-slider" />
-              </div>
-              <span class="bg-ch-value" id="bg-grain-val" data-i18n="frame.defaultReadout">preset</span>
-            </div>
-          </div>
-          <button id="reset-bg-btn" type="button" class="btn-ghost" data-i18n="frame.resetDefault">Reset to default</button>
+          <!-- One card per frame, built by ui/knobs.js from the frame's cfg. -->
+          <div id="frame-knobs"></div>
           <div class="custom-bg-block" id="custom-bg-block">
             <label class="file-drop custom-bg-drop" id="custom-bg-drop">
               <input id="custom-bg-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" />
@@ -756,406 +708,11 @@
               <button id="custom-bg-clear-btn" type="button" class="btn-ghost" data-i18n="frame.customBgClear">Remove</button>
             </div>
           </div>
-          </section>
-
-          <!-- ─── torn · kraft workbench ─── -->
-          <!-- Torn-paper advanced — visible only when frame === 'torn'. Mirrors
-               frosted-advanced's slider triplet pattern: jitter / step /
-               edgeOpacity, each `null` when sitting on the frame default
-               (readout shows "preset"); dragging captures an explicit override.
-               Reset button blanks all three back to null. -->
-          <section class="frame-instrument frame-instrument--torn" id="torn-advanced" hidden>
-          <!-- Kraft-paper workbench card. Torn top edge via clip-path,
-               paper-fibre noise via inline SVG bg, Special Elite typewriter
-               labels. Slider thumb is a kraft square stamped with charcoal
-               ink. See docs/frame-instruments-design.html rev.2 — torn
-               instrument. -->
-          <div class="torn-card">
-            <div class="torn-stamp" aria-hidden="true">[ scrap · workbench ]</div>
-            <div class="torn-knob">
-              <div class="torn-knob-head">
-                <span class="torn-knob-label" data-i18n="frame.tornJitter">Tear depth</span>
-                <span class="torn-knob-readout" id="torn-jitter-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="torn-slider" id="torn-jitter" type="range" min="0" max="14" step="0.5" />
-            </div>
-            <div class="torn-knob">
-              <div class="torn-knob-head">
-                <span class="torn-knob-label" data-i18n="frame.tornStep">Tear density</span>
-                <span class="torn-knob-readout" id="torn-step-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="torn-slider" id="torn-step" type="range" min="3" max="14" step="0.5" />
-            </div>
-            <div class="torn-knob">
-              <div class="torn-knob-head">
-                <span class="torn-knob-label" data-i18n="frame.tornEdgeOpacity">Edge ink</span>
-                <span class="torn-knob-readout" id="torn-edge-opacity-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="torn-slider" id="torn-edge-opacity" type="range" min="0" max="0.5" step="0.02" />
-            </div>
-            <button id="reset-torn-btn" type="button" class="torn-reset" data-i18n="frame.resetDefault">Reset to default</button>
-          </div>
-          </section>
-
-          <!-- ─── halftone · proof press ─── -->
-          <!-- Two-ink halftone screen — visible only when frame === 'halftone'.
-               7 knobs from the frame's cfg schema: ink + paper color (swatch
-               row + free picker — the harness's first `color` kind), cell
-               pitch, chunk size, screen angle, tone gamma, dot shape.
-               Riso proof-press card: cream paper + ink-blue labels + a dot-
-               screen texture strip. -->
-          <section class="frame-instrument frame-instrument--halftone" id="halftone-advanced" hidden>
-          <div class="ht-card">
-            <div class="ht-stamp" aria-hidden="true">[ proof press · two-ink ]</div>
-            <div class="ht-color-block">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htInk">Ink color</span>
-                <span class="ht-knob-readout" id="ht-ink-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <div class="ht-swatches" id="ht-ink-swatches">
-                <button type="button" class="ht-sw on" data-val="#2b56a5" style="--sw:#2b56a5"></button>
-                <button type="button" class="ht-sw" data-val="#0078bf" style="--sw:#0078bf"></button>
-                <button type="button" class="ht-sw" data-val="#dd4a33" style="--sw:#dd4a33"></button>
-                <button type="button" class="ht-sw" data-val="#00a95c" style="--sw:#00a95c"></button>
-                <button type="button" class="ht-sw" data-val="#7a4a24" style="--sw:#7a4a24"></button>
-                <button type="button" class="ht-sw" data-val="#221f1c" style="--sw:#221f1c"></button>
-                <input type="color" id="ht-ink-pick" class="ht-pick" value="#2b56a5" data-i18n-title="frame.htCustomColor" />
-              </div>
-            </div>
-            <div class="ht-color-block">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htPaper">Paper color</span>
-                <span class="ht-knob-readout" id="ht-paper-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <div class="ht-swatches" id="ht-paper-swatches">
-                <button type="button" class="ht-sw" data-val="#f8f4e8" style="--sw:#f8f4e8"></button>
-                <button type="button" class="ht-sw on" data-val="#f2ead6" style="--sw:#f2ead6"></button>
-                <button type="button" class="ht-sw" data-val="#e6d7b8" style="--sw:#e6d7b8"></button>
-                <input type="color" id="ht-paper-pick" class="ht-pick" value="#f2ead6" data-i18n-title="frame.htCustomColor" />
-              </div>
-            </div>
-            <div class="ht-knob">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htCell">Dot pitch</span>
-                <span class="ht-knob-readout" id="ht-cell-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="ht-slider" id="ht-cell" type="range" min="4" max="24" step="1" />
-            </div>
-            <div class="ht-knob">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htPx">Grain size</span>
-                <span class="ht-knob-readout" id="ht-px-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="ht-slider" id="ht-px" type="range" min="1" max="6" step="1" />
-            </div>
-            <div class="ht-knob">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htAngle">Screen angle</span>
-                <span class="ht-knob-readout" id="ht-angle-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="ht-slider" id="ht-angle" type="range" min="0" max="90" step="1" />
-            </div>
-            <div class="ht-knob">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htTone">Tone</span>
-                <span class="ht-knob-readout" id="ht-tone-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="ht-slider" id="ht-tone" type="range" min="-1" max="1" step="0.05" />
-            </div>
-            <div class="ht-shape-block">
-              <div class="ht-knob-head">
-                <span class="ht-knob-label" data-i18n="frame.htShape">Dot shape</span>
-                <span class="ht-knob-readout" id="ht-shape-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <div class="ht-shape-seg" id="ht-shape-seg" role="radiogroup">
-                <button type="button" data-val="cross" data-i18n="frame.htShapeOpt.cross">Cross</button>
-                <button type="button" data-val="round" data-i18n="frame.htShapeOpt.round">Round</button>
-                <button type="button" data-val="line" data-i18n="frame.htShapeOpt.line">Line</button>
-                <button type="button" data-val="diamond" data-i18n="frame.htShapeOpt.diamond">Diamond</button>
-              </div>
-            </div>
-            <button id="reset-halftone-btn" type="button" class="ht-reset" data-i18n="frame.resetDefault">Reset to default</button>
-          </div>
-          </section>
-
-          <!-- ─── film-mf · library archive ─── -->
-          <!-- Film-mf vintage-aging — visible only when frame === 'film-mf'.
-               Single slider scales sepia / partial-fade / vignette / foxing
-               alphas uniformly. 0 = clean print, 1 = full vintage. -->
-          <section class="frame-instrument frame-instrument--filmmf" id="film-mf-advanced" hidden>
-          <!-- Library-archive card. Aged amber paper with foxing-speck
-               radial gradients + diagonal warm overlay; Fraunces italic
-               labels; brass-bezel round-knob thumb on sepia engraved
-               channel; corner library notation stamp. See
-               docs/frame-instruments-design.html rev.2 — film-mf
-               instrument. -->
-          <div class="filmmf-card">
-            <div class="filmmf-stamp" aria-hidden="true">
-              <div class="filmmf-stamp-l1">Archive · vol. iv</div>
-              <div class="filmmf-stamp-l2">MF · 6×7 · 1974</div>
-            </div>
-            <div class="filmmf-knob">
-              <div class="filmmf-knob-head">
-                <span class="filmmf-knob-label" data-i18n="frame.filmMfAge">Aging</span>
-                <span class="filmmf-knob-readout" id="film-mf-age-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-              <input class="filmmf-slider" id="film-mf-age" type="range" min="0" max="1" step="0.05" />
-            </div>
-            <button id="reset-film-mf-btn" type="button" class="filmmf-reset" data-i18n="frame.resetDefault">Reset to default</button>
-          </div>
-          </section>
-
-          <!-- ─── gallery-white · museum placard (NEW in 1.4.0) ─── -->
-          <!-- Curated-print look. Passe-partout 4 knobs: mat width (outer
-               inflate distance), inner line spacing (gap between the two
-               hairlines), line weight (relative stroke factor), line color
-               (ink / charcoal / warm). Visual treatment: warm cream board
-               with the double-thin border drawn around the entire card
-               chrome (mimicking what gets drawn around the photo).
-               See docs/frame-instruments-rev3.html — instrument 04.A. -->
-          <section class="frame-instrument frame-instrument--gallery" id="gallery-white-advanced" hidden>
-            <div class="gallery-card">
-              <div class="gallery-stamp" aria-hidden="true">— gallery, passe-partout —</div>
-              <div class="gallery-knob">
-                <div class="gallery-knob-head">
-                  <span class="gallery-knob-label" data-i18n="frame.galMatWidth">Mat width</span>
-                  <span class="gallery-knob-readout" id="gal-mat-width-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="gallery-slider" id="gal-mat-width" type="range" min="8" max="60" step="1" />
-              </div>
-              <div class="gallery-knob">
-                <div class="gallery-knob-head">
-                  <span class="gallery-knob-label" data-i18n="frame.galLineSpacing">Line spacing</span>
-                  <span class="gallery-knob-readout" id="gal-line-spacing-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="gallery-slider" id="gal-line-spacing" type="range" min="4" max="24" step="1" />
-              </div>
-              <div class="gallery-knob">
-                <div class="gallery-knob-head">
-                  <span class="gallery-knob-label" data-i18n="frame.galLineWeight">Line weight</span>
-                  <span class="gallery-knob-readout" id="gal-line-weight-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="gallery-slider" id="gal-line-weight" type="range" min="0.5" max="2.4" step="0.1" />
-              </div>
-              <div class="gallery-knob gallery-knob--swatches">
-                <div class="gallery-knob-head">
-                  <span class="gallery-knob-label" data-i18n="frame.galLineColor">Line color</span>
-                  <span class="gallery-knob-readout" id="gal-line-color-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <div class="gallery-swatches" id="gal-line-color" role="radiogroup">
-                  <button type="button" class="gallery-sw" data-val="ink"      style="--c:#2a2520" data-i18n-aria-label="frame.galColor.ink"></button>
-                  <button type="button" class="gallery-sw" data-val="charcoal" style="--c:#6b6259" data-i18n-aria-label="frame.galColor.charcoal"></button>
-                  <button type="button" class="gallery-sw" data-val="warm"     style="--c:#a8987d" data-i18n-aria-label="frame.galColor.warm"></button>
-                </div>
-              </div>
-              <button id="reset-gallery-btn" type="button" class="gallery-reset" data-i18n="frame.resetDefault">Reset to default</button>
-            </div>
-          </section>
-
-          <!-- ─── film-35 · cine top plate (NEW in 1.5.0) ─── -->
-          <!-- 35mm motion-picture frame instrument. 4 knobs:
-                 · sprocket density (slider 0.5–2.0×)
-                 · border grain     (slider 0–1, scaled to overlay alpha)
-                 · DX edge print    (toggle for top "BRAND · ISO·T · DX" stamp)
-                 · frame №          (stepper 'xx' / '1-36' / 'a-z')
-               Brushed-steel card with Kodak red accent + knurled metal
-               pill thumb. See docs/frame-instruments-rev3.html — 04.C. -->
-          <section class="frame-instrument frame-instrument--film35" id="film-35-advanced" hidden>
-            <div class="film35-card">
-              <div class="film35-nameplate" aria-hidden="true">
-                <div class="film35-np-left">
-                  <span class="film35-np-tag">FILM · 35MM</span>
-                </div>
-                <div class="film35-np-title">TOP PLATE</div>
-              </div>
-              <div class="film35-knob">
-                <div class="film35-knob-head">
-                  <span class="film35-knob-label" data-i18n="frame.f35Sprocket">Sprocket density</span>
-                  <span class="film35-knob-readout" id="f35-sprocket-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="film35-slider" id="f35-sprocket" type="range" min="0.5" max="2" step="0.05" />
-              </div>
-              <div class="film35-knob">
-                <div class="film35-knob-head">
-                  <span class="film35-knob-label" data-i18n="frame.f35Grain">Border grain</span>
-                  <span class="film35-knob-readout" id="f35-grain-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="film35-slider" id="f35-grain" type="range" min="0" max="1" step="0.02" />
-              </div>
-              <div class="film35-knob film35-knob--toggle">
-                <div class="film35-knob-head">
-                  <span class="film35-knob-label" data-i18n="frame.f35EdgePrint">DX edge print</span>
-                  <span class="film35-knob-readout" id="f35-edge-print-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <button type="button" class="film35-toggle on" id="f35-edge-print">
-                  <span class="film35-toggle-nub"></span>
-                </button>
-              </div>
-              <div class="film35-knob film35-knob--stepper">
-                <div class="film35-knob-head">
-                  <span class="film35-knob-label" data-i18n="frame.f35FrameNo">Frame №</span>
-                  <span class="film35-knob-readout" id="f35-frame-no-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <div class="film35-stepper" id="f35-frame-no" role="radiogroup">
-                  <button type="button" class="film35-step" data-val="xx" data-i18n="frame.f35FrameNoOpt.xx">XX</button>
-                  <button type="button" class="film35-step on" data-val="1-36" data-i18n="frame.f35FrameNoOpt.1-36">1–36</button>
-                  <button type="button" class="film35-step" data-val="a-z" data-i18n="frame.f35FrameNoOpt.a-z">A–Z</button>
-                </div>
-              </div>
-              <button id="reset-film-35-btn" type="button" class="film35-reset" data-i18n="frame.resetDefault">Reset to default</button>
-            </div>
-          </section>
-
-          <!-- ─── instax · polaroid front face (NEW in 1.6.0) ─── -->
-          <!-- Cream-plastic instax-mini front. 4 knobs:
-                 · slab    (slider 60–360, base-1440 px → layoutOpts.extraBottom)
-                 · tint    (swatches: pure / cream / aged → bg.color)
-                 · stamp   (toggle: date stamp on slab)
-                 · rainbow (toggle: 4-color signature stripe on slab)
-               Slab is the only knob that touches computeLayout (changes
-               fg position + caption zone); the other 3 are pure decorate
-               paints. See docs/frame-instruments-rev3.html — 04.B. -->
-          <section class="frame-instrument frame-instrument--instax" id="instax-advanced" hidden>
-            <div class="instax-card">
-              <div class="instax-nameplate" aria-hidden="true">
-                <span class="instax-np-tag">INSTANT</span>
-                <span class="instax-np-title">Instax mini</span>
-              </div>
-              <div class="instax-knob">
-                <div class="instax-knob-head">
-                  <span class="instax-knob-label" data-i18n="frame.instaxSlab">Bottom slab</span>
-                  <span class="instax-knob-readout" id="instax-slab-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="instax-slider" id="instax-slab" type="range" min="60" max="360" step="4" />
-              </div>
-              <div class="instax-knob instax-knob--swatches">
-                <div class="instax-knob-head">
-                  <span class="instax-knob-label" data-i18n="frame.instaxTint">Paper tint</span>
-                  <span class="instax-knob-readout" id="instax-tint-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <div class="instax-swatches" id="instax-tint" role="radiogroup">
-                  <button type="button" class="instax-sw on" data-val="pure"  style="--c:#fffdf6" data-i18n-aria-label="frame.instaxTintOpt.pure"></button>
-                  <button type="button" class="instax-sw"    data-val="cream" style="--c:#f5ecd6" data-i18n-aria-label="frame.instaxTintOpt.cream"></button>
-                  <button type="button" class="instax-sw"    data-val="aged"  style="--c:#eddcb8" data-i18n-aria-label="frame.instaxTintOpt.aged"></button>
-                </div>
-              </div>
-              <div class="instax-knob instax-knob--toggle">
-                <div class="instax-knob-head">
-                  <span class="instax-knob-label" data-i18n="frame.instaxStamp">Date stamp</span>
-                  <span class="instax-knob-readout" id="instax-stamp-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <button type="button" class="instax-toggle" id="instax-stamp">
-                  <span class="instax-toggle-nub"></span>
-                </button>
-              </div>
-              <div class="instax-knob instax-knob--toggle">
-                <div class="instax-knob-head">
-                  <span class="instax-knob-label" data-i18n="frame.instaxRainbow">Rainbow stripe</span>
-                  <span class="instax-knob-readout" id="instax-rainbow-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <button type="button" class="instax-toggle" id="instax-rainbow">
-                  <span class="instax-toggle-nub"></span>
-                </button>
-              </div>
-              <button id="reset-instax-btn" type="button" class="instax-reset" data-i18n="frame.resetDefault">Reset to default</button>
-            </div>
-          </section>
-
-          <!-- ─── slide-mount · slide projector (NEW in 1.7.0 · 7/7 final) ─── -->
-          <!-- 35mm slide-mount mounted-transparency look. 4 knobs:
-                 · mount color  (swatches: cream / leather / black → bg.color
-                                + rebuilds pebble tile in that color)
-                 · outer ring   (swatches: wine / brass / charcoal → border)
-                 · pebble       (slider 0.5–1.5× → numBumps in tile, 5 buckets)
-                 · bevel depth  (slider 4–20 px → bevelW + insetDepth scaling)
-               The tile cache is keyed by (mountColor, numBumps) so the
-               rebuild cost is paid once per (color × density) combo, max
-               3 × 5 = 15 cached tiles per session.
-               See docs/frame-instruments-rev3.html — 04.D. -->
-          <section class="frame-instrument frame-instrument--slide" id="slide-mount-advanced" hidden>
-            <div class="slide-card">
-              <div class="slide-nameplate" aria-hidden="true">
-                <span class="slide-np-tag">SLIDE · MOUNT</span>
-                <span class="slide-np-title">PROJECTOR</span>
-              </div>
-              <div class="slide-knob slide-knob--swatches">
-                <div class="slide-knob-head">
-                  <span class="slide-knob-label" data-i18n="frame.slideMountColor">Mount color</span>
-                  <span class="slide-knob-readout" id="slide-mount-color-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <div class="slide-swatches" id="slide-mount-color" role="radiogroup">
-                  <button type="button" class="slide-sw on" data-val="cream"   style="--c:#e6dac0" data-i18n-aria-label="frame.slideMountColorOpt.cream"></button>
-                  <button type="button" class="slide-sw"    data-val="leather" style="--c:#9c7a4a" data-i18n-aria-label="frame.slideMountColorOpt.leather"></button>
-                  <button type="button" class="slide-sw"    data-val="black"   style="--c:#2a1a14" data-i18n-aria-label="frame.slideMountColorOpt.black"></button>
-                </div>
-              </div>
-              <div class="slide-knob slide-knob--swatches">
-                <div class="slide-knob-head">
-                  <span class="slide-knob-label" data-i18n="frame.slideOuterRing">Outer ring</span>
-                  <span class="slide-knob-readout" id="slide-outer-ring-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <div class="slide-swatches" id="slide-outer-ring" role="radiogroup">
-                  <button type="button" class="slide-sw on" data-val="wine"     style="--c:#3a1822" data-i18n-aria-label="frame.slideOuterRingOpt.wine"></button>
-                  <button type="button" class="slide-sw"    data-val="brass"    style="--c:#9c7a4a" data-i18n-aria-label="frame.slideOuterRingOpt.brass"></button>
-                  <button type="button" class="slide-sw"    data-val="charcoal" style="--c:#1a1410" data-i18n-aria-label="frame.slideOuterRingOpt.charcoal"></button>
-                </div>
-              </div>
-              <div class="slide-knob">
-                <div class="slide-knob-head">
-                  <span class="slide-knob-label" data-i18n="frame.slidePebble">Pebble density</span>
-                  <span class="slide-knob-readout" id="slide-pebble-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="slide-slider" id="slide-pebble" type="range" min="0.5" max="1.5" step="0.25" />
-              </div>
-              <div class="slide-knob">
-                <div class="slide-knob-head">
-                  <span class="slide-knob-label" data-i18n="frame.slideBevel">Bevel depth</span>
-                  <span class="slide-knob-readout" id="slide-bevel-val" data-i18n="frame.defaultReadout">preset</span>
-                </div>
-                <input class="slide-slider" id="slide-bevel" type="range" min="4" max="20" step="1" />
-              </div>
-              <button id="reset-slide-btn" type="button" class="slide-reset" data-i18n="frame.resetDefault">Reset to default</button>
-            </div>
-          </section>
-
-          <!-- ─── Lighting · universal shadow trio ───
-               1.10.2 — moved from Caliper. Each frame's `shadowDefault`
-               (blur / offsetY / opacity) populates the sliders on photo
-               switch; user override winds against the active frame's
-               default. Sits at panel level (after the 7 frame cards) so
-               it stays visible regardless of which frame is active. Reads
-               like a bench-side multimeter — steel chrome, hairline rules,
-               complementary to the frame instrument cards above. -->
-          <div class="instrument-lighting" id="shadow-advanced">
-            <div class="instrument-lighting-head">
-              <span class="instrument-lighting-eyebrow" data-i18n="workshop.instrument.lighting">▾ LIGHTING · shadow</span>
-            </div>
-            <div class="caliper-row">
-              <span class="caliper-row-label" data-i18n="frame.shadowBlur">Blur</span>
-              <input id="shadow-blur" type="range" min="0" max="160" step="2" value="80" class="caliper-slider" />
-              <span class="caliper-row-readout" id="shadow-blur-val">0</span>
-            </div>
-            <div class="caliper-row">
-              <span class="caliper-row-label" data-i18n="frame.shadowOffset">Drop</span>
-              <input id="shadow-offset" type="range" min="0" max="80" step="1" value="24" class="caliper-slider" />
-              <span class="caliper-row-readout" id="shadow-offset-val">0</span>
-            </div>
-            <div class="caliper-row">
-              <span class="caliper-row-label" data-i18n="frame.shadowOpacity">Depth</span>
-              <input id="shadow-opacity" type="range" min="0" max="0.8" step="0.02" value="0.35" class="caliper-slider" />
-              <span class="caliper-row-readout" id="shadow-opacity-val">0</span>
-            </div>
-          </div>
+          <section class="knob-card" data-knobs="shadow"></section>
         </section><!-- /◉ Instrument -->
 
         <!-- ═════════════════════ ┃ CALIPER · 测量 ═════════════════════ -->
-        <!-- 黄铜测距尺 · 1.10.2 — geometry only: padding + radius + Compose
-             entry. Shadow trio moved to Instrument (1.10.2) — shadow defaults
-             are intimately frame-bound (film-35 prints have 0/0/0, instax has
-             a soft drop), so they belong with frame identity, not with the
-             generic ruler. Caption strip already moved to Notation in 1.10.0.
-              · Zone 1 · Frame geometry · padding / radius
-              · CTA · Compose modal entry (per-edge padding / crop / rotation) -->
+        <!-- Geometry only: margins and corner radius. -->
         <section class="bench-tool-panel" data-tool="caliper" id="bench-tool-caliper" role="tabpanel" hidden>
           <header class="bench-tool-panel-head">
             <span class="bench-tool-panel-eyebrow">┃ CALIPER</span>
@@ -1187,24 +744,7 @@
               <span class="caliper-tick caliper-tick--major"></span>
             </div>
 
-            <!-- ── Frame geometry · padding + radius ──
-                 1.10.4 — zone-num "1" dropped since this is the only zone
-                 left (Zone 2 shadow trio moved to Instrument in 1.10.2). -->
-            <div class="caliper-zone caliper-zone--solo">
-              <div class="caliper-zone-label">
-                <span data-i18n="workshop.caliper.frameGeom">Frame geometry</span>
-              </div>
-              <div class="caliper-row">
-                <span class="caliper-row-label" data-i18n="frame.padding">Padding</span>
-                <input id="padding" type="range" min="0" max="200" value="70" step="2" class="caliper-slider" />
-                <span class="caliper-row-readout" id="padding-val">70<span class="ru">px</span></span>
-              </div>
-              <div class="caliper-row">
-                <span class="caliper-row-label" data-i18n="frame.radius">Radius</span>
-                <input id="radius" type="range" min="0" max="72" value="36" step="1" class="caliper-slider" />
-                <span class="caliper-row-readout" id="radius-val" data-i18n="frame.defaultReadout">preset</span>
-              </div>
-            </div>
+            <div class="caliper-zone" data-knobs="geometry"></div>
 
             <div class="caliper-rim caliper-rim--bottom" aria-hidden="true">
               <span class="caliper-tick caliper-tick--major"></span>
@@ -1241,41 +781,20 @@
               <!-- Shown when the active frame declares noCaption (halftone):
                    the caption strip + template knobs below are inert. -->
               <div class="notebook-nocaption-hint" id="notation-nocaption-hint" hidden data-i18n="workshop.notebook.noCaptionHint">This frame renders no caption — the styled image is the whole print.</div>
-              <!-- ── Zone 1 · Caption strip · height / overlay / lift ──
-                   Moved from Caliper in 1.10.0 — caption physical layout
-                   belongs with the "what the photo says" decision, not the
-                   "how big the frame is" decision. -->
-              <div class="notebook-zone notebook-zone--caption">
-                <div class="notebook-zone-label">
-                  <span class="notebook-zone-num">1</span>
-                  <span data-i18n="workshop.notebook.captionStripZone">Caption strip</span>
-                </div>
-                <div class="notebook-caption-strip">
-                  <div class="caliper-row">
-                    <span class="caliper-row-label" data-i18n="frame.captionH">Caption h</span>
-                    <input id="caption-h" type="range" min="60" max="360" value="140" step="4" class="caliper-slider" />
-                    <span class="caliper-row-readout" id="caption-h-val" data-i18n="frame.captionAuto">auto</span>
-                  </div>
-                  <label class="caliper-toggle-row" for="caption-overlay-toggle">
-                    <input id="caption-overlay-toggle" type="checkbox" />
-                    <span class="caliper-toggle-knob" aria-hidden="true"></span>
-                    <span class="caliper-toggle-stack">
-                      <span class="caliper-toggle-label" data-i18n="frame.captionOverlay">Caption inside photo</span>
-                      <span class="caliper-toggle-hint" data-i18n="frame.captionOverlayHint">stamp on photo bottom (35mm authentic look)</span>
-                    </span>
-                  </label>
-                  <div class="caliper-row" id="caption-overlay-lift-row" hidden>
-                    <span class="caliper-row-label" data-i18n="frame.captionOverlayLift">Lift</span>
-                    <input id="caption-overlay-lift" type="range" min="0" max="120" value="0" step="2" class="caliper-slider" />
-                    <span class="caliper-row-readout" id="caption-overlay-lift-val">0<span class="ru">px</span></span>
-                  </div>
-                </div>
+              <div class="notebook-zone notebook-zone--caption" data-knobs="caption">
+                <label class="caliper-toggle-row" for="caption-overlay-toggle">
+                  <input id="caption-overlay-toggle" type="checkbox" />
+                  <span class="caliper-toggle-knob" aria-hidden="true"></span>
+                  <span class="caliper-toggle-stack">
+                    <span class="caliper-toggle-label" data-i18n="frame.captionOverlay">Caption inside photo</span>
+                    <span class="caliper-toggle-hint" data-i18n="frame.captionOverlayHint">stamp on photo bottom (35mm authentic look)</span>
+                  </span>
+                </label>
               </div>
 
-              <!-- ── Zone 2 · EXIF override · double-column ── -->
+              <!-- ── EXIF override · double-column ── -->
               <div class="notebook-zone notebook-zone--exif">
                 <div class="notebook-zone-label">
-                  <span class="notebook-zone-num">2</span>
                   <span data-i18n="workshop.exifOverride">EXIF override</span>
                 </div>
                 <div id="exif-warn" class="warn" hidden></div>
@@ -2201,6 +1720,7 @@
 <script src="progressModal.js?v=1.18.1"></script>
 <script src="shareSheet.js?v=1.18.1"></script>
 <script src="history.js?v=1.18.1"></script>
+<script src="ui/knobs.js?v=1.18.1"></script>
 <script src="app.js?v=1.18.1"></script>
 
 </body>
