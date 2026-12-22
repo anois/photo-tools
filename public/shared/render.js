@@ -647,8 +647,7 @@
     };
     // Instax (1.6.0+). 4 user-controllable knobs:
     //   slab      — bottom strip depth in base-1440 px (60–360). Flows
-    //               into layoutOpts.extraBottom at compose call sites
-    //               (clientRender.js / worker.js), NOT here — listed in
+    //               into layoutOpts.extraBottom in buildLayout, NOT here — listed in
     //               params for readback/debugging but doesn't change bg.
     //   tint      — paper color enum 'pure' | 'cream' | 'aged' →
     //               override bg.color via the frame's tintColors table.
@@ -754,9 +753,8 @@
   // synthesized from the effective (post-rotation-safe-area × crop) source
   // dims, every padding edge hard-overridden to 0 (which also bypasses
   // frame boosts + aspect bias in computeLayout), square corners, no
-  // asymmetric insets. Callers (clientRender.js + worker.js — keep them
-  // mirrored) additionally skip caption/topBadge SVG building and gate the
-  // shadow/decorate/clipPath passes in compose(); frame.fx and the seal
+  // asymmetric insets. clientRender.js additionally skips caption/topBadge
+  // SVG building and gates the shadow/decorate/clipPath passes in compose(); frame.fx and the seal
   // still run — they're the point of the mode.
   //
   // The aspect token rides the existing resolveAspectPreset "W:H" synth
@@ -781,6 +779,34 @@
     layoutOpts.captionForceOverlay = false;
     layoutOpts.captionPrefer = null;
     return layoutOpts;
+  }
+
+  // cfg + photo → layout. Everything that lays out a photo comes through here:
+  // preview, both exports and the Compose dialog. cfg beats frame.layout.
+  // opts: { customScale } or { quality }, see computeLayout.
+  function buildLayout(bitmap, cfg, opts) {
+    const frame = resolveFrame(cfg.frame);
+    const layoutOpts = Object.assign({
+      aspect: cfg.aspect,
+      padding: cfg.padding,
+      captionHeight: cfg.captionHeight
+    }, frame.layout, opts);
+    ['radiusOverride', 'captionOverlayTextLift', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']
+      .forEach(function (k) { if (cfg[k] != null) layoutOpts[k] = cfg[k]; });
+    if (cfg.captionForceOverlay) layoutOpts.captionForceOverlay = true;
+    if (cfg.instaxSlab != null && cfg.frame === 'instax') {
+      layoutOpts.extraBottom = Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
+    }
+    // cfg.crop is normalized in the inscribed safe area, which depends on the
+    // rotation, so the photo's shape is crop × safe area.
+    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
+    const safe = inscribedSafeArea(bitmap, rot);
+    const cropW = cfg.crop && cfg.crop.w > 0 ? cfg.crop.w : 1;
+    const cropH = cfg.crop && cfg.crop.h > 0 ? cfg.crop.h : 1;
+    const meta = { width: safe.w * cropW, height: safe.h * cropH };
+    const frameless = !!cfg.frameless;
+    if (frameless) applyFramelessLayoutOpts(layoutOpts, meta.width, meta.height);
+    return { frame: frame, rot: rot, frameless: frameless, layout: computeLayout(meta, layoutOpts) };
   }
 
   function captionColors(textStyle) {
@@ -2209,8 +2235,7 @@
   //   - rotation: degrees clockwise; flipH: horizontal mirror
   //   - blend   : enum → returned pre-translated to a globalCompositeOperation
   // The returned rect's x/y is the top-left of the UNROTATED drawImage box;
-  // the caller applies rotation + flipH around the box center, identically
-  // in clientRender.js and worker.js. A legacy { position } object is still
+  // the caller applies rotation + flipH around the box center. A legacy { position } object is still
   // tolerated (mapped via legacyAnchorCenter) for un-migrated round-trips.
   function customLogoRect(layout, customLogo, imgAspect) {
     if (!customLogo || !customLogo.data || !(customLogo.scale > 0)) return null;
@@ -2413,7 +2438,7 @@
     registerFrame: registerFrame,
     resolveFrame: resolveFrame,
     resolveRenderParams: resolveRenderParams,
-    applyFramelessLayoutOpts: applyFramelessLayoutOpts,
+    buildLayout: buildLayout,
     collectFrameCfgDefaults: collectFrameCfgDefaults,
     collectFrameCfgKeys: collectFrameCfgKeys,
     captionColors: captionColors,

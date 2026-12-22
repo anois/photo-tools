@@ -9,7 +9,7 @@
  * 1.6.0+ — 4 user-controllable knobs:
  *   slab    — bottom strip depth in base-1440 px (60–360, default 240).
  *             Override flows into layoutOpts.extraBottom in
- *             clientRender.js / worker.js before computeLayout.
+ *             R.buildLayout.
  *   tint    — bg paper color enum 'pure' | 'cream' | 'aged'. Applied at
  *             resolveRenderParams time via bg.color override.
  *   stamp   — toggle date stamp on slab (bottom-right, mono cream-cream).

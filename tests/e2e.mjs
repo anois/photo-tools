@@ -66,6 +66,17 @@ export default async function e2e(ctx) {
         await sleep(500);
         check('first visit does not reload itself', await page.eval('window.__sameDocument === true'),
           'photos imported in the first seconds would be lost');
+        // Forgotten in the service worker's list: missing offline. Without the
+        // release number: old and new files get mixed after an update.
+        const [, version] = fs.readFileSync(path.join(ctx.headDir, 'CHANGELOG.md'), 'utf8').match(/^## (\S+)/m);
+        const bad = await page.eval(`(async () => {
+          const cache = await caches.open('phototools-shell-${version}');
+          const cached = (await cache.keys()).map((r) => r.url);
+          const loaded = [...document.querySelectorAll('script[src], link[rel=stylesheet]')].map((e) => e.src || e.href)
+            .filter((u) => u.startsWith(location.origin));
+          return [...loaded.filter((u) => !u.endsWith('?v=${version}') || !cached.includes(u)), ...loaded.length ? [] : ['nothing loaded']];
+        })()`);
+        check('the service worker keeps every file of this release', !bad.length, bad.join(', '));
       }
       await page.eval(`import('/t/adapter.mjs').then((m) => m.adapt(window).ready()).then((a) => { window.__app = a; })`);
 

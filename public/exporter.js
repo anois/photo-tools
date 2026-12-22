@@ -41,19 +41,6 @@
     return out;
   }
 
-  // Pull a numeric { lat, lng } from cfg.exif when both fields are populated;
-  // null otherwise. Forwarded to reattachExif so user-provided GPS lands in
-  // the output JPEG's GPS IFD even when the source had no EXIF at all.
-  function readGpsOverride(cfg) {
-    const ovr = cfg && cfg.exif;
-    if (!ovr) return null;
-    if (ovr.latitude == null || ovr.longitude == null) return null;
-    const lat = Number(ovr.latitude);
-    const lng = Number(ovr.longitude);
-    if (!isFinite(lat) || !isFinite(lng)) return null;
-    return { lat, lng };
-  }
-
   const toFile = (blob, name) => new File([blob], name, { type: blob.type });
 
   // Single-photo export, main thread (renderFinal already uses GPU canvas).
@@ -100,17 +87,11 @@
     }
   }
 
-  // An older service worker answers from its own cache, so without a version in
-  // the URL a new page could get an old worker, one that ignores newer options
-  // such as leaving out the location. Same string in service-worker.js; bump
-  // both when worker.js changes.
-  const WORKER_URL = 'worker.js?v=1.17.0';
-
   function makePool(assets) {
     const workers = [];
     try {
       for (let i = 0; i < POOL_SIZE; i++) {
-        workers.push({ worker: new Worker(WORKER_URL), job: null, ready: false, dead: false });
+        workers.push({ worker: new Worker('worker.js' + CR.VERSION_QUERY), job: null, ready: false, dead: false });
       }
     } catch {
       for (const w of workers) w.worker.terminate();
@@ -184,7 +165,7 @@
     const blob = await CR.renderFinal({
       ...toJob(e), logos: assets.logos, fontFaceCss: assets.fontFaceCss
     });
-    return ExifIO.reattachExif(e.file, blob, readGpsOverride(e.cfg), e.cfg.metadata);
+    return ExifIO.reattachExif(e.file, blob, e.cfg);
   }
 
   // Runs every entry through the worker pool, at most POOL_SIZE at a time.

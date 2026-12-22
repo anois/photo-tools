@@ -5335,11 +5335,11 @@ checkChangelogBadge();
 // Precaches the SPA shell so the app loads instantly + works offline. The
 // SW is at public/service-worker.js so its scope is the deploy root.
 //
-// Upgrade flow: when the page detects a new SW has reached `installed` and
-// is waiting (i.e., a deploy happened since last visit), we surface a
-// non-intrusive banner asking the user to refresh — beats silently swapping
-// running code mid-session. Click → message {type:'SKIP_WAITING'} → SW
-// activates → controllerchange fires → page reloads.
+// Upgrade flow: pages come network-first, so after a deploy a fresh page already
+// runs the new files while the new SW still waits. That SW takes over at once,
+// nothing needs reloading. A page that was open before the deploy gets a banner
+// instead, since reloading loses the imported photos. Click → SKIP_WAITING → the
+// SW activates → controllerchange → reload.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
@@ -5353,13 +5353,13 @@ if ('serviceWorker' in navigator) {
       });
       // A SW can already be in `waiting` at registration time if the user
       // closed the tab during a previous update window — surface that too.
-      if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner(reg.waiting);
+      if (reg.waiting && navigator.serviceWorker.controller) onUpdateReady(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const newer = reg.installing;
         if (!newer) return;
         newer.addEventListener('statechange', () => {
           if (newer.state === 'installed' && navigator.serviceWorker.controller) {
-            showUpdateBanner(newer);
+            onUpdateReady(newer);
           }
         });
       });
@@ -5376,6 +5376,12 @@ if ('serviceWorker' in navigator) {
 }
 
 let updateRequested = false;
+async function onUpdateReady(waitingSw) {
+  const mine = 'phototools-shell-' + CR.VERSION_QUERY.replace('?v=', '');
+  const caught = (await caches.keys()).filter((k) => k.startsWith('phototools-shell-')).pop() === mine;
+  if (caught) waitingSw.postMessage({ type: 'SKIP_WAITING' });
+  else showUpdateBanner(waitingSw);
+}
 function showUpdateBanner(waitingSw) {
   const banner = document.getElementById('update-banner');
   if (!banner) return;
@@ -6576,28 +6582,9 @@ function stageRoom(stage) {
   function computeComposeLayout(stageW, stageH) {
     const cfg = COMPOSE.cfg;
     if (!cfg || !COMPOSE.bm) return null;
-    const frame = R.resolveFrame(cfg.frame);
-    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-    const safe = R.inscribedSafeArea(COMPOSE.bm, rot);
+    const { rot, layout } = R.buildLayout(COMPOSE.bm, { ...cfg, frameless: false }, { customScale: COMPOSE_SCALE_REST });
     const cropW = cfg.crop && cfg.crop.w > 0 ? cfg.crop.w : 1;
     const cropH = cfg.crop && cfg.crop.h > 0 ? cfg.crop.h : 1;
-    const meta = { width: safe.w * cropW, height: safe.h * cropH };
-    const layoutOpts = {
-      aspect: cfg.aspect,
-      padding: cfg.padding,
-      captionHeight: cfg.captionHeight,
-      ...frame.layout,
-      customScale: COMPOSE_SCALE_REST
-    };
-    if (cfg.instaxSlab != null && cfg.frame === 'instax') layoutOpts.extraBottom = Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
-    if (cfg.radiusOverride != null) layoutOpts.radiusOverride = cfg.radiusOverride;
-    if (cfg.captionForceOverlay) layoutOpts.captionForceOverlay = true;
-    if (cfg.captionOverlayTextLift != null) layoutOpts.captionOverlayTextLift = cfg.captionOverlayTextLift;
-    if (cfg.paddingTop != null) layoutOpts.paddingTop = cfg.paddingTop;
-    if (cfg.paddingRight != null) layoutOpts.paddingRight = cfg.paddingRight;
-    if (cfg.paddingBottom != null) layoutOpts.paddingBottom = cfg.paddingBottom;
-    if (cfg.paddingLeft != null) layoutOpts.paddingLeft = cfg.paddingLeft;
-    const layout = R.computeLayout(meta, layoutOpts);
 
     // Scene scale: fit canvas into stage with margin. Account for the ghost
     // potentially extending beyond canvas when crop < 1 (we want the full

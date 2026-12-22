@@ -52,7 +52,7 @@ async function job(app, c, name = 'photo.jpg') {
   for (const k of ['customLogo', 'customBg']) if (cfg[k]) cfg[k].data = p[cfg[k].data] || cfg[k].data;
   return {
     file: file(p[c.photo || 'wide'], name), cfg, normExif: app.normalizeExif(c.exif || EXIF),
-    partnerFiles: p.partners.slice(0, PARTNERS[cfg.collage?.layout] || 0).map((b, i) => file(b, `p${i}.jpg`))
+    partnerFiles: p.partners.slice(0, PARTNERS[cfg.collage?.layout] || 0).map((b, i) => c.emptyCells ? null : file(b, `p${i}.jpg`))
   };
 }
 

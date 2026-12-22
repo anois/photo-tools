@@ -8,11 +8,13 @@
  *
  * Both libraries are vendored under public/vendor/ and exposed as globals
  * (`exifr` and `piexif`) by their UMD wrappers. No build step.
+ *
+ * worker.js imports this file as well (without exifr: it only writes).
  */
 (function () {
   'use strict';
 
-  const R = window.PhotoRender;
+  const R = self.PhotoRender;
 
   // exifr options. `makerNote: true` is **required** for several phone
   // brands that hide focal/aperture/shutter inside the MakerNote segment
@@ -49,7 +51,7 @@
   async function parseExif(file) {
     let raw = {};
     try {
-      raw = await window.exifr.parse(file, EXIFR_OPTS) || {};
+      raw = await self.exifr.parse(file, EXIFR_OPTS) || {};
     } catch (err) {
       console.info('[exif] parse threw for', file.name, err);
       raw = {};
@@ -66,15 +68,6 @@
 
   // Read the JPEG bytes once, return as a binary string suitable for piexif.
   // piexifjs predates ArrayBuffer support and works on raw Latin-1 strings.
-  function fileToBinaryString(file) {
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = reject;
-      r.readAsBinaryString(file);
-    });
-  }
-
   function blobToBinaryString(blob) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
@@ -90,45 +83,44 @@
     return new Blob([buf], { type: mime });
   }
 
-  // Build a piexif GPS IFD from decimal-degree coordinates. Lat ref is N for
-  // non-negative, S otherwise; same for E/W on longitude. piexif's helper
-  // converts the absolute decimal value to the [[d,1],[m,1],[s,100]] DMS
+  // The GPS IFD for a typed location, null unless both numbers are there. Lat
+  // ref is N for non-negative, S otherwise; same for E/W on longitude. piexif's
+  // helper converts the absolute decimal value to the [[d,1],[m,1],[s,100]] DMS
   // rational tuple required by the EXIF spec.
-  function buildGpsIfd(lat, lng) {
-    const piexif = window.piexif || (typeof self !== 'undefined' ? self.piexif : null);
-    if (!piexif) return null;
+  function gpsOverride(exif) {
+    if (!exif || exif.latitude == null || exif.longitude == null) return null;
+    const lat = Number(exif.latitude), lng = Number(exif.longitude);
     if (!isFinite(lat) || !isFinite(lng)) return null;
-    const G = piexif.GPSIFD;
-    const ifd = {};
-    ifd[G.GPSLatitudeRef] = lat >= 0 ? 'N' : 'S';
-    ifd[G.GPSLatitude] = piexif.GPSHelper.degToDmsRational(lat);
-    ifd[G.GPSLongitudeRef] = lng >= 0 ? 'E' : 'W';
-    ifd[G.GPSLongitude] = piexif.GPSHelper.degToDmsRational(lng);
-    return ifd;
+    const { GPSIFD: G, GPSHelper } = self.piexif;
+    return {
+      [G.GPSLatitudeRef]: lat >= 0 ? 'N' : 'S',
+      [G.GPSLatitude]: GPSHelper.degToDmsRational(lat),
+      [G.GPSLongitudeRef]: lng >= 0 ? 'E' : 'W',
+      [G.GPSLongitude]: GPSHelper.degToDmsRational(lng)
+    };
   }
 
   // Pull EXIF from the original File and inject it into an already-encoded
   // JPEG blob (the GPU-rendered export). PNG output skips this — browsers
   // don't write EXIF chunks for PNG and piexifjs is JPEG-only.
   //
-  // gpsOverride (optional): { lat, lng } decimal degrees. When present, the
-  // GPS IFD is replaced with these coords — including for sources that had
-  // no EXIF at all (we synthesize a fresh segment so the user-provided GPS
-  // still makes it into the export).
-  // metadata: 'keep' (default) | 'noGps' (all but the location) | 'none'.
-  // worker.js carries a copy of this function; change both.
-  async function reattachExif(sourceFile, outputBlob, gpsOverride, metadata) {
+  // cfg.exif.latitude / longitude: when both are set they replace the GPS IFD,
+  // including for sources that had no EXIF at all (we synthesize a fresh
+  // segment so a typed location still makes it into the export).
+  // cfg.metadata: 'keep' (default) | 'noGps' (all but the location) | 'none'.
+  async function reattachExif(sourceFile, outputBlob, cfg) {
+    const { metadata } = cfg;
     if (outputBlob.type !== 'image/jpeg' || metadata === 'none') return outputBlob;
-    if (metadata === 'noGps') gpsOverride = null;
+    const gps = metadata === 'noGps' ? null : gpsOverride(cfg.exif);
     let exifObj = null;
     try {
-      const srcBin = await fileToBinaryString(sourceFile);
-      exifObj = window.piexif.load(srcBin);
+      const srcBin = await blobToBinaryString(sourceFile);
+      exifObj = self.piexif.load(srcBin);
     } catch {
       // Source had no parseable EXIF; fall through and synthesize an empty
       // shell only if there's an override worth writing.
     }
-    if (!exifObj && !gpsOverride) return outputBlob;
+    if (!exifObj && !gps) return outputBlob;
     if (!exifObj) exifObj = { '0th': {}, 'Exif': {}, 'GPS': {} };
     // Drop the thumbnail to keep output JPEG slim — original thumb refers
     // to the un-framed image and is now misleading.
@@ -140,23 +132,20 @@
     // tag would tell viewers to rotate the already-rotated pixels — a
     // double rotation that surfaces as portraits coming out landscape.
     // 274 is piexif.ImageIFD.Orientation; using the literal avoids a
-    // window.piexif lookup on every export.
+    // piexif lookup on every export.
     if (!exifObj['0th']) exifObj['0th'] = {};
     exifObj['0th'][274] = 1;
     if (metadata === 'noGps') exifObj.GPS = {};
-    if (gpsOverride) {
-      const gpsIfd = buildGpsIfd(Number(gpsOverride.lat), Number(gpsOverride.lng));
-      if (gpsIfd) exifObj.GPS = gpsIfd;
-    }
+    if (gps) exifObj.GPS = gps;
     let exifBin;
     try {
-      exifBin = window.piexif.dump(exifObj);
+      exifBin = self.piexif.dump(exifObj);
     } catch {
       return outputBlob;
     }
     try {
       const outBin = await blobToBinaryString(outputBlob);
-      const merged = window.piexif.insert(exifBin, outBin);
+      const merged = self.piexif.insert(exifBin, outBin);
       return binaryStringToBlob(merged, 'image/jpeg');
     } catch {
       return outputBlob;
@@ -199,7 +188,7 @@
 
   function buildExifObjFromParsed(raw) {
     if (!raw) raw = {};
-    const piexif = window.piexif;
+    const piexif = self.piexif;
     const I = piexif.ImageIFD, E = piexif.ExifIFD;
     const exifObj = { '0th': {}, 'Exif': {}, 'GPS': {} };
 
@@ -237,15 +226,15 @@
   // along the way returns the input JPEG unchanged.
   async function injectExifFromHeic(heicFile, jpegBlob) {
     try {
-      const raw = await window.exifr.parse(heicFile, EXIFR_OPTS) || {};
+      const raw = await self.exifr.parse(heicFile, EXIFR_OPTS) || {};
       const exifObj = buildExifObjFromParsed(raw);
       // Don't bother writing a segment if we found nothing worth writing.
       const has = Object.keys(exifObj['0th']).length > 1   // >1 because Orientation is always set
                || Object.keys(exifObj.Exif).length > 0;
       if (!has) return jpegBlob;
-      const exifBin = window.piexif.dump(exifObj);
+      const exifBin = self.piexif.dump(exifObj);
       const outBin = await blobToBinaryString(jpegBlob);
-      const merged = window.piexif.insert(exifBin, outBin);
+      const merged = self.piexif.insert(exifBin, outBin);
       return binaryStringToBlob(merged, 'image/jpeg');
     } catch (err) {
       console.warn('[exif] HEIC injection failed', err);
@@ -253,5 +242,5 @@
     }
   }
 
-  window.ExifIO = { parseExif, reattachExif, injectExifFromHeic, slimRaw };
+  self.ExifIO = { parseExif, reattachExif, injectExifFromHeic, slimRaw };
 })();

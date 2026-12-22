@@ -1,6 +1,6 @@
 {
   "name": "photo-tools",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Frosted-glass photo framing SPA — pure frontend, browser GPU pipeline",
   "private": true,
   "type": "commonjs",
@@ -25,6 +25,7 @@
     "build": "npm run build-logos && npm run build-fonts",
     "build-logos": "node scripts/build-logos.js",
     "build-fonts": "node scripts/build-fonts.js",
+    "set-version": "node scripts/set-version.js",
     "fetch-logos": "bash scripts/fetch-logos.sh"
   },
   "engines": {

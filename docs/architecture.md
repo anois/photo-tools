@@ -37,7 +37,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`) | live UI preview while the user adjusts sliders |
 | `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-resolution export, returns a Blob |
 
-Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); `compose()` is mirrored there. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG seals. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
+Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG seals. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
 
 Browser GPU does the heavy lifting:
 
@@ -206,13 +206,13 @@ The lazy load means non-HEIC users never download the wasm bundle.
 The app is installable to home screen and runs offline after the first visit. Two pieces:
 
 - [`public/manifest.json`](../public/manifest.json) declares app metadata (name, icons, theme color, standalone display). Uses `.json` extension deliberately — Aliyun OSS's default MIME map doesn't include `.webmanifest`
-- [`public/service-worker.js`](../public/service-worker.js) runs a two-strategy fetch handler: **navigation requests go network-first** (returning users see the latest deploy in one round-trip; cache only kicks in offline), **assets go stale-while-revalidate** (cache-first paint, refresh in the background, next visit picks up new bytes). On `activate` it purges older caches whose names don't match the current `CACHE_VERSION`
+- [`public/service-worker.js`](../public/service-worker.js) serves pages network-first and the app's scripts and stylesheets cache-first. Their URLs carry the release number (`app.js?v=1.18.0`), so an update always loads as a whole. On localhost everything is network-first.
 
-Precached: `index.html`, every `.js` / `.css` shipped, vendored libs (exifr, piexif, jszip), `fonts.css`, `logos.json`, `logo.svg`, the manifest itself. Not precached: `vendor/libheif-bundle.js` (~1.2 MB) and the leaflet / aws4fetch lazy shims — most users never touch HEIC / GPS-pick / cloud, so they're cached opportunistically on first fetch.
+Precached: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog. Not precached: `vendor/libheif-bundle.js` (~1.2 MB) and the leaflet / aws4fetch lazy shims, which are cached on first use.
 
-Cache layering: the SW always fetches with `{cache: 'reload'}` so its refreshes go straight to origin and bypass the HTTP cache layer above. The SW.js itself is registered with `{updateViaCache: 'none'}` so a deploy + `CACHE_VERSION` bump reaches users within minutes, not days.
+`npm run set-version <x.y.z>` writes the release number to every place that needs it; a change that ships without a new number does not reach returning users.
 
-When a new SW is detected `installed` and waiting, `app.js` surfaces the `#update-banner` ("New version available · Refresh"). Click → `waitingSw.postMessage({type:'SKIP_WAITING'})` → SW activates → `controllerchange` → page reloads cleanly on the new shell.
+A page opened after a deploy already runs the new release. One that was open before shows the `#update-banner` ("New version available · Refresh") and reloads only when asked.
 
 ## Cloud module (S3-compatible)
 
@@ -237,7 +237,7 @@ The most common failure mode is CORS misconfiguration on the bucket (browser fet
 
 1. Create `public/frames/<slug>.js` — an IIFE that calls `PhotoRender.registerFrame('<slug>', { bg, textStyle, layout, shadowDefault })`. Copy any existing file under that directory as a starting point.
 2. Add a `<script src="frames/<slug>.js">` tag to `public/index.html`, immediately after the existing frame scripts and before `exifio.js`.
-3. Add the same path to `worker.js`'s `importScripts(...)` and to `service-worker.js`'s `PRECACHE` array, then bump `CACHE_VERSION` so existing PWA installs pick up the new shell.
+3. Add the same path to the list in `worker.js` and to `VERSIONED` in `service-worker.js`, then run `npm run set-version <next version>`.
 4. Add `<script src="public/frames/<slug>.js">` to `smoke.html` so the regression page can render fixtures using the new frame.
 5. Add a `<button data-val="<slug>">` to `<div id="frame-seg">` in `public/index.html` and a `frame.styles.<slug>` entry to both locales in `public/i18n.js`.
 

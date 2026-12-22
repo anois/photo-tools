@@ -5,11 +5,18 @@
  * setting drives scale). Browser Canvas2D operations are GPU-accelerated by
  * default — that's the "use GPU" of this app: blur via ctx.filter, scaled
  * drawImage, alpha compositing, and toBlob encoding all happen on GPU.
+ *
+ * worker.js imports this file too, so batch exports are drawn by the same
+ * code: no `window` or `document` at load time, and images are loaded through
+ * the `io` argument (see pageIo).
  */
 (function () {
   'use strict';
 
-  const R = window.PhotoRender;
+  const R = self.PhotoRender;
+  // '?v=1.18.0' as this file was loaded with, '' without. Files requested later
+  // get the same, so a page never mixes files of two releases.
+  const VERSION_QUERY = self.document ? new URL(document.currentScript.src).search : '';
   const PREVIEW_SCALE = 0.5;
   const PREVIEW_MAX_EDGE = 1440;   // long-edge cap for the bitmap used by the preview path
 
@@ -249,23 +256,8 @@
     ctx.restore();
   }
 
-  function pathRoundRect(ctx, x, y, w, h, r) {
-    if (ctx.roundRect) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      return;
-    }
-    const rr = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y,     x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x,     y + h, rr);
-    ctx.arcTo(x,     y + h, x,     y,     rr);
-    ctx.arcTo(x,     y,     x + w, y,     rr);
-    ctx.closePath();
-  }
   function clipRoundRect(ctx, x, y, w, h, r) {
-    pathRoundRect(ctx, x, y, w, h, r);
+    R.pathRoundRect(ctx, x, y, w, h, r);
     ctx.clip();
   }
 
@@ -329,10 +321,23 @@
     ctx.drawImage(bm, -bm.width / 2, -bm.height / 2);
   }
 
+  // How compose() gets its images on the page: decoded once and kept in the
+  // caches above, so done() must not close them. An image that can't be decoded
+  // is left out of the picture. worker.js has its own version.
+  const pageIo = {
+    svg: (svg, key) => svgToImage(svg, key).catch((err) => {
+      console.warn('[render] caption / badge could not be decoded:', err);
+      return null;
+    }),
+    seal: (customLogo) => decodeCustomLogo(customLogo.data),
+    bg: (customBg) => decodeCustomBg(customBg.data),
+    done() {}
+  };
+
   // Core compose: draws the bg + foreground + caption on the given canvas
-  // sized to layout.canvas.W × layout.canvas.H. Used by both preview and
-  // export entry points.
-  async function compose(canvas, args) {
+  // sized to layout.canvas.W × layout.canvas.H. Preview, single export and
+  // batch export all end up here.
+  async function compose(canvas, args, io) {
     const { bitmap, layout, params, captionSvg } = args;
     const W = layout.canvas.W, H = layout.canvas.H;
     canvas.width = W;
@@ -344,7 +349,7 @@
     // image becomes the bg source instead of the photo itself. Decoded
     // lazily by decodeCustomBg (cached) so re-renders don't re-decode.
     const customBgBm = (params.bg.type === 'frosted' && args.customBg && args.customBg.data)
-      ? await decodeCustomBg(args.customBg.data)
+      ? await io.bg(args.customBg)
       : null;
     // ─── Background ──────────────────────────────────────────────────────
     // bg cache is bypassed entirely when customBg is set — caching the
@@ -377,6 +382,7 @@
         ctx.fillRect(0, 0, W, H);
       }
       drawGrain(ctx, W, H, params.bg.grainOpacity, layout.scale);
+      if (customBgBm) io.done(customBgBm);
     } else {
       ctx.fillStyle = params.bg.color;
       ctx.fillRect(0, 0, W, H);
@@ -414,7 +420,7 @@
       ctx.shadowOffsetY = params.shadow.offsetY * layout.scale;
       ctx.fillStyle = '#000';
       if (clipFn) clipFn(ctx, layout.fgLeft, layout.fgTop, layout.fgW, layout.fgH);
-      else        pathRoundRect(ctx, layout.fgLeft, layout.fgTop, layout.fgW, layout.fgH, layout.radius);
+      else        R.pathRoundRect(ctx, layout.fgLeft, layout.fgTop, layout.fgW, layout.fgH, layout.radius);
       ctx.fill();
       ctx.restore();
     }
@@ -440,9 +446,8 @@
     // ─── Frame fx hook (pixel effects — e.g. halftone screening) ─────────
     // Runs on the composed foreground region AFTER the photo/collage cells
     // and BEFORE caption / top badge / decorate / seal, so text and stamps
-    // stay crisp solid ink over the processed pixels. Mirrored in worker.js
-    // (same discipline as decorate). Hooks must be DOM-free: OffscreenCanvas
-    // + ctx primitives only.
+    // stay crisp solid ink over the processed pixels. Hooks also run in the
+    // export workers: OffscreenCanvas + ctx primitives only, no DOM.
     if (args.frame && typeof args.frame.fx === 'function') {
       ctx.save();
       try { args.frame.fx(ctx, layout, args); }
@@ -455,15 +460,8 @@
     // that paints destructively over the caption zone (slide-mount's
     // tile-pattern leather fill) can re-stamp the caption on top with
     // its own treatment. Non-destructive decorate hooks ignore it.
-    let captionImg = null;
-    if (captionSvg) {
-      try {
-        captionImg = await svgToImage(captionSvg, args.captionKey);
-        ctx.drawImage(captionImg, 0, 0);
-      } catch (err) {
-        console.warn('[render] caption rasterize failed:', err);
-      }
-    }
+    const captionImg = captionSvg ? await io.svg(captionSvg, args.captionKey, W, H) : null;
+    if (captionImg) ctx.drawImage(captionImg, 0, 0);
     args.captionImg = captionImg;
 
     // ─── Top-of-frame badge (cfg.topTemplate) ────────────────────────────
@@ -473,15 +471,8 @@
     // Stash the rasterized bitmap on `args` for the same reason as
     // captionImg: a destructive decorate hook (slide-mount's leather
     // tile fill) can re-stamp it on top with its own treatment.
-    let topBadgeImg = null;
-    if (args.topBadgeSvg) {
-      try {
-        topBadgeImg = await svgToImage(args.topBadgeSvg, null);
-        ctx.drawImage(topBadgeImg, 0, 0);
-      } catch (err) {
-        console.warn('[render] top badge rasterize failed:', err);
-      }
-    }
+    const topBadgeImg = args.topBadgeSvg ? await io.svg(args.topBadgeSvg, null, W, H) : null;
+    if (topBadgeImg) ctx.drawImage(topBadgeImg, 0, 0);
     args.topBadgeImg = topBadgeImg;
 
     // ─── Frame decorate hook (passe-partout, sprocket holes, etc.) ───────
@@ -494,14 +485,16 @@
       catch (err) { console.warn('[render] frame.decorate failed:', err); }
       ctx.restore();
     }
+    if (captionImg) io.done(captionImg);
+    if (topBadgeImg) io.done(topBadgeImg);
 
     // ─── Custom seal overlay (drawn last; free-placed over the WHOLE canvas —
     //     photo OR frame margin / border / caption — so NOT clipped to fg).
     //     Transform order: translate→rotate→flipH→draw-centered. save/restore
     //     resets globalCompositeOperation + alpha + transform (blend can't
-    //     leak into later draws). Mirror this block byte-for-byte in worker.js. ─
+    //     leak into later draws). ─
     if (args.customLogo && args.customLogo.data) {
-      const bm = await decodeCustomLogo(args.customLogo.data);
+      const bm = await io.seal(args.customLogo, layout);
       if (bm) {
         const bw = bm.naturalWidth  || bm.width;
         const bh = bm.naturalHeight || bm.height;
@@ -516,53 +509,15 @@
           ctx.drawImage(bm, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
           ctx.restore();
         }
+        io.done(bm);
       }
     }
   }
 
   function buildLayoutAndCaption(bitmap, cfg, normExif, opts) {
-    const frame = R.resolveFrame(cfg.frame);
+    const { frame, rot, frameless, layout } = R.buildLayout(bitmap, cfg,
+      opts.quality ? { quality: opts.quality } : { customScale: opts.customScale });
     const params = R.resolveRenderParams(frame, cfg);
-    const layoutOpts = {
-      aspect: cfg.aspect,
-      padding: cfg.padding,
-      captionHeight: cfg.captionHeight,
-      ...frame.layout
-    };
-    // cfg-level overrides win over frame.layout — these are user/preset
-    // knobs (radius slider, "caption inside photo" toggle, factory preset
-    // application) that intentionally override frame defaults.
-    if (cfg.radiusOverride != null)   layoutOpts.radiusOverride     = cfg.radiusOverride;
-    if (cfg.captionForceOverlay)      layoutOpts.captionForceOverlay = true;
-    if (cfg.captionOverlayTextLift != null) layoutOpts.captionOverlayTextLift = cfg.captionOverlayTextLift;
-    // Instax slab (1.6.0+) — overrides frame.layout.extraBottom when the
-    // user has dialed cfg.instaxSlab. Only meaningful for instax frame
-    // (other frames don't read extraBottom from this path).
-    if (cfg.instaxSlab != null && cfg.frame === 'instax') layoutOpts.extraBottom = Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
-    // Per-edge padding overrides — Compose-mode user dialing. Each null
-    // falls through to scalar `padding` + frame boosts; non-null wins.
-    if (cfg.paddingTop != null)    layoutOpts.paddingTop    = cfg.paddingTop;
-    if (cfg.paddingRight != null)  layoutOpts.paddingRight  = cfg.paddingRight;
-    if (cfg.paddingBottom != null) layoutOpts.paddingBottom = cfg.paddingBottom;
-    if (cfg.paddingLeft != null)   layoutOpts.paddingLeft   = cfg.paddingLeft;
-    if (opts.customScale != null) layoutOpts.customScale = opts.customScale;
-    if (opts.quality)             layoutOpts.quality     = opts.quality;
-    // Rotation + crop pre-image: cfg.crop is normalized in the rotation-
-    // dependent inscribed safe area (the largest rect inside the rotated
-    // source — see R.inscribedSafeArea). Layout uses crop × safe area so
-    // the foreground rect aspect tracks what the user will actually see,
-    // including the rotation-induced zoom-in at non-axis-aligned angles.
-    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-    const safe = R.inscribedSafeArea(bitmap, rot);
-    const cropW = cfg.crop && cfg.crop.w > 0 ? cfg.crop.w : 1;
-    const cropH = cfg.crop && cfg.crop.h > 0 ? cfg.crop.h : 1;
-    const meta = { width: safe.w * cropW, height: safe.h * cropH };
-    // Frameless mode (cfg.frameless): the canvas IS the photo — no padding,
-    // caption, badge, decoration, or shadow. Layout opts rewritten by the
-    // shared helper (single source of truth; worker.js mirrors this call).
-    const frameless = !!cfg.frameless;
-    if (frameless) R.applyFramelessLayoutOpts(layoutOpts, meta.width, meta.height);
-    const layout = R.computeLayout(meta, layoutOpts);
     const effectiveTextStyle = layout.caption.placement === 'overlay' ? 'light' : frame.textStyle;
     // frame.noCaption (halftone): the frame renders no EXIF caption at all —
     // template / caption knobs are inert while it's active. Frameless skips
@@ -595,10 +550,10 @@
       : null;
     return {
       layout, params, captionSvg, captionKey, topBadgeSvg, frame, normExif,
-      frameless: frameless,
+      frameless,
       customLogo: cfg.customLogo || null,
       customBg: cfg.customBg || null,
-      collage: collage,
+      collage,
       rotation: rot,
       crop: cfg.crop || null
     };
@@ -608,12 +563,12 @@
   // ImageBitmap (long edge ≤ PREVIEW_MAX_EDGE) so blur + drawImage stay fast
   // even on multi-MB native originals.
   async function renderPreview(canvas, args) {
-    const { file, cfg, normExif, logos, fontFaceCss, partnerFiles } = args;
+    const { file, cfg, normExif, logos, fontFaceCss } = args;
     if (!file) {
       canvas.width = 1; canvas.height = 1;
       return;
     }
-    const bitmap = await loadBitmap(file, PREVIEW_MAX_EDGE);
+    const [bitmap, partnerBms] = await loadPhotos(args, (f) => loadBitmap(f, PREVIEW_MAX_EDGE));
     // customScale override — Compose-mode dragging passes a smaller value
     // (0.2-ish) so the canvas is ~1/6 the pixel area, drops render time
     // from ~50-80ms to ~10ms for smooth 60fps drag feedback. cfg values
@@ -627,52 +582,55 @@
     const built = buildLayoutAndCaption(bitmap, cfg, normExif, {
       customScale: useScale, fontFaceCss, logos, cacheCaption: !args.transient
     });
-    let bitmaps = null;
-    if (built.collage && Array.isArray(partnerFiles) && partnerFiles.length) {
-      const partnerBms = await Promise.all(partnerFiles.map((f) =>
-        f ? loadBitmap(f, PREVIEW_MAX_EDGE).catch(() => null) : null
-      ));
-      bitmaps = [bitmap, ...partnerBms];
-    }
-    await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built });
+    const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
+    await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built }, pageIo);
   }
 
-  // Final export — renders to an OffscreenCanvas at the requested quality
-  // and returns a Blob (JPEG or PNG). Caller is responsible for re-attaching
-  // EXIF (via ExifIO.reattachExif) and triggering download.
-  async function renderFinal(args) {
-    const { file, cfg, normExif, logos, fontFaceCss, format, quality, partnerFiles } = args;
-    const bitmap = await loadBitmap(file);   // full-resolution
-    const built = buildLayoutAndCaption(bitmap, cfg, normExif, {
-      quality: quality || 'standard', fontFaceCss, logos
-    });
-    let bitmaps = null;
-    if (built.collage && Array.isArray(partnerFiles) && partnerFiles.length) {
-      const partnerBms = await Promise.all(partnerFiles.map((f) =>
-        f ? loadBitmap(f).catch(() => null) : null
-      ));
-      bitmaps = [bitmap, ...partnerBms];
-    }
+  // Full-size render of decoded photos → JPEG or PNG Blob, without EXIF (see
+  // ExifIO.reattachExif). partnerBms: the other photos of a collage, null where
+  // one is missing. Runs on the page and in the export workers.
+  async function renderBitmaps(bitmap, partnerBms, job, io) {
+    const { cfg, normExif, logos, fontFaceCss, format } = job;
+    const quality = job.quality || 'standard';
+    const built = buildLayoutAndCaption(bitmap, cfg, normExif, { quality, fontFaceCss, logos });
+    const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
+    const { W, H } = built.layout.canvas;
     const canvas = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(built.layout.canvas.W, built.layout.canvas.H)
-      : Object.assign(document.createElement('canvas'), { width: built.layout.canvas.W, height: built.layout.canvas.H });
-    await compose(canvas, { bitmap, bitmaps, ...built });
-    const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+      ? new OffscreenCanvas(W, H)
+      : Object.assign(document.createElement('canvas'), { width: W, height: H });
+    await compose(canvas, { bitmap, bitmaps, ...built }, io);
+    const type = format === 'png' ? 'image/png' : 'image/jpeg';
     const q = quality === 'original' ? 0.98 : quality === 'high' ? 0.95 : 0.92;
-    if (canvas.convertToBlob) return canvas.convertToBlob({ type: mime, quality: q });
-    return new Promise((resolve) => canvas.toBlob(resolve, mime, q));
+    if (canvas.convertToBlob) return canvas.convertToBlob({ type, quality: q });
+    return new Promise((resolve) => canvas.toBlob(resolve, type, q));
+  }
+
+  // Loads every photo of a job with load(file). A partner that is missing or
+  // can't be decoded leaves its cell empty.
+  function loadPhotos({ file, cfg, partnerFiles }, load) {
+    const partners = cfg.collage ? partnerFiles || [] : [];
+    return Promise.all([
+      load(file),
+      Promise.all(partners.map((f) => f ? load(f).catch(() => null) : null))
+    ]);
+  }
+
+  // Full-size export on the page.
+  async function renderFinal(job) {
+    const [bitmap, partnerBms] = await loadPhotos(job, (f) => loadBitmap(f));
+    return renderBitmaps(bitmap, partnerBms, job, pageIo);
   }
 
   // Boot helper: fetch logos.json + fonts.css concurrently.
   async function loadAssets() {
     const [lj, fc] = await Promise.all([
-      fetch('logos.json').then((r) => r.json()),
-      fetch('fonts.css').then((r) => r.text())
+      fetch('logos.json' + VERSION_QUERY).then((r) => r.json()),
+      fetch('fonts.css' + VERSION_QUERY).then((r) => r.text())
     ]);
     return { logos: lj, fontFaceCss: fc };
   }
 
-  window.ClientRender = {
-    renderPreview, renderFinal, loadBitmap, loadAssets
+  self.ClientRender = {
+    renderPreview, renderFinal, renderBitmaps, loadPhotos, loadBitmap, loadAssets, VERSION_QUERY
   };
 })();

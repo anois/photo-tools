@@ -73,6 +73,7 @@ on(['frosted-noir', 'film-35', 'halftone'], 'frameless', { frameless: true });
 add('frameless-all', { frame: 'halftone', frameless: true, crop, rotation: 7.5, customLogo: SEAL });
 
 for (const layout of ['h2', 'v2', 'h3', 'v3', '2x2']) on(['frosted-noir', 'torn'], `collage-${layout}`, { collage: { layout } });
+add('collage-empty', { collage: { layout: 'h3' } }, { emptyCells: true });
 add('collage-crop-rotation', { collage: { layout: 'h2' }, crop, rotation: 7.5 });
 
 for (const blend of ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten']) {
