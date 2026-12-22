@@ -168,11 +168,11 @@
     cfg: {
       htInk:   { kind: 'color', swatches: ['#2b56a5', '#0078bf', '#dd4a33', '#00a95c', '#7a4a24', '#221f1c'], default: null, frameDefault: INK_DEFAULT },
       htPaper: { kind: 'color', swatches: ['#f8f4e8', '#f2ead6', '#e6d7b8'], default: null, frameDefault: PAPER_DEFAULT },
-      htCell:  { kind: 'slider', min: 4, max: 24, step: 1, default: null, frameDefault: 8 },
-      htPx:    { kind: 'slider', min: 1, max: 6, step: 1, default: null, frameDefault: 2 },
-      htAngle: { kind: 'slider', min: 0, max: 90, step: 1, default: null, frameDefault: 45 },
+      htCell:  { kind: 'slider', min: 4, max: 24, step: 1, default: null, frameDefault: 8, format: 'px0' },
+      htPx:    { kind: 'slider', min: 1, max: 6, step: 1, default: null, frameDefault: 2, format: 'times0' },
+      htAngle: { kind: 'slider', min: 0, max: 90, step: 1, default: null, frameDefault: 45, format: 'deg0' },
       htShape: { kind: 'stepper', options: ['cross', 'round', 'line', 'diamond'], default: null, frameDefault: 'cross' },
-      htTone:  { kind: 'slider', min: -1, max: 1, step: 0.05, default: null, frameDefault: 0 }
+      htTone:  { kind: 'slider', min: -1, max: 1, step: 0.05, default: null, frameDefault: 0, format: 'signed2' }
     },
     fx: fxHalftone
   });

@@ -159,106 +159,9 @@ const els = {
   templateFamilySeg: document.getElementById('template-family-seg'),
   format: document.getElementById('format'),
   quality: document.getElementById('quality'),
-  padding: document.getElementById('padding'),
-  paddingVal: document.getElementById('padding-val'),
-  captionH: document.getElementById('caption-h'),
-  captionHVal: document.getElementById('caption-h-val'),
-  radius: document.getElementById('radius'),
-  radiusVal: document.getElementById('radius-val'),
   captionOverlayToggle: document.getElementById('caption-overlay-toggle'),
   captionOverlayLiftRow: document.getElementById('caption-overlay-lift-row'),
-  captionOverlayLift: document.getElementById('caption-overlay-lift'),
-  captionOverlayLiftVal: document.getElementById('caption-overlay-lift-val'),
   topTemplateSeg: document.getElementById('top-template-seg'),
-  frostedAdvanced: document.getElementById('frosted-advanced'),
-  bgBlur: document.getElementById('bg-blur'),
-  bgBlurVal: document.getElementById('bg-blur-val'),
-  bgBrightness: document.getElementById('bg-brightness'),
-  bgBrightnessVal: document.getElementById('bg-brightness-val'),
-  bgSaturation: document.getElementById('bg-saturation'),
-  bgSaturationVal: document.getElementById('bg-saturation-val'),
-  bgDarken: document.getElementById('bg-darken'),
-  bgDarkenVal: document.getElementById('bg-darken-val'),
-  bgGrain: document.getElementById('bg-grain'),
-  bgGrainVal: document.getElementById('bg-grain-val'),
-  resetBgBtn: document.getElementById('reset-bg-btn'),
-  // Torn-paper advanced — same details-panel pattern, gated on frame === 'torn'
-  tornAdvanced: document.getElementById('torn-advanced'),
-  tornJitter: document.getElementById('torn-jitter'),
-  tornJitterVal: document.getElementById('torn-jitter-val'),
-  tornStep: document.getElementById('torn-step'),
-  tornStepVal: document.getElementById('torn-step-val'),
-  tornEdgeOpacity: document.getElementById('torn-edge-opacity'),
-  tornEdgeOpacityVal: document.getElementById('torn-edge-opacity-val'),
-  resetTornBtn: document.getElementById('reset-torn-btn'),
-  // Film-mf advanced — vintage-aging slider, gated on frame === 'film-mf'
-  filmMfAdvanced: document.getElementById('film-mf-advanced'),
-  filmMfAge: document.getElementById('film-mf-age'),
-  filmMfAgeVal: document.getElementById('film-mf-age-val'),
-  resetFilmMfBtn: document.getElementById('reset-film-mf-btn'),
-  // Gallery-white advanced — passe-partout 4 knobs, gated on frame === 'gallery-white'
-  galleryAdvanced: document.getElementById('gallery-white-advanced'),
-  galMatWidth: document.getElementById('gal-mat-width'),
-  galMatWidthVal: document.getElementById('gal-mat-width-val'),
-  galLineSpacing: document.getElementById('gal-line-spacing'),
-  galLineSpacingVal: document.getElementById('gal-line-spacing-val'),
-  galLineWeight: document.getElementById('gal-line-weight'),
-  galLineWeightVal: document.getElementById('gal-line-weight-val'),
-  galLineColor: document.getElementById('gal-line-color'),
-  galLineColorVal: document.getElementById('gal-line-color-val'),
-  resetGalleryBtn: document.getElementById('reset-gallery-btn'),
-  // Film-35 advanced — cine 4-knob panel, gated on frame === 'film-35'
-  film35Advanced: document.getElementById('film-35-advanced'),
-  f35Sprocket: document.getElementById('f35-sprocket'),
-  f35SprocketVal: document.getElementById('f35-sprocket-val'),
-  f35Grain: document.getElementById('f35-grain'),
-  f35GrainVal: document.getElementById('f35-grain-val'),
-  f35EdgePrint: document.getElementById('f35-edge-print'),
-  f35EdgePrintVal: document.getElementById('f35-edge-print-val'),
-  f35FrameNo: document.getElementById('f35-frame-no'),
-  f35FrameNoVal: document.getElementById('f35-frame-no-val'),
-  resetFilm35Btn: document.getElementById('reset-film-35-btn'),
-  // Instax advanced — 4-knob panel, gated on frame === 'instax'
-  instaxAdvanced: document.getElementById('instax-advanced'),
-  instaxSlab: document.getElementById('instax-slab'),
-  instaxSlabVal: document.getElementById('instax-slab-val'),
-  instaxTint: document.getElementById('instax-tint'),
-  instaxTintVal: document.getElementById('instax-tint-val'),
-  instaxStamp: document.getElementById('instax-stamp'),
-  instaxStampVal: document.getElementById('instax-stamp-val'),
-  instaxRainbow: document.getElementById('instax-rainbow'),
-  instaxRainbowVal: document.getElementById('instax-rainbow-val'),
-  resetInstaxBtn: document.getElementById('reset-instax-btn'),
-  // Slide-mount advanced — 4-knob panel, gated on frame === 'slide-mount'
-  slideAdvanced: document.getElementById('slide-mount-advanced'),
-  slideMountColor: document.getElementById('slide-mount-color'),
-  slideMountColorVal: document.getElementById('slide-mount-color-val'),
-  slideOuterRing: document.getElementById('slide-outer-ring'),
-  slideOuterRingVal: document.getElementById('slide-outer-ring-val'),
-  slidePebble: document.getElementById('slide-pebble'),
-  slidePebbleVal: document.getElementById('slide-pebble-val'),
-  slideBevel: document.getElementById('slide-bevel'),
-  slideBevelVal: document.getElementById('slide-bevel-val'),
-  resetSlideBtn: document.getElementById('reset-slide-btn'),
-  // Halftone advanced — 7-knob proof-press panel, gated on frame === 'halftone'
-  halftoneAdvanced: document.getElementById('halftone-advanced'),
-  htInkSwatches: document.getElementById('ht-ink-swatches'),
-  htInkPick: document.getElementById('ht-ink-pick'),
-  htInkVal: document.getElementById('ht-ink-val'),
-  htPaperSwatches: document.getElementById('ht-paper-swatches'),
-  htPaperPick: document.getElementById('ht-paper-pick'),
-  htPaperVal: document.getElementById('ht-paper-val'),
-  htCell: document.getElementById('ht-cell'),
-  htCellVal: document.getElementById('ht-cell-val'),
-  htPx: document.getElementById('ht-px'),
-  htPxVal: document.getElementById('ht-px-val'),
-  htAngle: document.getElementById('ht-angle'),
-  htAngleVal: document.getElementById('ht-angle-val'),
-  htTone: document.getElementById('ht-tone'),
-  htToneVal: document.getElementById('ht-tone-val'),
-  htShapeSeg: document.getElementById('ht-shape-seg'),
-  htShapeVal: document.getElementById('ht-shape-val'),
-  resetHalftoneBtn: document.getElementById('reset-halftone-btn'),
   // Frameless mode toggle (Caliper) + Notation no-caption hint
   framelessToggle: document.getElementById('frameless-toggle'),
   notationNoCaptionHint: document.getElementById('notation-nocaption-hint'),
@@ -275,12 +178,6 @@ const els = {
   lookSaveBtn: document.getElementById('look-save-btn'),
   lookShareBtn: document.getElementById('look-share-btn'),
   lookPasteBtn: document.getElementById('look-paste-btn'),
-  shadowBlur: document.getElementById('shadow-blur'),
-  shadowBlurVal: document.getElementById('shadow-blur-val'),
-  shadowOffset: document.getElementById('shadow-offset'),
-  shadowOffsetVal: document.getElementById('shadow-offset-val'),
-  shadowOpacity: document.getElementById('shadow-opacity'),
-  shadowOpacityVal: document.getElementById('shadow-opacity-val'),
   showFields: document.getElementById('show-fields'),
   signatureInput: document.getElementById('signature-input'),
   signaturePreview: document.getElementById('signature-preview'),
@@ -382,19 +279,9 @@ function setReadoutNum(el, value, unit) {
 
 function refreshLocaleSensitive() {
   els.status.textContent = T(currentStatus.key, currentStatus.vars);
-  // Defaults / readouts that store a literal need to be repainted from cfg.
+  // The dictionary walk just put every knob readout back to its resting text.
   const cfg = activeCfg();
-  if (els.captionHVal && (cfg.captionHeight == null)) {
-    els.captionHVal.textContent = T('frame.captionAuto');
-  }
-  const frame = R.FRAMES[cfg.frame];
-  if (frame && frame.bg.type === 'frosted') {
-    if (cfg.bgBlur == null)       els.bgBlurVal.textContent       = T('frame.defaultReadout');
-    if (cfg.bgBrightness == null) els.bgBrightnessVal.textContent = T('frame.defaultReadout');
-    if (cfg.bgSaturation == null) els.bgSaturationVal.textContent = T('frame.defaultReadout');
-    if (cfg.bgDarken == null)     els.bgDarkenVal.textContent     = T('frame.defaultReadout');
-    if (cfg.bgGrain == null)      els.bgGrainVal.textContent      = T('frame.defaultReadout');
-  }
+  paintKnobs(cfg);
   // Aspect seg's Custom button label is either i18n'd ("自定义"/"⋯") or the
   // active custom W:H literal — repaint it through the same sync path.
   if (cfg.aspect) syncAspectSeg(cfg.aspect);
@@ -1201,18 +1088,117 @@ const TESTSTRIP = (() => {
   return { exit };
 })();
 
-// Reflect a per-photo cfg into all the DOM controls. Called whenever the
-// active photo changes (or apply-to-all rewrites the active photo's EXIF).
-// Swatch-row + free-picker sync for the halftone color knobs (harness kind
-// 'color'). cfgVal null = frame default; a custom hex that matches no
-// swatch clears every .on so the free picker reads as the active source.
-function syncHtColorRow(swRow, pick, valEl, cfgVal, frameDefault) {
-  const active = cfgVal || frameDefault;
-  if (swRow) swRow.querySelectorAll('.ht-sw').forEach(b => b.classList.toggle('on', b.dataset.val === active));
-  if (pick) pick.value = /^#[0-9a-fA-F]{6}$/.test(String(active)) ? active : frameDefault;
-  if (valEl) valEl.textContent = cfgVal != null ? String(cfgVal) : T('frame.defaultReadout');
+// ─── Workshop knobs ──────────────────────────────────────────────────────
+// A knob is one cfg key with a control and a readout. Each frame declares its
+// own in `cfg` (public/frames/*.js); the ones every frame shares are below.
+//   kind         slider | toggle | swatches | stepper | color
+//   frameDefault what the control shows while cfg holds null ("follow the
+//                frame"): a value, or a function of the frame. Without one the
+//                control stays where it is.
+//   format       how a slider's number reads, a key of KNOB_FORMATS
+//   optionLabel  i18n prefix of the option names, default 'frame.<key>Opt.'
+//   emptyText    readout for null, default 'frame.defaultReadout'
+//   dblReset     double-clicking the readout goes back to null
+//   id           element id, default the key in kebab-case
+// `label` (i18n key, default 'frame.<key>') and `optionColors` describe the
+// markup, which index.html still spells out by hand.
+const KNOB_FORMATS = {
+  px0: (v) => Math.round(v) + 'px',
+  px1: (v) => v.toFixed(1) + 'px',
+  fixed2: (v) => v.toFixed(2),
+  signed2: (v) => (v > 0 ? '+' : '') + v.toFixed(2),
+  times0: (v) => Math.round(v) + '×',
+  times2: (v) => v.toFixed(2) + '×',
+  deg0: (v) => Math.round(v) + '°',
+  pct0: (v) => Math.round(v * 100) + '%'
+  // 'pxDim' (small grey unit) is markup, see paintKnob.
+};
+const SHARED_KNOBS = {
+  shadowBlur:             { kind: 'slider', format: 'pxDim' },
+  shadowOffsetY:          { kind: 'slider', format: 'pxDim', id: 'shadow-offset' },
+  shadowOpacity:          { kind: 'slider', format: 'fixed2' },
+  padding:                { kind: 'slider', format: 'pxDim' },
+  radiusOverride:         { kind: 'slider', format: 'pxDim', id: 'radius', dblReset: true,
+                            frameDefault: (frame) => frame.layout.radiusOverride ?? 36 },
+  captionHeight:          { kind: 'slider', format: 'pxDim', id: 'caption-h', dblReset: true, emptyText: 'frame.captionAuto' },
+  captionOverlayTextLift: { kind: 'slider', format: 'pxDim', id: 'caption-overlay-lift' }
+};
+const KNOBS = Object.assign({}, ...Object.values(R.FRAMES).map((frame) => frame.cfg), SHARED_KNOBS);
+for (const [key, spec] of Object.entries(KNOBS)) {
+  const id = spec.id || key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+  const part = (suffix) => document.getElementById(id + suffix);
+  const control = part('') || part('-seg') || part('-swatches');
+  KNOBS[key] = { ...spec, key, control, readout: part('-val'), picker: part('-pick'), card: control.closest('.frame-instrument') };
 }
 
+// The one place where a knob writes to cfg.
+function setKnob(key, value) {
+  const cfg = activeCfg();
+  cfg[key] = value;
+  // Margins set edge by edge in Compose override this one; moving it takes
+  // over again, otherwise the slider would do nothing.
+  if (key === 'padding') cfg.paddingTop = cfg.paddingRight = cfg.paddingBottom = cfg.paddingLeft = null;
+  if (KNOBS[key]) paintKnob(KNOBS[key], cfg);
+  else paintSwitches(cfg);
+  requestRender();
+}
+
+function bindKnob({ key, kind, control, picker, readout, dblReset }) {
+  if (kind === 'slider') control.addEventListener('input', () => setKnob(key, Number(control.value)));
+  else if (kind === 'toggle') control.addEventListener('click', () => setKnob(key, !control.classList.contains('on')));
+  else control.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-val]');
+    if (btn) setKnob(key, btn.dataset.val);
+  });
+  if (picker) picker.addEventListener('input', () => setKnob(key, picker.value));
+  if (dblReset) readout.addEventListener('dblclick', () => setKnob(key, null));
+}
+Object.values(KNOBS).forEach(bindKnob);
+
+// Painting only reads cfg. A slider can't always stand on the stored value
+// (0.45 on a 0.02 grid), so its position must never be written back.
+function paintKnob(k, cfg) {
+  const own = cfg[k.key];
+  const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame]) : k.frameDefault;
+  const v = own ?? rest;
+  if (k.kind === 'slider') { if (v != null) k.control.value = v; }
+  else if (k.kind === 'toggle') k.control.classList.toggle('on', !!v);
+  else k.control.querySelectorAll('[data-val]').forEach((b) => b.classList.toggle('on', b.dataset.val === v));
+  if (k.picker) k.picker.value = /^#[0-9a-fA-F]{6}$/.test(v) ? v : rest;
+
+  if (own == null) k.readout.textContent = T(k.emptyText || 'frame.defaultReadout');
+  else if (k.format === 'pxDim') setReadoutNum(k.readout, Number(own), 'px');
+  else if (k.kind === 'slider') k.readout.textContent = KNOB_FORMATS[k.format](Number(own));
+  else if (k.kind === 'toggle') k.readout.textContent = T(own ? 'frame.toggleOn' : 'frame.toggleOff');
+  else if (k.kind === 'color') k.readout.textContent = own;
+  else k.readout.textContent = T((k.optionLabel || 'frame.' + k.key + 'Opt.') + own);
+}
+
+// The shared controls without a readout of their own.
+function paintSwitches(cfg) {
+  setSegActive(els.topTemplateSeg, cfg.topTemplate || 'none');
+  els.captionOverlayToggle.checked = !!cfg.captionForceOverlay;
+  // The lift only does something while the caption sits on the photo.
+  els.captionOverlayLiftRow.hidden = !cfg.captionForceOverlay;
+  els.framelessToggle.checked = !!cfg.frameless;
+  // Dims the geometry and caption zones, which do nothing without a frame.
+  document.body.classList.toggle('is-frameless', !!cfg.frameless);
+}
+
+// Every knob, and the instrument card of the active frame.
+function paintKnobs(cfg) {
+  const frame = R.FRAMES[cfg.frame];
+  for (const k of Object.values(KNOBS)) {
+    if (k.card) k.card.hidden = !(k.key in (frame.cfg || {}));
+    paintKnob(k, cfg);
+  }
+  paintSwitches(cfg);
+  // Halftone has no caption, so the caption controls do nothing there.
+  els.notationNoCaptionHint.hidden = !frame.noCaption;
+}
+
+// Reflect a per-photo cfg into all the DOM controls. Called whenever the
+// active photo changes (or apply-to-all rewrites the active photo's EXIF).
 function syncControlsFromCfg(cfg) {
   // Guard against a cfg carrying a retired frame name that slipped past the
   // applyPresetToCfg migration path (e.g. a future session where someone
@@ -1230,193 +1216,7 @@ function syncControlsFromCfg(cfg) {
   setSegActive(els.templateSeg, cfg.template);
   syncFamilyFromValue(els.templateFamilySeg, els.templateSeg, cfg.template);
   refreshTemplateCompatHint();
-  els.padding.value = cfg.padding;
-  setReadoutNum(els.paddingVal, cfg.padding, 'px');
-  if (cfg.captionHeight != null) {
-    els.captionH.value = cfg.captionHeight;
-    setReadoutNum(els.captionHVal, cfg.captionHeight, 'px');
-  } else {
-    els.captionHVal.textContent = T('frame.captionAuto');
-  }
-  // Radius slider mirrors current effective value but readout flags
-  // "preset" when cfg.radiusOverride is null (frame default). Slider's
-  // displayed position uses frame override OR aspect base radius (36).
-  const frameDef = R.FRAMES[cfg.frame];
-  const baseRadius = (frameDef.layout && frameDef.layout.radiusOverride != null)
-    ? frameDef.layout.radiusOverride : 36;
-  els.radius.value = cfg.radiusOverride != null ? cfg.radiusOverride : baseRadius;
-  if (cfg.radiusOverride != null) setReadoutNum(els.radiusVal, cfg.radiusOverride, 'px');
-  else els.radiusVal.textContent = T('frame.defaultReadout');
-  els.captionOverlayToggle.checked = !!cfg.captionForceOverlay;
-  // Caption overlay text-lift slider is only meaningful with forceOverlay on;
-  // hide the row when overlay is off so the UI doesn't dangle a control that
-  // has no visible effect.
-  if (els.captionOverlayLiftRow) {
-    els.captionOverlayLiftRow.hidden = !cfg.captionForceOverlay;
-    const lift = Number(cfg.captionOverlayTextLift) || 0;
-    if (els.captionOverlayLift) els.captionOverlayLift.value = lift;
-    if (els.captionOverlayLiftVal) setReadoutNum(els.captionOverlayLiftVal, lift, 'px');
-  }
-  if (els.topTemplateSeg) setSegActive(els.topTemplateSeg, cfg.topTemplate || 'none');
-  const frame = R.FRAMES[cfg.frame];
-  if (frame.bg.type === 'frosted') {
-    els.bgBlur.value = cfg.bgBlur != null ? cfg.bgBlur : frame.bg.blurSigma;
-    els.bgBrightness.value = cfg.bgBrightness != null ? cfg.bgBrightness : frame.bg.brightness;
-    els.bgSaturation.value = cfg.bgSaturation != null ? cfg.bgSaturation : frame.bg.saturation;
-    els.bgDarken.value = cfg.bgDarken != null ? cfg.bgDarken : (frame.bg.darken || 0);
-    els.bgGrain.value = cfg.bgGrain != null ? cfg.bgGrain : (frame.bg.grainOpacity || 0);
-    if (cfg.bgBlur != null) setReadoutNum(els.bgBlurVal, cfg.bgBlur, 'px');
-    else els.bgBlurVal.textContent = T('frame.defaultReadout');
-    els.bgBrightnessVal.textContent = cfg.bgBrightness != null ? Number(cfg.bgBrightness).toFixed(2) : T('frame.defaultReadout');
-    els.bgSaturationVal.textContent = cfg.bgSaturation != null ? Number(cfg.bgSaturation).toFixed(2) : T('frame.defaultReadout');
-    els.bgDarkenVal.textContent = cfg.bgDarken != null ? Number(cfg.bgDarken).toFixed(2) : T('frame.defaultReadout');
-    els.bgGrainVal.textContent = cfg.bgGrain != null ? Number(cfg.bgGrain).toFixed(2) : T('frame.defaultReadout');
-  }
-  els.frostedAdvanced.hidden = frame.bg.type !== 'frosted';
-  if (els.frostedAdvanced.open && frame.bg.type !== 'frosted') els.frostedAdvanced.open = false;
-  // Torn-paper advanced — only relevant for the `torn` frame. Slider
-  // positions reflect cfg overrides when set, otherwise the frame default;
-  // readout shows "preset" until the user explicitly drags.
-  if (cfg.frame === 'torn' && els.tornAdvanced) {
-    const td = (frame.torn) || { jitter: 6, step: 7, edgeOpacity: 0.22 };
-    els.tornJitter.value = cfg.tornJitter != null ? cfg.tornJitter : td.jitter;
-    els.tornStep.value = cfg.tornStep != null ? cfg.tornStep : td.step;
-    els.tornEdgeOpacity.value = cfg.tornEdgeOpacity != null ? cfg.tornEdgeOpacity : td.edgeOpacity;
-    els.tornJitterVal.textContent = cfg.tornJitter != null ? Number(cfg.tornJitter).toFixed(1) + 'px' : T('frame.defaultReadout');
-    els.tornStepVal.textContent = cfg.tornStep != null ? Number(cfg.tornStep).toFixed(1) + 'px' : T('frame.defaultReadout');
-    els.tornEdgeOpacityVal.textContent = cfg.tornEdgeOpacity != null ? Number(cfg.tornEdgeOpacity).toFixed(2) : T('frame.defaultReadout');
-  }
-  if (els.tornAdvanced) {
-    els.tornAdvanced.hidden = cfg.frame !== 'torn';
-    if (els.tornAdvanced.open && cfg.frame !== 'torn') els.tornAdvanced.open = false;
-  }
-  // Film-mf vintage-aging panel — sister of torn-advanced, gated on
-  // frame === 'film-mf'. Slider position reflects cfg override; readout
-  // shows "preset" when null.
-  if (cfg.frame === 'film-mf' && els.filmMfAdvanced) {
-    const fmd = (frame.filmMf) || { age: 1.0 };
-    els.filmMfAge.value = cfg.filmMfAge != null ? cfg.filmMfAge : fmd.age;
-    els.filmMfAgeVal.textContent = cfg.filmMfAge != null
-      ? Math.round(Number(cfg.filmMfAge) * 100) + '%'
-      : T('frame.defaultReadout');
-  }
-  if (els.filmMfAdvanced) {
-    els.filmMfAdvanced.hidden = cfg.frame !== 'film-mf';
-    if (els.filmMfAdvanced.open && cfg.frame !== 'film-mf') els.filmMfAdvanced.open = false;
-  }
-  // Gallery-white passe-partout panel — gated on frame === 'gallery-white'.
-  // Defaults mirror the legacy hardcoded values in frames/gallery-white.js
-  // (mat 26 / spacing 18 / weight 1.0 / color 'ink') so first-time users
-  // see the frame's familiar look before they dial.
-  if (cfg.frame === 'gallery-white' && els.galleryAdvanced) {
-    const gd = { matWidth: 26, lineSpacing: 18, lineWeight: 1.0, lineColor: 'ink' };
-    els.galMatWidth.value = cfg.galMatWidth != null ? cfg.galMatWidth : gd.matWidth;
-    els.galLineSpacing.value = cfg.galLineSpacing != null ? cfg.galLineSpacing : gd.lineSpacing;
-    els.galLineWeight.value = cfg.galLineWeight != null ? cfg.galLineWeight : gd.lineWeight;
-    els.galMatWidthVal.textContent = cfg.galMatWidth != null ? Math.round(cfg.galMatWidth) + 'px' : T('frame.defaultReadout');
-    els.galLineSpacingVal.textContent = cfg.galLineSpacing != null ? Math.round(cfg.galLineSpacing) + 'px' : T('frame.defaultReadout');
-    els.galLineWeightVal.textContent = cfg.galLineWeight != null ? Number(cfg.galLineWeight).toFixed(2) + '×' : T('frame.defaultReadout');
-    const activeColor = cfg.galLineColor || gd.lineColor;
-    els.galLineColor.querySelectorAll('.gallery-sw').forEach(s => {
-      s.classList.toggle('on', s.dataset.val === activeColor);
-    });
-    els.galLineColorVal.textContent = cfg.galLineColor != null ? T('frame.galColor.' + cfg.galLineColor) : T('frame.defaultReadout');
-  }
-  if (els.galleryAdvanced) {
-    els.galleryAdvanced.hidden = cfg.frame !== 'gallery-white';
-  }
-  // Film-35 cine panel — gated on frame === 'film-35'. 4 knobs: sprocket
-  // scale slider / grain slider / edge-print toggle / frame № stepper.
-  // Defaults mirror the frame.film35 block so first-time switches show
-  // the familiar cine look.
-  if (cfg.frame === 'film-35' && els.film35Advanced) {
-    const fd = (frame.film35) || { sprocketScale: 1.0, grain: 0, edgePrint: true, frameNo: '1-36' };
-    els.f35Sprocket.value = cfg.f35Sprocket != null ? cfg.f35Sprocket : fd.sprocketScale;
-    els.f35Grain.value = cfg.f35Grain != null ? cfg.f35Grain : fd.grain;
-    els.f35SprocketVal.textContent = cfg.f35Sprocket != null ? Number(cfg.f35Sprocket).toFixed(2) + '×' : T('frame.defaultReadout');
-    els.f35GrainVal.textContent = cfg.f35Grain != null ? Number(cfg.f35Grain).toFixed(2) : T('frame.defaultReadout');
-    const activeEdge = cfg.f35EdgePrint != null ? !!cfg.f35EdgePrint : fd.edgePrint;
-    els.f35EdgePrint.classList.toggle('on', activeEdge);
-    els.f35EdgePrintVal.textContent = cfg.f35EdgePrint != null ? (activeEdge ? T('frame.toggleOn') : T('frame.toggleOff')) : T('frame.defaultReadout');
-    const activeFn = cfg.f35FrameNo || fd.frameNo;
-    els.f35FrameNo.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === activeFn));
-    els.f35FrameNoVal.textContent = cfg.f35FrameNo != null ? T('frame.f35FrameNoOpt.' +cfg.f35FrameNo) : T('frame.defaultReadout');
-  }
-  if (els.film35Advanced) {
-    els.film35Advanced.hidden = cfg.frame !== 'film-35';
-  }
-  // Instax panel — gated on frame === 'instax'. 4 knobs: slab slider /
-  // tint swatches / stamp toggle / rainbow toggle.
-  if (cfg.frame === 'instax' && els.instaxAdvanced) {
-    const id = (frame.instax) || { slab: 240, tint: 'pure', dateStamp: false, rainbow: false };
-    els.instaxSlab.value = cfg.instaxSlab != null ? cfg.instaxSlab : id.slab;
-    els.instaxSlabVal.textContent = cfg.instaxSlab != null ? Math.round(cfg.instaxSlab) + 'px' : T('frame.defaultReadout');
-    const activeTint = cfg.instaxTint || id.tint;
-    els.instaxTint.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === activeTint));
-    els.instaxTintVal.textContent = cfg.instaxTint != null ? T('frame.instaxTintOpt.' + cfg.instaxTint) : T('frame.defaultReadout');
-    const activeStamp = cfg.instaxStamp != null ? !!cfg.instaxStamp : id.dateStamp;
-    els.instaxStamp.classList.toggle('on', activeStamp);
-    els.instaxStampVal.textContent = cfg.instaxStamp != null ? (activeStamp ? T('frame.toggleOn') : T('frame.toggleOff')) : T('frame.defaultReadout');
-    const activeRainbow = cfg.instaxRainbow != null ? !!cfg.instaxRainbow : id.rainbow;
-    els.instaxRainbow.classList.toggle('on', activeRainbow);
-    els.instaxRainbowVal.textContent = cfg.instaxRainbow != null ? (activeRainbow ? T('frame.toggleOn') : T('frame.toggleOff')) : T('frame.defaultReadout');
-  }
-  if (els.instaxAdvanced) {
-    els.instaxAdvanced.hidden = cfg.frame !== 'instax';
-  }
-  // Slide-mount panel — gated on frame === 'slide-mount'. 4 knobs:
-  // mount color swatches / outer ring swatches / pebble density slider /
-  // bevel depth slider. Defaults mirror the frame.slideMount block.
-  if (cfg.frame === 'slide-mount' && els.slideAdvanced) {
-    const sd = (frame.slideMount) || { mountColor: 'cream', outerRing: 'wine', pebbleScale: 1.0, bevelDepth: 8 };
-    const activeMount = cfg.slideMountColor || sd.mountColor;
-    const activeRing  = cfg.slideOuterRing  || sd.outerRing;
-    els.slideMountColor.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === activeMount));
-    els.slideMountColorVal.textContent = cfg.slideMountColor != null ? T('frame.slideMountColorOpt.' + cfg.slideMountColor) : T('frame.defaultReadout');
-    els.slideOuterRing.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === activeRing));
-    els.slideOuterRingVal.textContent = cfg.slideOuterRing != null ? T('frame.slideOuterRingOpt.' + cfg.slideOuterRing) : T('frame.defaultReadout');
-    els.slidePebble.value = cfg.slidePebble != null ? cfg.slidePebble : sd.pebbleScale;
-    els.slideBevel.value = cfg.slideBevel != null ? cfg.slideBevel : sd.bevelDepth;
-    els.slidePebbleVal.textContent = cfg.slidePebble != null ? Number(cfg.slidePebble).toFixed(2) + '×' : T('frame.defaultReadout');
-    els.slideBevelVal.textContent = cfg.slideBevel != null ? Math.round(cfg.slideBevel) + 'px' : T('frame.defaultReadout');
-  }
-  if (els.slideAdvanced) {
-    els.slideAdvanced.hidden = cfg.frame !== 'slide-mount';
-  }
-  // Halftone panel — gated on frame === 'halftone'. 7 knobs: ink/paper
-  // swatch rows + free pickers, cell/px/angle/tone sliders, shape stepper.
-  if (cfg.frame === 'halftone' && els.halftoneAdvanced) {
-    const hd = (frame.halftone) || { ink: '#2b56a5', paper: '#f2ead6', cell: 8, px: 2, angle: 45, shape: 'cross', tone: 0 };
-    syncHtColorRow(els.htInkSwatches, els.htInkPick, els.htInkVal, cfg.htInk, hd.ink);
-    syncHtColorRow(els.htPaperSwatches, els.htPaperPick, els.htPaperVal, cfg.htPaper, hd.paper);
-    els.htCell.value = cfg.htCell != null ? cfg.htCell : hd.cell;
-    els.htPx.value = cfg.htPx != null ? cfg.htPx : hd.px;
-    els.htAngle.value = cfg.htAngle != null ? cfg.htAngle : hd.angle;
-    els.htTone.value = cfg.htTone != null ? cfg.htTone : hd.tone;
-    els.htCellVal.textContent = cfg.htCell != null ? Math.round(cfg.htCell) + 'px' : T('frame.defaultReadout');
-    els.htPxVal.textContent = cfg.htPx != null ? Math.round(cfg.htPx) + '×' : T('frame.defaultReadout');
-    els.htAngleVal.textContent = cfg.htAngle != null ? Math.round(cfg.htAngle) + '°' : T('frame.defaultReadout');
-    els.htToneVal.textContent = cfg.htTone != null ? (Number(cfg.htTone) > 0 ? '+' : '') + Number(cfg.htTone).toFixed(2) : T('frame.defaultReadout');
-    const activeShape = cfg.htShape || hd.shape;
-    els.htShapeSeg.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === activeShape));
-    els.htShapeVal.textContent = cfg.htShape != null ? T('frame.htShapeOpt.' + cfg.htShape) : T('frame.defaultReadout');
-  }
-  if (els.halftoneAdvanced) {
-    els.halftoneAdvanced.hidden = cfg.frame !== 'halftone';
-  }
-  // Frameless toggle state + .is-frameless dimming of the inert geometry /
-  // caption zones (CSS-only; the toggle itself sits outside the dimmed area).
-  if (els.framelessToggle) els.framelessToggle.checked = !!cfg.frameless;
-  document.body.classList.toggle('is-frameless', !!cfg.frameless);
-  // No-caption frames (halftone): surface the notation hint — the caption
-  // strip + template knobs are inert while such a frame is active.
-  if (els.notationNoCaptionHint) els.notationNoCaptionHint.hidden = !frame.noCaption;
-  els.shadowBlur.value = cfg.shadowBlur;
-  els.shadowOffset.value = cfg.shadowOffsetY;
-  els.shadowOpacity.value = cfg.shadowOpacity;
-  setReadoutNum(els.shadowBlurVal, cfg.shadowBlur, 'px');
-  setReadoutNum(els.shadowOffsetVal, cfg.shadowOffsetY, 'px');
-  els.shadowOpacityVal.textContent = Number(cfg.shadowOpacity).toFixed(2);
+  paintKnobs(cfg);
   els.showFields.querySelectorAll('input[type=checkbox]').forEach((cb) => {
     cb.checked = !!cfg.showFields[cb.dataset.key];
   });
@@ -2158,8 +1958,6 @@ wireSeg(els.templateSeg, 'template', (val) => { syncFamilyFromValue(els.template
 wireFamilyTabs(els.frameFamilySeg, els.frameSeg, (val) => { activeCfg().frame = val; onFrameChange(val); requestRender(); });
 wireFamilyTabs(els.templateFamilySeg, els.templateSeg, (val) => { activeCfg().template = val; refreshTemplateCompatHint(); requestRender(); });
 
-// ─── bg/shadow sync ──────────────────────────────────────────────────────
-// Frame switch resets bg overrides to "use preset" (null) and shadow sliders
 // Frame×template combos that render poorly. Soft hint, not a hard
 // disable — some users may want the combo anyway. Two failure modes:
 //   - 'narrow': frames with a narrow bottom caption strip (instant
@@ -2194,529 +1992,29 @@ function refreshTemplateCompatHint() {
   }
 }
 
-// `onFrameChange` resets bgBlur/brightness/saturation to "use preset" and
-// to that frame's shadowDefault on the active cfg. Also toggles the frosted-
-// only Advanced panel. Only affects the current photo (per-photo cfg).
+// A frame starts from its own defaults: its knobs, the shadow, the radius and
+// the edge margins (film-35's sprocket boost must kick in even if the previous
+// frame had paddingTop: 0). What stays says what the user wants to make, not
+// how this frame is tuned. Only the active photo is affected.
+const KEPT_ON_FRAME_CHANGE = ['aspect', 'template', 'padding', 'captionHeight', 'frameless'];
 function onFrameChange(frameName) {
   const cfg = activeCfg();
-  const frame = R.FRAMES[frameName];
-  cfg.bgBlur = null;
-  cfg.bgBrightness = null;
-  cfg.bgSaturation = null;
-  cfg.bgDarken = null;
-  cfg.bgGrain = null;
-  // Per-edge padding overrides reset on frame switch — film-35's sprocket
-  // boost should kick in on switch even if previous frame had paddingTop:0.
-  cfg.paddingTop = null;
-  cfg.paddingRight = null;
-  cfg.paddingBottom = null;
-  cfg.paddingLeft = null;
-  els.bgBlurVal.textContent = T('frame.defaultReadout');
-  els.bgBrightnessVal.textContent = T('frame.defaultReadout');
-  els.bgSaturationVal.textContent = T('frame.defaultReadout');
-  els.bgDarkenVal.textContent = T('frame.defaultReadout');
-  els.bgGrainVal.textContent = T('frame.defaultReadout');
-  if (frame.bg.type === 'frosted') {
-    els.bgBlur.value = frame.bg.blurSigma;
-    els.bgBrightness.value = frame.bg.brightness;
-    els.bgSaturation.value = frame.bg.saturation;
-    els.bgDarken.value = frame.bg.darken || 0;
-    els.bgGrain.value = frame.bg.grainOpacity || 0;
-  }
-  els.frostedAdvanced.hidden = frame.bg.type !== 'frosted';
-  if (els.frostedAdvanced.open && frame.bg.type !== 'frosted') els.frostedAdvanced.open = false;
-  // Reset torn knobs to the frame default whenever the frame switches —
-  // matches the bg/shadow/radius reset semantic. When switching INTO torn
-  // for the first time, the slider positions snap to the frame's defaults
-  // (no user override yet); when switching AWAY from torn the panel hides.
-  cfg.tornJitter = null;
-  cfg.tornStep = null;
-  cfg.tornEdgeOpacity = null;
-  if (els.tornAdvanced) {
-    const td = frame.torn || { jitter: 6, step: 7, edgeOpacity: 0.22 };
-    els.tornJitter.value = td.jitter;
-    els.tornStep.value = td.step;
-    els.tornEdgeOpacity.value = td.edgeOpacity;
-    els.tornJitterVal.textContent = T('frame.defaultReadout');
-    els.tornStepVal.textContent = T('frame.defaultReadout');
-    els.tornEdgeOpacityVal.textContent = T('frame.defaultReadout');
-    els.tornAdvanced.hidden = frameName !== 'torn';
-    if (els.tornAdvanced.open && frameName !== 'torn') els.tornAdvanced.open = false;
-  }
-  // Film-mf vintage-aging — same reset semantic.
-  cfg.filmMfAge = null;
-  if (els.filmMfAdvanced) {
-    const fmd = frame.filmMf || { age: 1.0 };
-    els.filmMfAge.value = fmd.age;
-    els.filmMfAgeVal.textContent = T('frame.defaultReadout');
-    els.filmMfAdvanced.hidden = frameName !== 'film-mf';
-  }
-  // Gallery-white passe-partout — same reset semantic.
-  cfg.galMatWidth = null;
-  cfg.galLineSpacing = null;
-  cfg.galLineWeight = null;
-  cfg.galLineColor = null;
-  if (els.galleryAdvanced) {
-    const gd = { matWidth: 26, lineSpacing: 18, lineWeight: 1.0, lineColor: 'ink' };
-    els.galMatWidth.value = gd.matWidth;
-    els.galLineSpacing.value = gd.lineSpacing;
-    els.galLineWeight.value = gd.lineWeight;
-    els.galMatWidthVal.textContent = T('frame.defaultReadout');
-    els.galLineSpacingVal.textContent = T('frame.defaultReadout');
-    els.galLineWeightVal.textContent = T('frame.defaultReadout');
-    els.galLineColorVal.textContent = T('frame.defaultReadout');
-    els.galLineColor.querySelectorAll('.gallery-sw').forEach(s => {
-      s.classList.toggle('on', s.dataset.val === gd.lineColor);
-    });
-    els.galleryAdvanced.hidden = frameName !== 'gallery-white';
-  }
-  // Film-35 cine knobs — same reset semantic.
-  cfg.f35Sprocket = null;
-  cfg.f35Grain = null;
-  cfg.f35EdgePrint = null;
-  cfg.f35FrameNo = null;
-  // Instax knobs — same reset semantic.
-  cfg.instaxSlab = null;
-  cfg.instaxTint = null;
-  cfg.instaxStamp = null;
-  cfg.instaxRainbow = null;
-  // Slide-mount knobs — same reset semantic.
-  cfg.slideMountColor = null;
-  cfg.slideOuterRing = null;
-  cfg.slidePebble = null;
-  cfg.slideBevel = null;
-  if (els.slideAdvanced) {
-    const sd = frame.slideMount || { mountColor: 'cream', outerRing: 'wine', pebbleScale: 1.0, bevelDepth: 8 };
-    els.slidePebble.value = sd.pebbleScale;
-    els.slideBevel.value = sd.bevelDepth;
-    els.slideMountColorVal.textContent = T('frame.defaultReadout');
-    els.slideOuterRingVal.textContent = T('frame.defaultReadout');
-    els.slidePebbleVal.textContent = T('frame.defaultReadout');
-    els.slideBevelVal.textContent = T('frame.defaultReadout');
-    els.slideMountColor.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === sd.mountColor));
-    els.slideOuterRing.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === sd.outerRing));
-    els.slideAdvanced.hidden = frameName !== 'slide-mount';
-  }
-  if (els.instaxAdvanced) {
-    const id = frame.instax || { slab: 240, tint: 'pure', dateStamp: false, rainbow: false };
-    els.instaxSlab.value = id.slab;
-    els.instaxSlabVal.textContent = T('frame.defaultReadout');
-    els.instaxTintVal.textContent = T('frame.defaultReadout');
-    els.instaxStampVal.textContent = T('frame.defaultReadout');
-    els.instaxRainbowVal.textContent = T('frame.defaultReadout');
-    els.instaxTint.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === id.tint));
-    els.instaxStamp.classList.toggle('on', !!id.dateStamp);
-    els.instaxRainbow.classList.toggle('on', !!id.rainbow);
-    els.instaxAdvanced.hidden = frameName !== 'instax';
-  }
-  if (els.film35Advanced) {
-    const fd = frame.film35 || { sprocketScale: 1.0, grain: 0, edgePrint: true, frameNo: '1-36' };
-    els.f35Sprocket.value = fd.sprocketScale;
-    els.f35Grain.value = fd.grain;
-    els.f35SprocketVal.textContent = T('frame.defaultReadout');
-    els.f35GrainVal.textContent = T('frame.defaultReadout');
-    els.f35EdgePrintVal.textContent = T('frame.defaultReadout');
-    els.f35FrameNoVal.textContent = T('frame.defaultReadout');
-    els.f35EdgePrint.classList.toggle('on', !!fd.edgePrint);
-    els.f35FrameNo.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === fd.frameNo));
-    els.film35Advanced.hidden = frameName !== 'film-35';
-  }
-  // Halftone knobs — same reset semantic. NOTE: cfg.frameless deliberately
-  // does NOT reset here — it's a "what product do I want" choice (like
-  // aspect), not a frame-tuned parameter (like bg*/shadow*).
-  cfg.htInk = null;
-  cfg.htPaper = null;
-  cfg.htCell = null;
-  cfg.htPx = null;
-  cfg.htAngle = null;
-  cfg.htShape = null;
-  cfg.htTone = null;
-  if (els.halftoneAdvanced) {
-    const hd = frame.halftone || { ink: '#2b56a5', paper: '#f2ead6', cell: 8, px: 2, angle: 45, shape: 'cross', tone: 0 };
-    syncHtColorRow(els.htInkSwatches, els.htInkPick, els.htInkVal, null, hd.ink);
-    syncHtColorRow(els.htPaperSwatches, els.htPaperPick, els.htPaperVal, null, hd.paper);
-    els.htCell.value = hd.cell;
-    els.htPx.value = hd.px;
-    els.htAngle.value = hd.angle;
-    els.htTone.value = hd.tone;
-    els.htCellVal.textContent = T('frame.defaultReadout');
-    els.htPxVal.textContent = T('frame.defaultReadout');
-    els.htAngleVal.textContent = T('frame.defaultReadout');
-    els.htToneVal.textContent = T('frame.defaultReadout');
-    els.htShapeSeg.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b.dataset.val === hd.shape));
-    els.htShapeVal.textContent = T('frame.defaultReadout');
-    els.halftoneAdvanced.hidden = frameName !== 'halftone';
-  }
-  // No-caption frames (halftone): notation caption knobs are inert.
-  if (els.notationNoCaptionHint) els.notationNoCaptionHint.hidden = !frame.noCaption;
-
-  const sd = frame.shadowDefault;
-  cfg.shadowBlur = sd.blur;
-  cfg.shadowOffsetY = sd.offsetY;
-  cfg.shadowOpacity = sd.opacity;
-  els.shadowBlur.value = sd.blur;
-  els.shadowOffset.value = sd.offsetY;
-  els.shadowOpacity.value = sd.opacity;
-  setReadoutNum(els.shadowBlurVal, sd.blur, 'px');
-  setReadoutNum(els.shadowOffsetVal, sd.offsetY, 'px');
-  els.shadowOpacityVal.textContent = sd.opacity.toFixed(2);
-  // Radius + overlay toggle: same "reset to frame default" rule as the
-  // shadow / bg knobs. Frame switch is the natural moment to start fresh —
-  // a 35mm-authentic radius=0 shouldn't bleed into the next frame.
-  cfg.radiusOverride = null;
-  cfg.captionForceOverlay = false;
-  cfg.captionOverlayTextLift = 0;
-  cfg.topTemplate = 'none';
-  const baseRadius = (frame.layout && frame.layout.radiusOverride != null) ? frame.layout.radiusOverride : 36;
-  els.radius.value = baseRadius;
-  els.radiusVal.textContent = T('frame.defaultReadout');
-  els.captionOverlayToggle.checked = false;
-  if (els.captionOverlayLiftRow) els.captionOverlayLiftRow.hidden = true;
-  if (els.captionOverlayLift)    els.captionOverlayLift.value = 0;
-  if (els.captionOverlayLiftVal) setReadoutNum(els.captionOverlayLiftVal, 0, 'px');
-  if (els.topTemplateSeg)        setSegActive(els.topTemplateSeg, 'none');
+  const defaults = lookDefaults(frameName);
+  for (const k of LOOK_KEYS) if (!KEPT_ON_FRAME_CHANGE.includes(k)) cfg[k] = defaults[k];
+  paintKnobs(cfg);
   refreshTemplateCompatHint();
 }
 
-els.bgBlur.addEventListener('input', () => {
-  const v = Number(els.bgBlur.value);
-  activeCfg().bgBlur = v;
-  setReadoutNum(els.bgBlurVal, v, 'px');
-  requestRender();
-});
-els.bgBrightness.addEventListener('input', () => {
-  const v = Number(els.bgBrightness.value);
-  activeCfg().bgBrightness = v;
-  els.bgBrightnessVal.textContent = v.toFixed(2);
-  requestRender();
-});
-els.bgSaturation.addEventListener('input', () => {
-  const v = Number(els.bgSaturation.value);
-  activeCfg().bgSaturation = v;
-  els.bgSaturationVal.textContent = v.toFixed(2);
-  requestRender();
-});
-els.bgDarken.addEventListener('input', () => {
-  const v = Number(els.bgDarken.value);
-  activeCfg().bgDarken = v;
-  els.bgDarkenVal.textContent = v.toFixed(2);
-  requestRender();
-});
-els.bgGrain.addEventListener('input', () => {
-  const v = Number(els.bgGrain.value);
-  activeCfg().bgGrain = v;
-  els.bgGrainVal.textContent = v.toFixed(2);
-  requestRender();
-});
-els.resetBgBtn.addEventListener('click', () => {
-  // Replays frame-switch logic on the active cfg without changing frame.
+// "Reset to default" on an instrument card replays the frame switch.
+document.querySelectorAll('.frame-instrument [id^="reset-"]').forEach((btn) => btn.addEventListener('click', () => {
   onFrameChange(activeCfg().frame);
   requestRender();
-});
-
-// Torn-paper sliders — drag captures cfg override; double-click readout
-// reverts that one slider back to the frame default ("preset"). Reset
-// button blanks all three.
-if (els.tornJitter) els.tornJitter.addEventListener('input', () => {
-  const v = Number(els.tornJitter.value);
-  activeCfg().tornJitter = v;
-  els.tornJitterVal.textContent = v.toFixed(1) + 'px';
-  requestRender();
-});
-if (els.tornStep) els.tornStep.addEventListener('input', () => {
-  const v = Number(els.tornStep.value);
-  activeCfg().tornStep = v;
-  els.tornStepVal.textContent = v.toFixed(1) + 'px';
-  requestRender();
-});
-if (els.tornEdgeOpacity) els.tornEdgeOpacity.addEventListener('input', () => {
-  const v = Number(els.tornEdgeOpacity.value);
-  activeCfg().tornEdgeOpacity = v;
-  els.tornEdgeOpacityVal.textContent = v.toFixed(2);
-  requestRender();
-});
-
-// Film-mf vintage-aging slider — single 0..1 knob scaling all of the
-// frame's aging effects (sepia / fade / vignette / foxing). Readout shows
-// percentage so users can talk about it in human terms ("dial down to
-// 50%"). Reset button blanks back to null = use frame default.
-if (els.filmMfAge) els.filmMfAge.addEventListener('input', () => {
-  const v = Number(els.filmMfAge.value);
-  activeCfg().filmMfAge = v;
-  els.filmMfAgeVal.textContent = Math.round(v * 100) + '%';
-  requestRender();
-});
-if (els.resetFilmMfBtn) els.resetFilmMfBtn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-if (els.filmMfAgeVal) els.filmMfAgeVal.addEventListener('dblclick', () => {
-  activeCfg().filmMfAge = null;
-  els.filmMfAgeVal.textContent = T('frame.defaultReadout');
-  const fr = R.FRAMES[activeCfg().frame];
-  const fmd = (fr && fr.filmMf) || { age: 1.0 };
-  els.filmMfAge.value = fmd.age;
-  requestRender();
-});
-
-// ─── Gallery-white passe-partout · 4 knobs ─────────────────────────
-// matWidth / lineSpacing in base-1440 px; lineWeight is a scalar
-// multiplier on the hairline stroke (1.0 = current behavior); lineColor
-// picks one of 3 ink tones consumed by the decorate hook.
-if (els.galMatWidth) els.galMatWidth.addEventListener('input', () => {
-  const v = Number(els.galMatWidth.value);
-  activeCfg().galMatWidth = v;
-  els.galMatWidthVal.textContent = Math.round(v) + 'px';
-  requestRender();
-});
-if (els.galLineSpacing) els.galLineSpacing.addEventListener('input', () => {
-  const v = Number(els.galLineSpacing.value);
-  activeCfg().galLineSpacing = v;
-  els.galLineSpacingVal.textContent = Math.round(v) + 'px';
-  requestRender();
-});
-if (els.galLineWeight) els.galLineWeight.addEventListener('input', () => {
-  const v = Number(els.galLineWeight.value);
-  activeCfg().galLineWeight = v;
-  els.galLineWeightVal.textContent = v.toFixed(2) + '×';
-  requestRender();
-});
-if (els.galLineColor) els.galLineColor.addEventListener('click', (e) => {
-  const sw = e.target.closest('.gallery-sw');
-  if (!sw) return;
-  const val = sw.dataset.val;
-  activeCfg().galLineColor = val;
-  els.galLineColor.querySelectorAll('.gallery-sw').forEach(s => s.classList.toggle('on', s === sw));
-  els.galLineColorVal.textContent = T('frame.galColor.' + val);
-  requestRender();
-});
-if (els.resetGalleryBtn) els.resetGalleryBtn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-
-// ─── Film-35 cine · 4 knobs ────────────────────────────────────────
-// sprocketScale slider (0.5–2.0 multiplier) / grain slider (0–1 mapped
-// to overlay alpha in decorate) / edgePrint toggle / frameNo stepper
-// (xx / 1-36 / a-z).
-if (els.f35Sprocket) els.f35Sprocket.addEventListener('input', () => {
-  const v = Number(els.f35Sprocket.value);
-  activeCfg().f35Sprocket = v;
-  els.f35SprocketVal.textContent = v.toFixed(2) + '×';
-  requestRender();
-});
-if (els.f35Grain) els.f35Grain.addEventListener('input', () => {
-  const v = Number(els.f35Grain.value);
-  activeCfg().f35Grain = v;
-  els.f35GrainVal.textContent = v.toFixed(2);
-  requestRender();
-});
-if (els.f35EdgePrint) els.f35EdgePrint.addEventListener('click', () => {
-  const next = !els.f35EdgePrint.classList.contains('on');
-  els.f35EdgePrint.classList.toggle('on', next);
-  activeCfg().f35EdgePrint = next;
-  els.f35EdgePrintVal.textContent = next ? T('frame.toggleOn') : T('frame.toggleOff');
-  requestRender();
-});
-if (els.f35FrameNo) els.f35FrameNo.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-val]');
-  if (!btn) return;
-  const val = btn.dataset.val;
-  activeCfg().f35FrameNo = val;
-  els.f35FrameNo.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b === btn));
-  els.f35FrameNoVal.textContent = T('frame.f35FrameNoOpt.' +val);
-  requestRender();
-});
-if (els.resetFilm35Btn) els.resetFilm35Btn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-
-// ─── Instax · 4 knobs ───────────────────────────────────────────────
-// slab slider (60–360 base-1440 px, flows into layoutOpts.extraBottom) /
-// tint swatches (pure / cream / aged) / stamp toggle / rainbow toggle.
-if (els.instaxSlab) els.instaxSlab.addEventListener('input', () => {
-  const v = Number(els.instaxSlab.value);
-  activeCfg().instaxSlab = v;
-  els.instaxSlabVal.textContent = Math.round(v) + 'px';
-  requestRender();
-});
-if (els.instaxTint) els.instaxTint.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-val]');
-  if (!btn) return;
-  const val = btn.dataset.val;
-  activeCfg().instaxTint = val;
-  els.instaxTint.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b === btn));
-  els.instaxTintVal.textContent = T('frame.instaxTintOpt.' + val);
-  requestRender();
-});
-if (els.instaxStamp) els.instaxStamp.addEventListener('click', () => {
-  const next = !els.instaxStamp.classList.contains('on');
-  els.instaxStamp.classList.toggle('on', next);
-  activeCfg().instaxStamp = next;
-  els.instaxStampVal.textContent = next ? T('frame.toggleOn') : T('frame.toggleOff');
-  requestRender();
-});
-if (els.instaxRainbow) els.instaxRainbow.addEventListener('click', () => {
-  const next = !els.instaxRainbow.classList.contains('on');
-  els.instaxRainbow.classList.toggle('on', next);
-  activeCfg().instaxRainbow = next;
-  els.instaxRainbowVal.textContent = next ? T('frame.toggleOn') : T('frame.toggleOff');
-  requestRender();
-});
-if (els.resetInstaxBtn) els.resetInstaxBtn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-
-// ─── Slide-mount · 4 knobs ──────────────────────────────────────────
-// mountColor / outerRing swatches (enum lookup → bg.color / ring fill) /
-// pebble density slider (0.5–1.5× → numBumps via params.slideMount) /
-// bevel depth slider (4–20 px → bevelW + insetDepth in decorate).
-if (els.slideMountColor) els.slideMountColor.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-val]');
-  if (!btn) return;
-  const val = btn.dataset.val;
-  activeCfg().slideMountColor = val;
-  els.slideMountColor.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b === btn));
-  els.slideMountColorVal.textContent = T('frame.slideMountColorOpt.' + val);
-  requestRender();
-});
-if (els.slideOuterRing) els.slideOuterRing.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-val]');
-  if (!btn) return;
-  const val = btn.dataset.val;
-  activeCfg().slideOuterRing = val;
-  els.slideOuterRing.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b === btn));
-  els.slideOuterRingVal.textContent = T('frame.slideOuterRingOpt.' + val);
-  requestRender();
-});
-if (els.slidePebble) els.slidePebble.addEventListener('input', () => {
-  const v = Number(els.slidePebble.value);
-  activeCfg().slidePebble = v;
-  els.slidePebbleVal.textContent = v.toFixed(2) + '×';
-  requestRender();
-});
-if (els.slideBevel) els.slideBevel.addEventListener('input', () => {
-  const v = Number(els.slideBevel.value);
-  activeCfg().slideBevel = v;
-  els.slideBevelVal.textContent = Math.round(v) + 'px';
-  requestRender();
-});
-if (els.resetSlideBtn) els.resetSlideBtn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-
-// ─── Halftone · 7 knobs ─────────────────────────────────────────────
-// ink/paper: swatch row (preset hexes) + free <input type=color> picker —
-// the frame.cfg harness's first `color` kind. A custom pick that matches
-// no swatch clears every .on so the picker reads as the active source.
-function wireHtColor(swRow, pick, valEl, cfgKey) {
-  if (swRow) swRow.addEventListener('click', (e) => {
-    const btn = e.target.closest('.ht-sw');
-    if (!btn) return;
-    const val = btn.dataset.val;
-    activeCfg()[cfgKey] = val;
-    swRow.querySelectorAll('.ht-sw').forEach(b => b.classList.toggle('on', b === btn));
-    if (pick) pick.value = val;
-    if (valEl) valEl.textContent = val;
-    requestRender();
-  });
-  if (pick) pick.addEventListener('input', () => {
-    const val = pick.value;
-    activeCfg()[cfgKey] = val;
-    if (swRow) swRow.querySelectorAll('.ht-sw').forEach(b => b.classList.toggle('on', b.dataset.val === val));
-    if (valEl) valEl.textContent = val;
-    requestRender();
-  });
-}
-wireHtColor(els.htInkSwatches, els.htInkPick, els.htInkVal, 'htInk');
-wireHtColor(els.htPaperSwatches, els.htPaperPick, els.htPaperVal, 'htPaper');
-if (els.htCell) els.htCell.addEventListener('input', () => {
-  const v = Number(els.htCell.value);
-  activeCfg().htCell = v;
-  els.htCellVal.textContent = Math.round(v) + 'px';
-  requestRender();
-});
-if (els.htPx) els.htPx.addEventListener('input', () => {
-  const v = Number(els.htPx.value);
-  activeCfg().htPx = v;
-  els.htPxVal.textContent = Math.round(v) + '×';
-  requestRender();
-});
-if (els.htAngle) els.htAngle.addEventListener('input', () => {
-  const v = Number(els.htAngle.value);
-  activeCfg().htAngle = v;
-  els.htAngleVal.textContent = Math.round(v) + '°';
-  requestRender();
-});
-if (els.htTone) els.htTone.addEventListener('input', () => {
-  const v = Number(els.htTone.value);
-  activeCfg().htTone = v;
-  els.htToneVal.textContent = (v > 0 ? '+' : '') + v.toFixed(2);
-  requestRender();
-});
-if (els.htShapeSeg) els.htShapeSeg.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-val]');
-  if (!btn) return;
-  const val = btn.dataset.val;
-  activeCfg().htShape = val;
-  els.htShapeSeg.querySelectorAll('[data-val]').forEach(b => b.classList.toggle('on', b === btn));
-  els.htShapeVal.textContent = T('frame.htShapeOpt.' + val);
-  requestRender();
-});
-if (els.resetHalftoneBtn) els.resetHalftoneBtn.addEventListener('click', () => {
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-
-// ─── Frameless mode toggle (Caliper · cfg.frameless) ─────────────────
-// Survives frame switches (see defaultCfg note); .is-frameless dims the
-// now-inert geometry / caption zones via CSS only.
-if (els.framelessToggle) els.framelessToggle.addEventListener('change', () => {
-  activeCfg().frameless = els.framelessToggle.checked;
-  document.body.classList.toggle('is-frameless', els.framelessToggle.checked);
-  requestRender();
-});
-
-function makeTornReadoutResetter(valueEl, sliderEl, fieldKey, frameDefaultGetter) {
-  if (!valueEl) return;
-  valueEl.addEventListener('dblclick', () => {
-    activeCfg()[fieldKey] = null;
-    valueEl.textContent = T('frame.defaultReadout');
-    const frame = R.FRAMES[activeCfg().frame];
-    sliderEl.value = frameDefaultGetter(frame);
-    requestRender();
-  });
-}
-makeTornReadoutResetter(els.tornJitterVal, els.tornJitter, 'tornJitter', (f) => (f.torn || {}).jitter || 6);
-makeTornReadoutResetter(els.tornStepVal, els.tornStep, 'tornStep', (f) => (f.torn || {}).step || 7);
-makeTornReadoutResetter(els.tornEdgeOpacityVal, els.tornEdgeOpacity, 'tornEdgeOpacity', (f) => (f.torn || {}).edgeOpacity != null ? (f.torn || {}).edgeOpacity : 0.22);
-if (els.resetTornBtn) els.resetTornBtn.addEventListener('click', () => {
-  // Replays frame-switch logic on the active cfg without actually changing
-  // frame — onFrameChange already handles the torn reset path.
-  onFrameChange(activeCfg().frame);
-  requestRender();
-});
-
-els.shadowBlur.addEventListener('input', () => {
-  const v = Number(els.shadowBlur.value);
-  activeCfg().shadowBlur = v;
-  setReadoutNum(els.shadowBlurVal, v, 'px');
-  requestRender();
-});
-els.shadowOffset.addEventListener('input', () => {
-  const v = Number(els.shadowOffset.value);
-  activeCfg().shadowOffsetY = v;
-  setReadoutNum(els.shadowOffsetVal, v, 'px');
-  requestRender();
-});
-els.shadowOpacity.addEventListener('input', () => {
-  const v = Number(els.shadowOpacity.value);
-  activeCfg().shadowOpacity = v;
-  els.shadowOpacityVal.textContent = v.toFixed(2);
-  requestRender();
+}));
+els.framelessToggle.addEventListener('change', () => setKnob('frameless', els.framelessToggle.checked));
+els.captionOverlayToggle.addEventListener('change', () => setKnob('captionForceOverlay', els.captionOverlayToggle.checked));
+els.topTemplateSeg.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) setKnob('topTemplate', btn.dataset.val);
 });
 
 // Initialize UI to the draft cfg's frame defaults.
@@ -2757,74 +2055,6 @@ function exportsLocation(f) {
   const typed = f.cfg.exifOverride || {};
   if (typed.latitude && typed.longitude) return true;
   return !f.heicSource && !!f.normalized && f.normalized.latitude != null;
-}
-
-els.padding.addEventListener('input', () => {
-  const v = Number(els.padding.value);
-  const cfg = activeCfg();
-  cfg.padding = v;
-  // Margins set edge by edge in Compose override this one; moving it takes
-  // over again, otherwise the slider would do nothing.
-  cfg.paddingTop = cfg.paddingRight = cfg.paddingBottom = cfg.paddingLeft = null;
-  setReadoutNum(els.paddingVal, v, 'px');
-  requestRender();
-});
-
-// captionHeight: moving off the default position sets an explicit override;
-// double-clicking the slider label resets to preset ("auto" readout).
-els.captionH.addEventListener('input', () => {
-  const v = Number(els.captionH.value);
-  activeCfg().captionHeight = v;
-  setReadoutNum(els.captionHVal, v, 'px');
-  requestRender();
-});
-els.captionHVal.addEventListener('dblclick', () => {
-  activeCfg().captionHeight = null;
-  els.captionHVal.textContent = T('frame.captionAuto');
-  requestRender();
-});
-
-// Corner radius — DIY override of frame default. Drag = explicit value;
-// double-click readout to clear back to "preset" (uses frame's
-// radiusOverride or aspect base).
-els.radius.addEventListener('input', () => {
-  const v = Number(els.radius.value);
-  activeCfg().radiusOverride = v;
-  setReadoutNum(els.radiusVal, v, 'px');
-  requestRender();
-});
-els.radiusVal.addEventListener('dblclick', () => {
-  activeCfg().radiusOverride = null;
-  els.radiusVal.textContent = T('frame.defaultReadout');
-  // Snap slider position to frame default for consistent visual feedback.
-  const fd = R.FRAMES[activeCfg().frame];
-  const base = (fd.layout && fd.layout.radiusOverride != null) ? fd.layout.radiusOverride : 36;
-  els.radius.value = base;
-  requestRender();
-});
-
-els.captionOverlayToggle.addEventListener('change', () => {
-  activeCfg().captionForceOverlay = els.captionOverlayToggle.checked;
-  // Show/hide the lift slider in lockstep — it only matters under forceOverlay.
-  if (els.captionOverlayLiftRow) els.captionOverlayLiftRow.hidden = !els.captionOverlayToggle.checked;
-  requestRender();
-});
-
-// Caption overlay text-lift slider — base-1440 px (0..120). 0 = legacy
-// bottom-pinned text; higher values float text up inside the gradient.
-if (els.captionOverlayLift) {
-  els.captionOverlayLift.addEventListener('input', () => {
-    const v = Math.max(0, Math.min(120, Number(els.captionOverlayLift.value) || 0));
-    activeCfg().captionOverlayTextLift = v;
-    if (els.captionOverlayLiftVal) setReadoutNum(els.captionOverlayLiftVal, v, 'px');
-    requestRender();
-  });
-}
-
-// Top-of-frame badge picker (cfg.topTemplate). 'none' | 'brand-model' |
-// 'brand-only' | 'wordmark' — see shared/render.js → buildTopBadgeSvg.
-if (els.topTemplateSeg) {
-  wireSeg(els.topTemplateSeg, 'topTemplate', () => {});
 }
 
 els.showFields.querySelectorAll('input[type=checkbox]').forEach((cb) => {

@@ -565,6 +565,7 @@
   //   collectFrameCfgKeys()      — array of cfg key names, fed into
   //                                LOOK_KEYS so presets / share-codes
   //                                automatically snapshot all frame knobs.
+  // A def registered under two names (gallery-white / white) counts once.
   // Key uniqueness is enforced via console.warn (collision = bug, since
   // each frame's knobs use a frame-specific prefix today: bg* / torn* /
   // film35* / instax* / gal* / slide* / filmMf*).
@@ -576,7 +577,7 @@
   // now only defaultCfg + LOOK_KEYS are auto-generated.
   function collectFrameCfgDefaults() {
     const out = {};
-    for (const frame of Object.values(FRAMES)) {
+    for (const frame of new Set(Object.values(FRAMES))) {
       if (!frame || !frame.cfg) continue;
       for (const key of Object.keys(frame.cfg)) {
         if (key in out) {

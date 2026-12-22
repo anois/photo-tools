@@ -234,7 +234,7 @@
     filmMf: { age: 1.0 },
     // ─── 1.7.x harness · cfg schema (1 knob) ──────────────────────────
     cfg: {
-      filmMfAge: { kind: 'slider', min: 0, max: 1, step: 0.05, default: null, frameDefault: 1.0 }
+      filmMfAge: { kind: 'slider', min: 0, max: 1, step: 0.05, default: null, frameDefault: 1.0, format: 'pct0', dblReset: true }
     },
     decorate: decorate
   });
