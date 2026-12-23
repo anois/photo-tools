@@ -449,6 +449,20 @@ function previewRoom() {
   return { width: s.clientWidth - pad, height: s.clientHeight - pad };
 }
 
+// The only way a picture gets onto the stage: its pixels, their number and the
+// ratio that styles.css sizes it by change together, between two frames of the
+// screen.
+function putOnStage(picture) {
+  const c = els.canvas;
+  c.width = picture.width;
+  c.height = picture.height;
+  c.style.setProperty('--ratio', picture.width / picture.height);
+  c.getContext('2d').drawImage(picture, 0, 0);
+}
+// Drawn on out of sight. compose() waits for images between its steps, and on
+// the stage one would see the paper without its caption for a moment.
+const backCanvas = document.createElement('canvas');
+
 // What the stage shows instead of the picture while something is held: the
 // photo itself, or the picture from before. A render that ends meanwhile must
 // not cover it, and none is started.
@@ -456,12 +470,7 @@ let held = null;
 function showHeld(bitmap) {
   held = bitmap;
   els.canvasPane.dataset.held = '';
-  if (!state.rendering) paintHeld();
-}
-function paintHeld() {
-  els.canvas.width = held.width;
-  els.canvas.height = held.height;
-  els.canvas.getContext('2d').drawImage(held, 0, 0);
+  putOnStage(held);
 }
 function endHeld() {
   if (!held) return;
@@ -473,7 +482,7 @@ function endHeld() {
 // The empty places of a collage: only on the stage, never in a file.
 function markEmptyPlaces(f) {
   const cells = R.collageCellRects(f.cfg.collage, layoutShown);
-  if (!cells || held) return;
+  if (!cells) return;
   const g = els.canvas.getContext('2d'), { scale } = layoutShown;
   g.save();
   g.textAlign = 'center';
@@ -499,7 +508,7 @@ function markEmptyPlaces(f) {
 }
 
 let pictureOf = null;   // the photo of the last render
-let layoutShown = null; // and where everything is on it
+let layoutShown = null; // where everything is on the picture on the stage
 async function doRender() {
   const active = state.files[state.activeIdx];
   if (!active || !state.logos || held || stage.tool === 'crop') return;
@@ -515,7 +524,7 @@ async function doRender() {
   // ~10ms and the indicator would just flicker as noise at 60fps.
   if (!benchDrag.live) els.previewLoading.hidden = false;
   try {
-    layoutShown = await CR.renderPreview(els.canvas, {
+    const layout = await CR.renderPreview(backCanvas, {
       file: active.file,
       partnerFiles: active.partnerFiles,
       cfg: snapshotCfgForRender(active.cfg),
@@ -524,15 +533,19 @@ async function doRender() {
       fontFaceCss: state.fontFaceCss,
       // Lights-down proofing S0: low-res while a bench slider is held —
       // except during a mid-drag hold (pause-to-crisp renders full-res).
-      ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() })
+      ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() }),
+      inHand: benchDrag.live
     });
-    // Its box was last painted by the layout before, see requestRender.
-    if (stage.tool === 'seal') seal.paint();
-    markEmptyPlaces(active);
-    // The last photo can be gone by the time its picture is ready.
-    if (state.activeIdx < 0) clearActivePreview();
-    else els.empty.hidden = true;
-    if (!benchDrag.live && active === state.files[state.activeIdx]) benchProof.pictureReady();
+    // By now something can be held, or the last photo gone.
+    if (state.activeIdx >= 0 && !held) {
+      putOnStage(backCanvas);
+      layoutShown = layout;
+      // Its box was last painted by the layout before, see requestRender.
+      if (stage.tool === 'seal') seal.paint();
+      markEmptyPlaces(active);
+      els.empty.hidden = true;
+      if (!benchDrag.live && active === state.files[state.activeIdx]) benchProof.pictureReady();
+    }
   } catch (err) {
     console.error('[preview]', err);
     setStatus('status.previewFail', 'err', { msg: err.message });
@@ -542,13 +555,9 @@ async function doRender() {
     paintSideNote();
     els.previewLoading.hidden = true;
     if (stage.tool !== 'crop' && !state.pendingRender && !renderRAF) showTool();
-    if (held) {
-      state.pendingRender = false;   // letting go asks for a new one
-      paintHeld();
-    } else if (state.pendingRender) {
-      state.pendingRender = false;
-      requestRender();
-    }
+    // Letting go of what is held asks for a new one.
+    if (state.pendingRender && !held) requestRender();
+    state.pendingRender = false;
   }
 }
 
@@ -694,6 +703,17 @@ const benchDrag = { live: false, settleTimer: 0, pauseTimer: 0, crisp: false, la
 // active: the strip is what the canvas shows.
 const benchStrip = { busy: false, active: false };
 
+// After every movement of what is in hand.
+function pauseToCrisp() {
+  benchDrag.crisp = false;
+  clearTimeout(benchDrag.pauseTimer);
+  benchDrag.pauseTimer = setTimeout(() => {
+    if (!benchDrag.live) return;
+    benchDrag.crisp = true;
+    requestRender();
+  }, BENCH_PAUSE_CRISP_MS);
+}
+
 function benchBeginDrag(input) {
   if (onCropPage(input)) { crop.holdSlider(); return; }
   // Grabbing a knob while a test strip is up dissolves the strip first
@@ -710,7 +730,7 @@ const onCropPage = (input) => !!input.closest('[data-page="crop"]');
 function benchEndDrag() {
   if (!benchDrag.live || stage.busy) return;
   benchDrag.live = false;
-  if (benchDrag.pauseTimer) { clearTimeout(benchDrag.pauseTimer); benchDrag.pauseTimer = 0; }
+  clearTimeout(benchDrag.pauseTimer);
   benchDrag.crisp = false;
   if (benchDrag.settleTimer) clearTimeout(benchDrag.settleTimer);
   // One full-res settle frame after release — without it the canvas would
@@ -841,7 +861,7 @@ const benchLive = (() => {
 
   (function wire() {
     const stage = document.getElementById('panel-body');
-    // A finger may only be scrolling; ui/knobs.js decides and begins the drag.
+    // A finger may only be scrolling; guardSliders() in ui/knobs.js decides.
     stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && e.target.type === 'range') benchBeginDrag(e.target);
     });
@@ -860,16 +880,7 @@ const benchLive = (() => {
       if (benchStrip.busy) return;   // programmatic ladder dispatches
       benchDrag.lastInput = input;
       if (benchDrag.live) {
-        // Pause-to-crisp: movement keeps low-res; 200ms of stillness while
-        // still holding renders one full-res frame for honest judgment.
-        benchDrag.crisp = false;
-        if (benchDrag.pauseTimer) clearTimeout(benchDrag.pauseTimer);
-        benchDrag.pauseTimer = setTimeout(() => {
-          benchDrag.pauseTimer = 0;
-          if (!benchDrag.live) return;
-          benchDrag.crisp = true;
-          requestRender();
-        }, BENCH_PAUSE_CRISP_MS);
+        pauseToCrisp();
         stageLabel.value(readoutOf(input));
       } else {
         keyboardStep(input);
@@ -1083,17 +1094,16 @@ const TESTSTRIP = (() => {
       return;
     }
 
-    // Composite the bands onto the visible canvas. On paper that follows the
+    // Composite the bands and put them on the stage. On paper that follows the
     // photo each value can give another size, so there the boards lie with
     // their photos on top of each other.
-    const c = els.canvas;
+    const c = document.createElement('canvas');
     const most = (size) => Math.max(...boards.map(({ at }) => size(at)));
     const fit = boards[0].at.fit;
     const left = fit ? most((l) => l.fgLeft) : 0, top = fit ? most((l) => l.fgTop) : 0;
     const W = fit ? left + most((l) => l.canvas.W - l.fgLeft) : boards[0].cv.width;
     const H = fit ? top + most((l) => l.canvas.H - l.fgTop) : boards[0].cv.height;
     c.width = W; c.height = H;
-    c.style.setProperty('--ratio', W / H);
     const ctx = c.getContext('2d');
     const band = W / N;
     boards.forEach(({ cv, at }, i) => {
@@ -1124,6 +1134,7 @@ const TESTSTRIP = (() => {
     ctx.lineWidth = 2;
     ctx.strokeRect(origIdx * band + 1, 1, band - 2, H - 2);
     ctx.restore();
+    putOnStage(c);
 
     benchStrip.active = true;
     document.body.dataset.benchStrip = 'true';
@@ -1177,7 +1188,8 @@ const { writeKnobs, paintKnobs, refreshKnobs } = window.createKnobs({
   defaults: lookDefaults,
   paintOthers: paintSwitches,
   changed: requestRender,
-  hold: benchBeginDrag
+  hold: benchBeginDrag,
+  release: (input) => { if (onCropPage(input)) crop.releaseSlider(); else benchEndDrag(); }
 });
 
 // What depends on the look but has no value label.

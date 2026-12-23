@@ -384,6 +384,27 @@ export function adapt(win) {
       return layer.classList.contains('is-mid-x') && layer.classList.contains('is-mid-y') ? { x: b.left + parseFloat(x.left) + 0.5, y: b.top + parseFloat(y.top) + 0.5 } : null;
     },
     async tryValues() { press(PLACES.strip); await wait(self.stripOpen); },
+    // Is the caption on the picture that is on the screen now? Looked at right
+    // after every frame, until the returned function is called, which says how
+    // often it was missing.
+    watchCaption() {
+      let frames = 0, without = 0, on = true;
+      const look = () => {
+        if (!on) return;
+        const { canvas, caption: { x, y, width, height } } = app('layoutShown'), c = $('#preview-canvas'), k = c.width / canvas.W;
+        const { data } = c.getContext('2d').getImageData(x * k, y * k, width * k, height * k);
+        let [low, high] = [255, 0];
+        for (let i = 0; i < data.length; i += 4) { low = Math.min(low, data[i + 1]); high = Math.max(high, data[i + 1]); }
+        frames++;
+        if (high - low < 60) without++;
+        next();
+      };
+      const next = () => win.requestAnimationFrame(() => setTimeout(look));
+      next();
+      return () => { on = false; return { frames, without }; };
+    },
+    // Every value that a slider is set to from now on.
+    logValues(sel) { const log = []; at(sel).addEventListener('input', (e) => log.push(Number(e.target.value))); return log; },
     // How much the photo in each of the four strips differs from the photo with
     // the last value, there where the most room is around it: mean, 0 to 255.
     async stripOff() {
@@ -469,7 +490,7 @@ export function adapt(win) {
       const { renderPreview } = win.ClientRender, papers = [];
       win.ClientRender.renderPreview = async (canvas, args) => {
         const layout = await renderPreview(canvas, args);
-        if (canvas.id === 'preview-canvas') papers.push(+(layout.canvas.W / layout.canvas.H).toFixed(2));
+        if (canvas === app('backCanvas')) papers.push(+(layout.canvas.W / layout.canvas.H).toFixed(2));
         return layout;
       };
       return papers;
@@ -589,6 +610,7 @@ export function adapt(win) {
     panelHeight: (height) => app('panel').setHeight(height),
     typing: (...space) => app('panel').typing(...space),
     // Rows dimmed and the value shown on the photo, as during a drag.
+    inHand: () => app('stage.busy || benchDrag.live'),
     dimmed: () => 'benchLive' in win.document.body.dataset,
     // A photo is not drawn before its info was read.
     busy: () => app('state.rendering || state.pendingRender || !!renderRAF || !!state.files[state.activeIdx] && !state.files[state.activeIdx].normalized'),

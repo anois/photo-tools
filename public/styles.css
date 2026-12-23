@@ -511,12 +511,11 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) { .canvas-stage { padding: 8px; } }
 
 /* As large as fits, whatever number of pixels it is painted with: fewer while
-   a slider moves. doRender sets the ratio. */
+   a slider moves. putOnStage() sets the ratio with every picture. */
 #preview-canvas {
   width: min(100cqw, 100cqh * var(--ratio, 1));
   aspect-ratio: var(--ratio, 1);
   flex: none;
-  object-fit: contain;
   box-shadow:
     0 60px 120px -30px rgba(0,0,0,0.8),
     0 0 0 1px rgba(255,255,255,0.04);

@@ -60,6 +60,9 @@ export default async function layout(ctx) {
   await session('typing in landscape', SCREENS[4], typingLandscape);
   await session('typing on a tablet', SCREENS[1], typingTablet);
   await session('keys', wide, keys);
+  await Promise.all([['low', phone], ['high', phone], ['low', SCREENS[4]], ['low', SCREENS[1]]].map(([height, screen]) =>
+    session(`sliders at ${label(screen)}, ${height}`, screen, (t) => sliders(t, height))));
+  await session('sliders with a mouse', wide, slidersMouse);
   await session('gestures', phone, gestures);
   await session('zoom', phone, zoom);
   await session('crop', phone, crop);
@@ -500,6 +503,90 @@ async function states(screen, controls, { page, check, tap }) {
   check('and so does the value', !away, away);
   await page.release();
   await page.eval('L.rest()');
+}
+
+// A finger that goes sideways from a slider sets it and one that goes up or
+// down scrolls the page; no path does both.
+async function sliders({ page, check }, height) {
+  const at = () => page.eval(`({ value: __app.cfg().padding, top: document.querySelector('${P.body}').scrollTop })`);
+  let b;
+  // The middle of the page, 150 px, and long enough at rest for a tap.
+  async function start(sel = KNOBS.margin, value = 150) {
+    await page.eval(`__app.hold('${sel}'); __app.input('${sel}', ${value}); __app.release('${sel}'); document.querySelector('${sel}').scrollIntoView({ block: 'center' }); L.rest()`);
+    await sleep(300);
+    b = await page.eval(`L.box('${sel}')`);
+    b.max = await page.eval(`+document.querySelector('${sel}').max`);
+    b.mid = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  }
+  const along = (points) => page.drag([[0, 0], ...points].map(([x, y]) => ({ x: b.mid.x + x, y: b.mid.y + y })));
+  const line = (angle, n = 12, length = 60) => Array.from({ length: n }, (_, i) => [Math.cos, Math.sin].map((f) => -f(angle * Math.PI / 180) * length * (i + 1) / n));
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('${height}'); L.rest()`);
+
+  const paths = [0, 20, 35, 45, 55, 70, 90].map((angle) => [`${angle} degrees`, line(angle), angle < 45 ? 'sets' : angle > 45 ? 'scrolls' : 'sets or scrolls']);
+  paths.push(['a quick flick at 60 degrees', line(60, 4, 90), 'scrolls'],
+    ['first sideways, then up', [[-3, 0], [-6, -1], [-9, -2], [-10, -8], [-10, -20], [-10, -35], [-10, -50], [-10, -62]], 'sets or scrolls'],
+    ['first up, then sideways', [[0, -4], [0, -9], [-1, -13], [-10, -14], [-25, -14], [-40, -14], [-60, -14]], 'scrolls']);
+  for (const [name, points, does] of paths) {
+    await start();
+    const before = await at();
+    await along(points);
+    await sleep(300);
+    const after = await at();
+    const did = [after.value !== before.value && 'sets', after.top !== before.top && 'scrolls'].filter(Boolean).join(' and ');
+    check(`${name}: ${does}, never both`, did && did !== 'sets and scrolls' && does.includes(did), `value ${before.value} → ${after.value}, page ${before.top} → ${after.top}`);
+  }
+
+  await start();
+  await page.eval(`window.__log = __app.logValues('${KNOBS.margin}')`);
+  await along(Array.from({ length: 40 }, (_, i) => [i + 1, 0]));   // Chrome keeps the first 15 px to itself
+  const log = await page.eval('__log');
+  check('a drag begins where the slider is', log.length > 1 && Math.abs(log[0] - 150) <= 2, log.join());
+
+  const want = Math.round((b.width * 0.8 - 11) / (b.width - 22) * b.max);
+  await start();
+  await page.tap(b.x + b.width * 0.8, b.mid.y);
+  await sleep(100);
+  const tapped = (await at()).value;
+  check('a tap sets the slider to the finger', Math.abs(tapped - want) <= 2, `${tapped}, not ${want}`);
+  await sleep(500);
+  check('and does not clear the panel for long', !await page.eval('__app.dimmed()') && (await at()).value === tapped);
+
+  await start();
+  await page.eval(`(() => { const e = document.querySelector('${P.body}'); e.scrollTop += e.scrollTop > 20 ? -12 : 12; return new Promise((r) => requestAnimationFrame(() => setTimeout(r))); })()`);
+  await page.tap(b.x + b.width * 0.8, b.mid.y);
+  await sleep(300);
+  check('a tap that stops the page sets nothing', (await at()).value === 150, String((await at()).value));
+
+  // Another way to be let go of: the crop has a gesture of its own.
+  await page.eval(`__app.openCrop().then(() => L.rest())`);
+  const angle = () => page.eval(`+document.querySelector('${KNOBS.angle}').value`);
+  await sleep(300);
+  const c = await page.eval(`L.box('${KNOBS.angle}')`);
+  await page.tap(c.x + c.width * 0.7, c.y + c.height / 2);
+  await sleep(100);
+  check('a tap sets the angle of the crop, and lets go of it', await angle() > 5 && await page.eval('!__app.inHand()'), String(await angle()));
+}
+
+// Under a mouse the slider stays the browser's own.
+async function slidersMouse({ page, check }) {
+  await page.eval(`__app.input('${FIELDS.make}', 'FUJIFILM'); __app.chooseFrame('gallery-white'); __app.openPage('edit'); document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' }); L.rest()`);
+  const b = await page.eval(`L.box('${KNOBS.margin}')`), y = b.y + b.height / 2;
+  const value = () => page.eval('__app.cfg().padding');
+  // The backgrounds that are kept, see below.
+  const first = await value();
+  await page.eval(`window.__caption = __app.watchCaption(); window.__kept = 0;
+    { const make = createImageBitmap; window.createImageBitmap = (from, ...a) => { window.__kept += from instanceof HTMLCanvasElement; return make(from, ...a); }; }`);
+  await page.drag(Array.from({ length: 60 }, (_, i) => ({ x: b.x + b.width * (0.2 + i / 100), y })), { end: 'hold' });
+  const { frames, without } = await page.eval('__caption()');
+  check('the caption is there in every frame of a drag', frames > 30 && !without, `missing in ${without} of ${frames}`);
+  const want = await page.eval(`+document.querySelector('${KNOBS.margin}').max`) * 0.79;
+  check('the slider is where the mouse is', Math.abs(await value() - want) < 12, `${await value()}, not ${want}`);
+  await page.release();
+  await page.eval('L.rest()');
+  check('and stays there', Math.abs(await value() - want) < 12);
+  // Every step of a margin has a background in another size.
+  await page.eval(`window.__kept = 0; __app.set('padding', ${first}); L.rest()`);
+  check('the drag has not pushed the background from before out', await page.eval('__kept') === 0);
 }
 
 // The keyboard takes 336 of 844 px. Headless Chrome has none, so the same
@@ -1000,6 +1087,8 @@ async function before({ page, check, spot }) {
     return g.getImageData(0, 0, c.width, c.height).data;
   })(); 0`);
   const same = (a, b) => page.eval(`kept.${a}.length === kept.${b}.length && kept.${a}.every((v, i) => Math.abs(v - kept.${b}[i]) < 5)`);
+  // Is it shown in its own shape? A margin gives the paper another one.
+  const stretched = () => page.eval(`(() => { const c = document.querySelector('${P.photo}'), b = L.box('${P.photo}'); return Math.abs(b.width / b.height * c.height / c.width - 1); })()`);
   await page.eval(`__app.language('en'); __app.openPage('edit'); L.rest()`);
   await keep('first');
   await page.eval(`__app.set('padding', 160); L.rest()`);
@@ -1009,6 +1098,8 @@ async function before({ page, check, spot }) {
   await mouse('mousePressed');
   await keep('held');
   check('holding the button shows the picture from before', await same('held', 'first') && !await same('held', 'now'));
+  const by = await stretched();
+  check('in its own shape', by < 0.01, String(by));
   await mouse('mouseReleased');
   await page.eval(`L.rest().then(() => { __app.doubleClick('${P.before}'); return L.rest(); })`);
   check('a double click says what it did', await page.eval('/Before/.test(__app.toast().text)'));

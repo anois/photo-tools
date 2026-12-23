@@ -173,53 +173,87 @@
     else k.readout.textContent = T(optionLabel(k.key, k) + own);
   }
 
+  const SLOP_PX = 8, TAP_MS = 300, SCROLL_REST_MS = 150;
+  const THUMB_PX = 22;   // of the sliders on touch screens, see styles.css
+
   // A finger that scrolls the panel often starts on a slider, and the browser
-  // moves the slider at once. Nothing is written until the direction is known.
-  // Mouse and pen are not affected.
-  function guardSliders(panel, hold) {
-    const undecided = new Map();   // slider → { id, x, y, start, last }
-    const own = (e) => {
-      const f = undecided.get(e.target);
-      return f && f.id === e.pointerId ? f : null;
-    };
-    function accept(slider, f) {
-      undecided.delete(slider);
-      hold(slider);
-      if (f.last === f.start) return;
-      slider.value = f.last;
-      slider.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    function reject(slider, f) {
-      undecided.delete(slider);
-      slider.value = f.start;
-    }
-    panel.addEventListener('pointerdown', (e) => {
-      const s = e.target;
-      if (e.pointerType !== 'touch' || s.type !== 'range' || undecided.has(s)) return;
-      undecided.set(s, { id: e.pointerId, x: e.clientX, y: e.clientY, start: s.value, last: s.value });
-    }, true);
-    panel.addEventListener('input', (e) => {
-      const f = undecided.get(e.target);
-      if (!f) return;
-      f.last = e.target.value;
-      e.target.value = f.start;
+  // would move the slider at once. So for fingers the sliders are moved here:
+  // the first SLOP_PX decide between setting and scrolling, for as long as the
+  // finger is down, and nothing is written before. A drag moves the value along
+  // from where it is, a tap sets it to the place of the finger. Mouse, pen and
+  // keys are left to the browser.
+  function guardSliders(panel, hold, release) {
+    let touch = null;              // { id, slider, x, y, at, value, way }
+    const ours = new Map();        // slider under a finger → the value it has to have
+    let scrolledAt = -Infinity;
+    panel.addEventListener('scroll', () => { scrolledAt = performance.now(); }, { capture: true, passive: true });
+
+    // What the browser makes of the same finger.
+    for (const type of ['input', 'change']) panel.addEventListener(type, (e) => {
+      if (!e.isTrusted || !ours.has(e.target)) return;
+      e.target.value = ours.get(e.target);
       e.stopPropagation();
     }, true);
-    panel.addEventListener('pointermove', (e) => {
-      const f = own(e);
-      if (!f) return;
-      const dx = Math.abs(e.clientX - f.x);
-      if (dx > 6 && dx > Math.abs(e.clientY - f.y)) accept(e.target, f);
-    }, true);
-    panel.addEventListener('pointerup', (e) => {
-      const f = own(e);
-      // Up and down without a pointercancel: there was nothing to scroll.
-      if (f) (Math.abs(e.clientY - f.y) > 10 ? reject : accept)(e.target, f);
-    }, true);
-    panel.addEventListener('pointercancel', (e) => {
-      const f = own(e);
-      if (f) reject(e.target, f);
-    }, true);
+
+    function set(slider, value) {
+      const before = slider.value;
+      slider.value = value;   // the browser keeps it to the steps and the ends
+      ours.set(slider, slider.value);
+      if (slider.value !== before) slider.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const find = (e) => touch && [...e.changedTouches].find((t) => t.identifier === touch.id);
+
+    function begin(e) {
+      const slider = e.currentTarget, t = e.changedTouches[0];
+      ours.set(slider, slider.value);
+      if (e.touches.length > 1) return;
+      touch = { id: t.identifier, slider, x: t.clientX, y: t.clientY, at: performance.now(), value: Number(slider.value), way: null };
+    }
+    function move(e) {
+      const t = find(e);
+      if (!t) return;
+      const { slider } = touch;
+      if (!touch.way) {
+        const dx = Math.abs(t.clientX - touch.x), dy = Math.abs(t.clientY - touch.y);
+        if (Math.hypot(dx, dy) < SLOP_PX) return;
+        touch.way = dx > dy && e.cancelable ? 'set' : 'scroll';   // not cancelable: it scrolls already
+        touch.x = t.clientX;   // the value starts to move here, without a jump
+        if (touch.way === 'set') hold(slider);
+      }
+      if (touch.way === 'scroll') return;
+      e.preventDefault();      // the browser must not scroll any more
+      const min = Number(slider.min), max = Number(slider.max);
+      const value = touch.value + (t.clientX - touch.x) / (slider.clientWidth - THUMB_PX) * (max - min);
+      const kept = Math.min(max, Math.max(min, value));
+      // Past an end: the way back starts at that end.
+      if (kept !== value) Object.assign(touch, { value: kept, x: t.clientX });
+      set(slider, kept);
+    }
+    function end(e) {
+      const slider = e.currentTarget, t = find(e);
+      if (e.cancelable) e.preventDefault();   // or a click follows, which sets the slider again
+      if (t) {
+        const { way, at } = touch;
+        touch = null;
+        // While the panel still scrolls a tap is meant to stop it.
+        if (e.type === 'touchend' && !way && performance.now() - at < TAP_MS && at - scrolledAt > SCROLL_REST_MS) {
+          const { left, width } = slider.getBoundingClientRect();
+          const part = (t.clientX - left - THUMB_PX / 2) / (width - THUMB_PX);
+          hold(slider);
+          set(slider, Number(slider.min) + part * (slider.max - slider.min));
+          release(slider);
+        } else if (way === 'set') release(slider);
+      }
+      if (!e.targetTouches.length) setTimeout(() => ours.delete(slider));   // the browser may report once more
+    }
+    // On each slider and not on the panel: scrolling waits for a listener that
+    // can stop it.
+    for (const slider of panel.querySelectorAll('input[type="range"]')) {
+      slider.addEventListener('touchstart', begin, { passive: true });
+      slider.addEventListener('touchmove', move, { passive: false });
+      slider.addEventListener('touchend', end);
+      slider.addEventListener('touchcancel', end);
+    }
   }
 
   // activeCfg(): the cfg the controls edit
@@ -227,8 +261,8 @@
   // defaults(frameName): a cfg with every look field at that frame's default
   // paintOthers(cfg): paints the switches that have no row here
   // changed(): cfg was written
-  // hold(slider): a finger has taken hold of a slider, see guardSliders
-  function createKnobs({ activeCfg, info, defaults, paintOthers, changed, hold }) {
+  // hold(slider), release(slider): a finger sets a slider, see guardSliders
+  function createKnobs({ activeCfg, info, defaults, paintOthers, changed, hold, release }) {
     const knobs = [];
     const cards = [];   // one per frame: { card, schema }
 
@@ -356,7 +390,7 @@
       cards.push({ card, schema });
     }
     document.getElementById('frame-knobs').append(...cards.map((c) => c.card));
-    guardSliders(document.getElementById('panel'), hold);
+    guardSliders(document.getElementById('panel'), hold, release);
 
     return { writeKnobs: write, paintKnobs, refreshKnobs };
   }

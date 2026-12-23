@@ -195,7 +195,8 @@ export default async function e2e(ctx) {
       // ── a finger on a slider ──
       if (screen.touch) {
         await page.eval(`__app.panelHeight('high')`);
-        const center = () => page.eval(`document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' })`);
+        // The wait: a tap right after the panel has scrolled only stops it.
+        const center = () => page.eval(`document.querySelector('${KNOBS.margin}').scrollIntoView({ block: 'center' })`).then(() => sleep(200));
         await center();
         const read = () => page.eval(`({ cfg: JSON.stringify(__app.cfg()), margin: __app.cfg().padding, at: +document.querySelector('${KNOBS.margin}').value, undo: __app.canTravel('undo'), everything: JSON.stringify(__app.everything()) })`);
         const { x, y, w, thumb } = await page.eval(`(() => {
