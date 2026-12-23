@@ -50,17 +50,17 @@ These are not skins. Each one is a tuned starting point — every render paramet
 
 ## The 30-second loop
 
-1. **Drop a photo anywhere on the window.** EXIF is read automatically. HEIC is converted in the browser (libheif, loaded only when needed), so iPhone photos work without converting them first.
-2. **Pick a look.** The looks page opens by itself and previews each one on your own photo. Six tuned looks ship with the app, the ones you saved are listed below them, and a friend's `#p=` link can be pasted there. A look goes to the whole roll, except photos you edited on their own. Every step can be undone with ⌘Z, also removing a photo.
+1. **Drop a photo anywhere on the window.** EXIF is read automatically. HEIC is converted in the browser (libheif, loaded only when needed), so iPhone photos work without converting them first. Until you choose another ratio, a new photo gets paper of its own shape: the photo plus four margins, upright or landscape.
+2. **Pick a look.** The looks page opens by itself and previews each one on your own photo. Six tuned looks ship with the app, the ones you saved are listed below them, and a friend's `#p=` link can be pasted there. A look goes to the whole roll, except photos you edited on their own. The built-in looks bring their own ratio; **Match photo** in the Edit tab gives you the paper in the photo's shape again. Every step can be undone with ⌘Z, also removing a photo.
 3. **Export.** One page for quality, format and photo info. One photo → JPEG / PNG; several → a ZIP, rendered in web workers. EXIF is kept (make / model / focal length / aperture / shutter / ISO / lens / date / location); you can also leave out the location or everything.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/01-desktop-main.png" alt="The main window with a photo in the silver print frame" /></td>
+    <td width="50%"><img src="docs/screenshots/01-desktop-main.png" alt="The main window with a landscape photo in the silver print frame" /></td>
     <td width="50%"><img src="docs/screenshots/02-desktop-looks.png" alt="The looks page with previews of the photo" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Roll, photo and panel side by side</sub></td>
+    <td align="center"><sub>Roll, photo and panel side by side, here with paper that matches the photo</sub></td>
     <td align="center"><sub>The looks page: every look on your own photo</sub></td>
   </tr>
 </table>
@@ -69,14 +69,16 @@ These are not skins. Each one is a tuned starting point — every render paramet
 
 This is an **engine plus a library of looks**, not a fixed set of frames with a few sliders. When a look isn't quite right for your photo, everything the engine can do is beside the photo (below it on an upright phone or tablet) and never covers it, in four tabs:
 
-- **Edit** — frames as previews of your own photo, crop, ratio, margins for all sides or each one, corners, shadow, and what belongs to the frame: tear depth and edge, the age of the print, film holes, inks and dots, a background image.
+- **Edit** — frames as previews of your own photo, crop, a ratio or paper that matches the photo, margins for all sides or each one, corners, shadow, and what belongs to the frame: tear depth and edge, the age of the print, film holes, inks and dots, a background image.
 - **Caption** — ten styles previewed with the photo's own info, on any side of the photo or on it, a badge at the top, and every line of the photo info to switch on or correct.
 - **Stickers** — an SVG or PNG of yours, dragged, sized and turned right on the photo or its frame, with opacity, flip and blend modes.
 - **Collage** — two to four photos in one frame.
 
 Whatever you change can be saved as a new look, shared as a link, or copied to other photos.
 
-Hold a slider and the panel fades away, so that only the photo and the value are left. Hold ◐ to see the photo as it was when you opened it. Press ◫ to see the last slider at four values side by side, and tap the one you like.
+You can also start from the picture. Press the caption, the top badge, a sticker or a collage photo, and the panel opens its settings. Pull an edge of the photo to change that margin: with a mouse right at the edge, on a touch screen by the white bars that a tap on the photo shows. With **Match photo** a margin is exactly what you set; with a fixed ratio it is the least there will be.
+
+Hold a slider and the panel fades away, so that only the photo and the value are left. On a touch screen a slider moves only when your finger goes sideways; up and down scrolls the panel. Hold ◐ to see the photo as it was when you opened it. Press ◫ to see the last slider at four values side by side, and tap the one you like.
 
 <table>
   <tr>
@@ -91,7 +93,7 @@ Hold a slider and the panel fades away, so that only the photo and the value are
 
 ## Crop and straighten on the photo
 
-There is no separate window for cropping. The crop frame stands still in the middle and the photo moves behind it: drag to move, pinch or scroll to zoom, pull a corner to change the shape. Lock one of five common ratios, the ratio of the frame, or your own. What is about to be cut off stays visible, only darker. The slider straightens by almost 45° either way, two buttons turn by 90°, and the crop keeps its shape meanwhile. Go back to 0° and you get back exactly what you had. Every gesture is one step of undo, and the original file is never changed.
+There is no separate window for cropping: press Crop, double-click the photo or press `C`. The crop frame stands still in the middle and the photo moves behind it: drag to move, pinch or scroll to zoom, pull a corner to change the shape. Lock one of five common ratios, the ratio of the paper if it has a fixed one, or your own. What is about to be cut off stays visible, only darker. The slider straightens by almost 45° either way, two buttons turn by 90°, and the crop keeps its shape meanwhile. Go back to 0° and you get back exactly what you had. Every gesture is one step of undo, and the original file is never changed.
 
 <table>
   <tr>
@@ -110,11 +112,11 @@ A look is a JSON snapshot written into a link. Copy the `#p=<code>` link and sen
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/05-mobile-main.png" alt="The app on an upright phone" width="300" /></td>
+    <td width="50%" align="center"><img src="docs/screenshots/05-mobile-main.png" alt="The app on an upright phone, with bars on the edges of the photo" width="300" /></td>
     <td width="50%" align="center"><img src="docs/screenshots/06-mobile-looks.png" alt="The looks page on an upright phone" width="300" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>On a phone the panel is below the photo</sub></td>
+    <td align="center"><sub>On a phone the panel is below the photo; tap the photo to pull its margins</sub></td>
     <td align="center"><sub>Looks on a phone</sub></td>
   </tr>
 </table>
@@ -128,10 +130,10 @@ A look is a JSON snapshot written into a link. Copy the `#p=<code>` link and sen
 | **Engine** | Every render parameter is in the interface and can be saved in a look · six looks to start from · `#p=<code>` links |
 | **Input** | JPEG / PNG / HEIC (libheif loaded on demand) · EXIF read automatically · lens name worked out from `LensInfo` when missing · every value can be corrected per photo |
 | **Output** | One photo, the selected ones or all · JPEG / PNG · three qualities · on phones, share or save straight to Photos · EXIF kept, or without location, or removed |
-| **Composition** | Crop with fixed or own ratio · straighten and turn · margins per side · collage of 2 / 3 / 4 photos · location read from the photo or pasted from a map app · applied while rendering, the original stays untouched |
+| **Composition** | Paper that matches the photo, five fixed ratios or your own · margins per side, by slider or pulled on the photo · crop with fixed or own ratio · straighten and turn · collage of 2 / 3 / 4 photos · location read from the photo or pasted from a map app · applied while rendering, the original stays untouched |
 | **Cloud** | Your own bucket (AWS S3 / Cloudflare R2 / Aliyun OSS), signed in the browser · `#s3=<code>` links · upload, import, download an original |
 | **Platform** | Installable PWA · works offline · Chinese / English · undo and redo for every edit · brand logos for Fujifilm · Sony · Leica · Nikon · Canon · Apple · Xiaomi · OPPO · Vivo · DJI · … |
-| **Surface** | The photo is never covered: panel beside it on desktop and in landscape, below it on upright phones and tablets · keyboard shortcuts · swipe between photos, sliders that stay put while you scroll · Back closes pages and warns before photos are lost |
+| **Surface** | The photo is never covered: panel beside it on desktop and in landscape, below it on upright phones and tablets · press a part of the picture to open its settings · keyboard shortcuts · swipe between photos, double-tap to zoom, sliders that stay put while you scroll · Back closes pages and warns before photos are lost |
 
 ## Run it locally
 

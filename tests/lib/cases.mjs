@@ -68,7 +68,8 @@ for (const captionOverlayTextLift of [0, 32, 120]) {
   on(['frosted-noir', 'film-35'], `overlay-lift-${captionOverlayTextLift}`, { captionForceOverlay: true, captionOverlayTextLift, template: 'tech-stack' });
 }
 for (const topTemplate of ['brand-model', 'brand-only', 'wordmark']) {
-  on(['frosted-noir', 'torn', 'slide-mount'], `badge-${topTemplate}`, { topTemplate, paddingTop: 180 });
+  // At the size of the picture on the screen: smaller, `main` draws a badge too large.
+  on(['frosted-noir', 'torn', 'slide-mount'], `badge-${topTemplate}`, { topTemplate, paddingTop: 180 }, { scale: 0.5 });
 }
 // The side the caption was told to be on. `main` does not know the key.
 const chosen = (id, frame, captionSide, cfg) => add(`caption-side-${id}/${frame}`, { frame, captionSide, ...cfg }, { parityOnly: true });

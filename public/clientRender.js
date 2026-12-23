@@ -124,6 +124,8 @@
   // touch bg params correctly invalidate.
   const bgCache = new Map();   // key → { bitmap, key }
   const BG_CACHE_MAX = 6;
+  let bgKeyBefore = null;      // of the render before
+  let bgKeyInHand = null;      // of the last one kept while something was in hand
 
   function bgCacheKey(file, layout, params, rot, crop) {
     const k = params.bg.type === 'frosted'
@@ -463,6 +465,12 @@
     // is GPU-cheap to redo. Self-bg (frosted from photo) keeps its cache.
     const bgKey = (args.cacheBg && !customBgBm) ? bgCacheKey(args.file, layout, params, rotForBg, args.crop) : null;
     const bgHit = bgKey ? bgCache.get(bgKey) : null;
+    // While something is in hand each frame can have a background of its own, a
+    // margin with paper that follows the photo, for example. These would push
+    // the useful ones out, so only one that comes twice in a row is kept, and
+    // in place of the last such one.
+    const keepBg = bgKey && (!args.inHand || bgKey === bgKeyBefore);
+    if (bgKey) bgKeyBefore = bgKey;
     if (bgHit) {
       bgCacheTouch(bgKey, bgHit);
       ctx.drawImage(bgHit.bitmap, 0, 0);
@@ -499,9 +507,14 @@
     // Snapshot bg into the cache after rendering, so subsequent renders for
     // the same {file, dims, bg-params} skip the blur compute. We snapshot
     // BEFORE drawing fg/caption so the cached bitmap is bg-only.
-    if (bgKey && !bgHit) {
+    if (keepBg && !bgHit) {
       try {
         const snap = await createImageBitmap(canvas, 0, 0, W, H);
+        if (args.inHand) {
+          bgCache.get(bgKeyInHand)?.bitmap.close();
+          bgCache.delete(bgKeyInHand);
+          bgKeyInHand = bgKey;
+        }
         bgCacheTouch(bgKey, { bitmap: snap, key: bgKey });
       } catch { /* createImageBitmap may fail on some Safari versions; skip cache */ }
     }
@@ -675,7 +688,7 @@
     return Math.min(1, PREVIEW_SCALE * Math.max(1, Math.min(room.width / W, room.height / H)));
   }
 
-  // Preview entry point — draws to the visible <canvas>. Uses a downsampled
+  // Preview entry point — draws to a canvas of the page. Uses a downsampled
   // ImageBitmap (long edge ≤ PREVIEW_MAX_EDGE) so blur + drawImage stay fast
   // even on multi-MB native originals. Resolves to the layout it drew.
   async function renderPreview(canvas, args) {
@@ -699,9 +712,7 @@
       customScale: useScale, fontFaceCss, logos, cacheCaption: !args.transient
     });
     const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
-    // styles.css sizes the picture on the stage by its ratio.
-    canvas.style.setProperty('--ratio', built.layout.canvas.W / built.layout.canvas.H);
-    await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built }, pageIo);
+    await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, inHand: args.inHand, ...built }, pageIo);
     return built.layout;
   }
 

@@ -14,7 +14,7 @@
 <link rel="mask-icon" href="logo.svg" color="#e5493a" />
 <link rel="apple-touch-icon" href="logo.svg" />
 <link rel="manifest" href="manifest.json" />
-<link rel="stylesheet" href="styles.css?v=2.1.0" />
+<link rel="stylesheet" href="styles.css?v=2.2.0" />
 </head>
 <body data-roll="off" data-panel="low" data-page="edit">
 
@@ -87,6 +87,8 @@
   <section class="pane pane-canvas" id="canvas-pane" data-i18n-aria-label="canvas.pane">
     <div class="canvas-stage" id="canvas-stage">
       <canvas id="preview-canvas" data-i18n-aria-label="canvas.emptyTitle"></canvas>
+      <!-- What can be pulled at the edges of the photo (ui/stage-margins.js) -->
+      <div class="stage-margins" id="stage-margins" aria-hidden="true"><i data-side="t" hidden></i><i data-side="b" hidden></i><i data-side="l" hidden></i><i data-side="r" hidden></i></div>
       <!-- In place of the picture while the crop page is open: the photo behind
            a crop frame (ui/stage-crop.js). -->
       <div class="stage-crop" id="stage-crop">
@@ -510,6 +512,9 @@
       <dt><kbd>Ctrl O</kbd></dt><dd data-i18n="more.keys.import">Import photos</dd>
       <dt><kbd>J</kbd><kbd>K</kbd></dt><dd data-i18n="more.keys.photos">Next and previous photo (arrow keys work too)</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd data-i18n="more.keys.tabs">The four tabs</dd>
+      <dt><kbd data-i18n="more.keys.dragKey">Drag</kbd></dt><dd data-i18n="more.keys.margin">Drag the photo's edge to change its margin</dd>
+      <dt><kbd data-i18n="more.keys.clickKey">Click</kbd></dt><dd data-i18n="more.keys.press">Click the caption, a sticker or a collage photo to open its settings</dd>
+      <dt><kbd>C</kbd></dt><dd data-i18n="more.keys.crop">Crop (or double-click the photo); Enter when done</dd>
       <dt><kbd data-i18n="more.keys.wheelKey">Wheel</kbd></dt><dd data-i18n="more.keys.wheel">Zoom the photo, then drag it; double-click for all of it</dd>
       <dt><kbd>Space</kbd></dt><dd data-i18n="more.keys.peek">Hold to see the original</dd>
       <dt><kbd>Ctrl Z</kbd><kbd>Shift Ctrl Z</kbd></dt><dd data-i18n="more.keys.undo">Undo, redo</dd>
@@ -718,33 +723,35 @@
 </div>
 
 <!-- VENDORED LIBS + APP -->
-<script src="vendor/exifr.umd.js?v=2.1.0"></script>
-<script src="vendor/piexif.js?v=2.1.0"></script>
-<script src="vendor/jszip.min.js?v=2.1.0"></script>
-<script src="i18n.js?v=2.1.0"></script>
-<script src="shared/render.js?v=2.1.0"></script>
-<script src="frames/frosted-noir.js?v=2.1.0"></script>
-<script src="frames/gallery-white.js?v=2.1.0"></script>
-<script src="frames/instax.js?v=2.1.0"></script>
-<script src="frames/film-35.js?v=2.1.0"></script>
-<script src="frames/film-mf.js?v=2.1.0"></script>
-<script src="frames/slide-mount.js?v=2.1.0"></script>
-<script src="frames/torn.js?v=2.1.0"></script>
-<script src="frames/halftone.js?v=2.1.0"></script>
-<script src="exifio.js?v=2.1.0"></script>
-<script src="heic.js?v=2.1.0"></script>
-<script src="clientRender.js?v=2.1.0"></script>
-<script src="exporter.js?v=2.1.0"></script>
-<script src="cloudS3.js?v=2.1.0"></script>
-<script src="progressModal.js?v=2.1.0"></script>
-<script src="shareSheet.js?v=2.1.0"></script>
-<script src="history.js?v=2.1.0"></script>
-<script src="ui/knobs.js?v=2.1.0"></script>
-<script src="ui/toast.js?v=2.1.0"></script>
-<script src="ui/panel.js?v=2.1.0"></script>
-<script src="ui/stage-crop.js?v=2.1.0"></script>
-<script src="ui/stage-seal.js?v=2.1.0"></script>
-<script src="app.js?v=2.1.0"></script>
+<script src="vendor/exifr.umd.js?v=2.2.0"></script>
+<script src="vendor/piexif.js?v=2.2.0"></script>
+<script src="vendor/jszip.min.js?v=2.2.0"></script>
+<script src="i18n.js?v=2.2.0"></script>
+<script src="shared/render.js?v=2.2.0"></script>
+<script src="frames/frosted-noir.js?v=2.2.0"></script>
+<script src="frames/gallery-white.js?v=2.2.0"></script>
+<script src="frames/instax.js?v=2.2.0"></script>
+<script src="frames/film-35.js?v=2.2.0"></script>
+<script src="frames/film-mf.js?v=2.2.0"></script>
+<script src="frames/slide-mount.js?v=2.2.0"></script>
+<script src="frames/torn.js?v=2.2.0"></script>
+<script src="frames/halftone.js?v=2.2.0"></script>
+<script src="exifio.js?v=2.2.0"></script>
+<script src="heic.js?v=2.2.0"></script>
+<script src="clientRender.js?v=2.2.0"></script>
+<script src="exporter.js?v=2.2.0"></script>
+<script src="cloudS3.js?v=2.2.0"></script>
+<script src="progressModal.js?v=2.2.0"></script>
+<script src="shareSheet.js?v=2.2.0"></script>
+<script src="history.js?v=2.2.0"></script>
+<script src="ui/knobs.js?v=2.2.0"></script>
+<script src="ui/toast.js?v=2.2.0"></script>
+<script src="ui/panel.js?v=2.2.0"></script>
+<script src="ui/stage-crop.js?v=2.2.0"></script>
+<script src="ui/stage-seal.js?v=2.2.0"></script>
+<script src="ui/stage-margins.js?v=2.2.0"></script>
+<script src="ui/stage-parts.js?v=2.2.0"></script>
+<script src="app.js?v=2.2.0"></script>
 
 </body>
 </html>

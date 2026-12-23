@@ -768,6 +768,21 @@ async function gestures() {
     return app.toast().action ? 'the offer outlives another edit' : null;
   });
   const ratios = () => photos().map((p) => p.cfg.aspect).join();
+  await check('the next photo after a reset has the remembered ratio', async () => {
+    app.look(1); await pause(60);   // 3:4
+    app.edits.reset(); await pause(60);
+    await app.importFiles([await jpeg('b', 300, 200)]); await count(2);
+    return ratios() === 'fit,fit' ? null : ratios();
+  });
+  await check('a new photo has the ratio of the look it is named after', async () => {
+    await four();
+    app.look(1); await pause(60);   // 3:4
+    await app.shows(1); app.onlyThis(true); app.ratio('1:1'); await pause(20); app.look(2); app.onlyThis(false); await pause(60);
+    const others = ratios().split(',');
+    await app.shows(0);
+    await app.importFiles([await jpeg('e', 300, 200)]); await count(5);
+    return others[1] !== '3:4' && ratios().split(',')[4] === '3:4' ? null : ratios();
+  });
   await check('a ratio is remembered, and undo takes that back', async () => {
     const kept = () => app.everything().ratio.join();
     app.ratio('1:1'); await pause(60);
@@ -805,6 +820,15 @@ async function gestures() {
     app.deleteLook();
     return all === '120,120' && own === '120,30,' ? null : `${all} and ${own}`;
   });
+  await check('margins of a look that were cleared do not come back with a new photo', async () => {
+    app.set('paddingLeft', 200); app.set('paddingRight', 200); await pause(20); app.saveLook('wide'); await pause(20);
+    app.edits.reset(); app.savedLook(); await pause(60);
+    await drag(KNOBS.margin, [100, 90]); await pause(60);   // clears the four sides
+    await app.importFiles([await jpeg('b', 300, 200)]); await count(2);
+    const sides = photos().map((p) => [p.cfg.padding, p.cfg.paddingLeft, p.cfg.paddingRight].join()).join(' ');
+    app.deleteLook();
+    return sides === '90,, 90,,' ? null : sides;
+  });
   await check('a new photo has the ratio chosen last, not that of the shown one', async () => {
     app.ratio('9:16'); await pause(20); await four();
     app.ratio('fit'); await pause(20); await app.shows(1); await pause(20);
@@ -819,6 +843,9 @@ async function gestures() {
     app.ratio('4:3'); await pause(60);
     if (ratios() !== '4:3,fit,fit,fit') return 'at first: ' + ratios();
     if (app.toast().text !== app.text('status.ratioOnlyHere') || app.toastAction() !== app.text('frame.ratioToAll', { n: 4 })) return `says ${app.toast().text}, ${app.toastAction()}`;
+    app.ratio('fit'); await pause(60);
+    if (app.toast().shown && app.toast().text === app.text('status.ratioOnlyHere')) return 'the message stays when all are the same again';
+    app.ratio('4:3'); await pause(60);
     const rest = () => JSON.stringify(photos().map((p) => ({ ...p.cfg, aspect: 0 }))), before = rest();
     const wrong = await wholeStep(() => app.pressToastAction());
     if (wrong || ratios() !== '4:3,4:3,4:3,4:3' || rest() !== before) return wrong || 'then: ' + ratios();
@@ -976,7 +1003,7 @@ async function gestures() {
     await then(() => app.ratio('3:4'));
     await then(() => { app.chooseFrame('film-35'); return drag('#padding-top', [20]); });
     await then(() => app.ratio('fit'));
-    const want = ',marginCaption,,marginCaption,,marginAtLeast,marginTight,marginTight';
+    const want = 'marginPull,marginCaption,marginPull,marginCaption,marginPull,marginAtLeast,marginTight,marginTight';
     return said.join() === want ? null : said.join();
   });
   await check('an unfinished collage is not exported without asking', async () => {

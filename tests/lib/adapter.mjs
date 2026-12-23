@@ -36,8 +36,8 @@ export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-l
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button:not([hidden])',
-  ratioRow: '#aspect-seg', ratio: '#ratio-custom', marginNote: '[data-knobs="margins"] .field-note', field: '.field-row', fieldReset: '.is-typed .field-reset',
-  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
+  ratioRow: '#aspect-seg', ratio: '#ratio-custom', marginNote: '[data-knobs="margins"] .field-note', field: '.field-row', fieldReset: '.is-typed .field-reset', lit: '.is-lit',
+  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropTurn: '#crop-right', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
   sealGrip: { size: '#seal-box > :not([hidden], [data-grip=turn])', turn: '#seal-box > [data-grip=turn]' },
   sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`, rollMore: '#rail-more', rollMenu: '#roll-menu', picked: '#rail-selected', onlyThis: '#look-only',
@@ -81,6 +81,26 @@ export function adapt(win) {
   const fire = (e, Type, name) => e.dispatchEvent(new win[Type](name, { bubbles: true }));
   const press = (sel) => { const e = at(sel); fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup'); e.click(); };
   const set = (e, value) => { e.value = value; fire(e, 'Event', 'input'); };
+  function captionOf(size, cfg, normExif) {
+    const frame = R().FRAMES[cfg.frame], { layout } = R().buildLayout(size, cfg, { customScale: 0.5, normExif });
+    return { frame, layout, svg: R().buildCaptionSvg(normExif, layout, { ...cfg, ...assets, textStyle: frame.textStyle }) };
+  }
+  // The box around what an SVG paints; null when that is nothing.
+  async function inkOf(svg, W, H) {
+    const img = new win.Image();
+    img.src = win.URL.createObjectURL(new win.Blob([svg], { type: 'image/svg+xml' }));
+    await img.decode();
+    const g = new win.OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    win.URL.revokeObjectURL(img.src);
+    const { data } = g.getImageData(0, 0, W, H);
+    let [left, top, right, bottom] = [W, H, 0, 0];
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 24) {
+      const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
+      left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+    }
+    return right ? { left, top, right, bottom } : null;
+  }
   function drag(sel, values) {
     const e = at(sel);
     fire(e, 'PointerEvent', 'pointerdown');
@@ -137,28 +157,41 @@ export function adapt(win) {
     // By how much the text of the caption leaves the place it has in its margin
     // or the paper, in base px. Infinity when nothing is drawn.
     async captionOut(size, cfg, normExif) {
-      const frame = R().FRAMES[cfg.frame], { layout } = R().buildLayout(size, cfg, { customScale: 0.5, normExif });
+      const { frame, layout, svg } = captionOf(size, cfg, normExif);
       const { canvas: { W, H }, fgLeft, fgTop, fgW, fgH, scale } = layout, { placement } = layout.caption;
       if (placement !== (cfg.captionSide || 'bottom')) return `is at ${placement}`;
-      const img = new win.Image();
-      img.src = win.URL.createObjectURL(new win.Blob([R().buildCaptionSvg(normExif, layout, { ...cfg, ...assets, textStyle: frame.textStyle })], { type: 'image/svg+xml' }));
-      await img.decode();
-      const g = new win.OffscreenCanvas(W, H).getContext('2d');
-      g.drawImage(img, 0, 0);
-      win.URL.revokeObjectURL(img.src);
-      const { data } = g.getImageData(0, 0, W, H);
-      let [left, top, right, bottom] = [W, H, 0, 0];
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 24) {
-        const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
-        left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
-      }
-      if (!right) return Infinity;
+      const ink = await inkOf(svg, W, H);
+      if (!ink) return Infinity;
       const [inner, outer] = (frame.fit?.band?.(placement, cfg) || [0, 0]).map((v) => v * scale);
       const room = { left: 0, top: 0, right: W, bottom: H, ...{
         top: { top: outer, bottom: fgTop - inner }, bottom: { top: fgTop + fgH + inner, bottom: H - outer },
         left: { left: outer, right: fgLeft - inner }, right: { left: fgLeft + fgW + inner, right: W - outer }
       }[placement] };
-      return Math.max(0, room.left - left, room.top - top, right - room.right, bottom - room.bottom) / scale;
+      return Math.max(0, room.left - ink.left, room.top - ink.top, ink.right - room.right, ink.bottom - room.bottom) / scale;
+    },
+    async badgeHeight(size, cfg, normExif, customScale) {
+      const { layout } = R().buildLayout(size, cfg, { customScale, normExif }), { W, H } = layout.canvas;
+      const ink = await inkOf(R().buildTopBadgeSvg(normExif, layout, { ...cfg, ...assets, textStyle: 'dark' }), W, H);
+      return (ink.bottom - ink.top) / layout.scale;
+    },
+    // Of a caption at the bottom: the parts that are drawn into each other,
+    // except for a value that is in its box, with some air.
+    async captionOverlaps(size, cfg, normExif) {
+      const { layout, svg } = captionOf(size, cfg, normExif), { W, H } = layout.canvas;
+      const doc = new win.DOMParser().parseFromString(svg, 'image/svg+xml'), KINDS = 'text, rect, line, svg svg';
+      const parts = [...doc.querySelectorAll(KINDS)].filter((el) => !el.parentElement.closest('svg svg, text, defs'));
+      const inks = [];
+      for (const [i, el] of parts.entries()) {
+        const copy = doc.cloneNode(true);
+        [...copy.querySelectorAll(KINDS)].filter((x) => !x.parentElement.closest('svg svg, text, defs')).forEach((x, k) => { if (k !== i) x.remove(); });
+        inks.push({ name: el.textContent.trim() || el.localName, box: el.localName === 'rect', ...await inkOf(new win.XMLSerializer().serializeToString(copy), W, H) });
+      }
+      const within = (a, b) => b.box && a.left >= b.left + 3 && a.right <= b.right - 3 && a.top >= b.top && a.bottom <= b.bottom, out = [];
+      inks.forEach((a, i) => inks.slice(i + 1).forEach((b) => {
+        const by = Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        if (by > 0 && !within(a, b) && !within(b, a)) out.push(`${a.name} / ${b.name}`);
+      }));
+      return out;
     },
     renderFinal: (job) => win.ClientRender.renderFinal({ ...job, ...assets, format: job.cfg.format, quality: job.cfg.quality }),
 
@@ -270,7 +303,7 @@ export function adapt(win) {
     paperMargin: () => press('#paper-margin'),
     // The line under the margins: '' or the key of its text.
     marginNote() {
-      const note = $(PLACES.marginNote), key = ['marginTight', 'marginAtLeast', 'marginCaption'].find((k) => note.textContent.startsWith(win.I18N.t('frame.' + k).split('{')[0]));
+      const note = $(PLACES.marginNote), key = ['marginTight', 'marginAtLeast', 'marginCaption', 'marginPullTouch', 'marginPull'].find((k) => note.textContent.startsWith(win.I18N.t('frame.' + k).split('{')[0]));
       return note.hidden ? '' : key || note.textContent;
     },
     marginWarning: () => self.marginNote() === 'marginTight' ? $(PLACES.marginNote).textContent : '',
@@ -351,6 +384,27 @@ export function adapt(win) {
       return layer.classList.contains('is-mid-x') && layer.classList.contains('is-mid-y') ? { x: b.left + parseFloat(x.left) + 0.5, y: b.top + parseFloat(y.top) + 0.5 } : null;
     },
     async tryValues() { press(PLACES.strip); await wait(self.stripOpen); },
+    // Is the caption on the picture that is on the screen now? Looked at right
+    // after every frame, until the returned function is called, which says how
+    // often it was missing.
+    watchCaption() {
+      let frames = 0, without = 0, on = true;
+      const look = () => {
+        if (!on) return;
+        const { canvas, caption: { x, y, width, height } } = app('layoutShown'), c = $('#preview-canvas'), k = c.width / canvas.W;
+        const { data } = c.getContext('2d').getImageData(x * k, y * k, width * k, height * k);
+        let [low, high] = [255, 0];
+        for (let i = 0; i < data.length; i += 4) { low = Math.min(low, data[i + 1]); high = Math.max(high, data[i + 1]); }
+        frames++;
+        if (high - low < 60) without++;
+        next();
+      };
+      const next = () => win.requestAnimationFrame(() => setTimeout(look));
+      next();
+      return () => { on = false; return { frames, without }; };
+    },
+    // Every value that a slider is set to from now on.
+    logValues(sel) { const log = []; at(sel).addEventListener('input', (e) => log.push(Number(e.target.value))); return log; },
     // How much the photo in each of the four strips differs from the photo with
     // the last value, there where the most room is around it: mean, 0 to 255.
     async stripOff() {
@@ -370,6 +424,55 @@ export function adapt(win) {
       win.document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...at }));
     },
     originalShown: () => 'held' in $('#canvas-pane').dataset,
+
+    // ── pressing the picture ──
+    // What is hit there on paper of this photo, shown 360 px wide, or `zoom`
+    // times that. where(layout, px): the point in canvas px; px: how many of
+    // them one on the screen is.
+    partAt(values, where, { exif = { make: 'SONY', model: 'A7' }, zoom = 1, size = { width: 600, height: 400 } } = {}) {
+      const cfg = { ...self.startCfg(), ...values }, layout = self.layoutOf(size, cfg, exif, { customScale: 0.5 });
+      const box = { x: 50 - 90 * zoom, y: 60 - 20 * zoom, width: 360 * zoom }, k = box.width / layout.canvas.W, [x, y] = where(layout, 1 / k);
+      const found = win.partAt(layout, box, cfg, box.x + x * k, box.y + y * k, { exif, stickerRatio: 1.5 });
+      return found && found.part + (found.cell ?? '');
+    },
+    // Where a part of the picture is on the screen: its middle.
+    partPoint(name) {
+      const l = app('layoutShown'), b = $('#preview-canvas').getBoundingClientRect(), k = b.width / l.canvas.W, { caption: c, fgLeft: x, fgTop: y, fgW: w, fgH: h } = l;
+      const seal = self.cfg().customLogo && R().customLogoRect(l, self.cfg().customLogo, 1.5);
+      const r = {
+        sticker: seal, photo: { x, y, w, h }, paper: { x: 0, y, w: x, h }, badge: { x, y: 0, w, h: y },
+        caption: c.placement === 'bottom' ? { x: c.x, y: y + h, w: c.width, h: l.canvas.H - y - h } : { x: c.x, y: c.y, w: c.width, h: c.height }
+      }[name] || R().collageCellRects(self.cfg().collage, l)[Number(name.slice(4))];
+      return { x: b.x + (r.x + r.w / 2) * k, y: b.y + (r.y + r.h / 2) * k };
+    },
+    // The first control that a press on it leads to.
+    partControl: (name) => ({ sticker: '#signature-drop', caption: '#template-strip > :first-child', badge: '#top-template-seg > :first-child', cell0: '#collage-layout > :first-child' })[name]
+      || PLACES.slot(name.slice(4)),
+    // The title that is amber for a moment, or ''.
+    litTitle: () => [...win.document.querySelectorAll(PLACES.lit)].filter((e) => e.offsetParent).map((e) => e.textContent).join(),
+    pointsAtPart: () => $('#canvas-pane').matches('.on-part'),
+    newestStep: () => app('HISTORY').top(),
+
+    // ── pulling the margins ──
+    // The bars that can be pulled: the area of each on the screen, the middle
+    // of what is seen of it (x, y), and whether it is seen.
+    bars: () => [...win.document.querySelectorAll('#stage-margins > *')].filter((e) => e.offsetWidth).map((e) => {
+      const { left, top, right, bottom } = e.getBoundingClientRect(), bar = win.getComputedStyle(e, '::before');
+      return { side: e.dataset.side, left, top, right, bottom, seen: bar.opacity > 0.5, amber: bar.backgroundColor !== 'rgb(255, 255, 255)',
+        x: left + parseFloat(bar.left) + parseFloat(bar.width) / 2, y: top + parseFloat(bar.top) + parseFloat(bar.height) / 2 };
+    }),
+    barsShown: () => self.bars().filter((b) => b.seen).map((b) => b.side).join(''),
+    barAt: (x, y) => win.document.elementFromPoint(x, y)?.closest('#stage-margins > *')?.dataset.side || '',
+    // Of the photo on the picture that is shown: the place of its edges.
+    photoEdges() {
+      const l = app('layoutShown'), b = $('#preview-canvas').getBoundingClientRect(), k = b.width / l.canvas.W;
+      return { l: b.x + l.fgLeft * k, r: b.x + (l.fgLeft + l.fgW) * k, t: b.y + l.fgTop * k, b: b.y + (l.fgTop + l.fgH) * k };
+    },
+    stageLabel: () => $(PLACES.label).matches('.is-on') ? $(PLACES.label).innerText.replace(/\s+/g, ' ').trim() : '',
+    sideRow: (side) => `#padding-${side}`,
+    sideValue: (side) => $(`#padding-${side}-val`).textContent,
+    marginRange: (key) => app('marginRange')(key),
+    zoomedIn: () => app('__isZoomed()'),
 
     // A sticker with text in it, as a drawing program saves it.
     async textSticker(text) {
@@ -436,7 +539,7 @@ export function adapt(win) {
       const { renderPreview } = win.ClientRender, papers = [];
       win.ClientRender.renderPreview = async (canvas, args) => {
         const layout = await renderPreview(canvas, args);
-        if (canvas.id === 'preview-canvas') papers.push(+(layout.canvas.W / layout.canvas.H).toFixed(2));
+        if (canvas === app('backCanvas')) papers.push(+(layout.canvas.W / layout.canvas.H).toFixed(2));
         return layout;
       };
       return papers;
@@ -556,6 +659,7 @@ export function adapt(win) {
     panelHeight: (height) => app('panel').setHeight(height),
     typing: (...space) => app('panel').typing(...space),
     // Rows dimmed and the value shown on the photo, as during a drag.
+    inHand: () => app('stage.busy || benchDrag.live'),
     dimmed: () => 'benchLive' in win.document.body.dataset,
     // A photo is not drawn before its info was read.
     busy: () => app('state.rendering || state.pendingRender || !!renderRAF || !!state.files[state.activeIdx] && !state.files[state.activeIdx].normalized'),

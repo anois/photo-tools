@@ -397,7 +397,9 @@
         if (!bitmap || gesture) return;
         flushWheel();
         hold({ move() {}, end() {} });
-      }
+      },
+      // After a tap: that is over before the slider was set.
+      releaseSlider() { if (gesture && !fingers.size) finish(); }
     };
   }
 

@@ -511,12 +511,11 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) { .canvas-stage { padding: 8px; } }
 
 /* As large as fits, whatever number of pixels it is painted with: fewer while
-   a slider moves. doRender sets the ratio. */
+   a slider moves. putOnStage() sets the ratio with every picture. */
 #preview-canvas {
   width: min(100cqw, 100cqh * var(--ratio, 1));
   aspect-ratio: var(--ratio, 1);
   flex: none;
-  object-fit: contain;
   box-shadow:
     0 60px 120px -30px rgba(0,0,0,0.8),
     0 0 0 1px rgba(255,255,255,0.04);
@@ -533,6 +532,7 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
   cursor: grab;
 }
 .pane-canvas[data-zoomed="true"]:active #preview-canvas { cursor: grabbing; }
+.pane-canvas.on-part :is(#preview-canvas, .stage-seal) { cursor: pointer; }   /* a click there opens its settings */
 .canvas-stage:has(.empty:not([hidden])) #preview-canvas { display: none; }
 
 @keyframes prev-in {
@@ -567,6 +567,42 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
 #stage-label-key { flex: none; color: var(--wk-amber); }
 #stage-label-key:empty { display: none; }
 #stage-label-val { min-width: 0; font-variant-numeric: tabular-nums; }
+
+/* The bars at the edges of the photo (ui/stage-margins.js). What can be hit is
+   larger than the bar, and for a mouse it is there without one. */
+.stage-margins { position: absolute; inset: 0; pointer-events: none; }
+.pane-canvas:is([data-tool], [data-held], [data-exporting], [data-zoomed="true"]) .stage-margins,
+body:is([data-page="export"], [data-bench-strip="true"], [data-bench-live="true"]) .stage-margins { display: none; }
+.stage-margins [data-side] {
+  position: absolute;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.stage-margins [data-side][hidden] { display: none; }
+.stage-margins.is-chosen [data-side] { pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) { .stage-margins [data-side] { pointer-events: auto; } }
+.stage-margins :is([data-side="t"], [data-side="b"]) { --w: 30px; --h: 4px; cursor: ns-resize; }
+.stage-margins :is([data-side="l"], [data-side="r"]) { --w: 4px; --h: 30px; cursor: ew-resize; }
+.stage-margins [data-side]::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--x) - var(--w) / 2);
+  top: calc(var(--y) - var(--h) / 2);
+  width: var(--w);
+  height: var(--h);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.stage-margins.is-chosen [data-side]::before { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .stage-margins [data-side]:hover::before { opacity: 1; } }
+.stage-margins.is-busy [data-side]::before { opacity: 0; }
+.stage-margins.is-busy .is-held::before { opacity: 1; }   /* it shows that the edge follows */
+.stage-margins.is-snapped .is-held::before { background: var(--wk-amber); }
 
 /* The crop page (ui/stage-crop.js): the photo without its frame, and what is
    cut off is darker. */
@@ -2170,13 +2206,17 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
 /* ── Contents ──────────────────────────────────────────── */
 .group { min-width: 0; }
 .group-title { margin: 0 0 8px; font: 600 12px/1.3 var(--f-ui); color: var(--wk-text); }
+.is-lit { animation: lit 1.2s; }   /* where a press on the picture has led, see showControl() */
+@keyframes lit { 0%, 70% { color: var(--wk-amber); } }
+@media (prefers-reduced-motion: reduce) { .is-lit { animation: none; } }
 .btn-wide { width: 100%; justify-content: center; }
 
 .page-note { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--wk-mute); }
 .seg + .page-note { margin-top: 8px; }
 :where(#page-export) .seg button { min-height: 36px; }   /* :where: the touch size must win */
 .field-note { margin: 4px 0 6px; font: 400 11px/1.5 var(--f-ui); color: var(--wk-amber); }
-.field-note.is-calm { color: var(--wk-mute); text-wrap: pretty; }
+.knob-more + .field-note { margin: 2px 0; }   /* the card has room of its own */
+.field-note.is-calm { color: var(--wk-mute); text-wrap: balance; }   /* or one character stands alone in Chinese */
 
 .seg-wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
 .seg-wrap button { min-height: 36px; }
@@ -2597,7 +2637,7 @@ body[data-nav="keys"] .file-drop:has(:focus-visible) {   /* its input cannot be 
   #shortcuts-btn { display: none; }
   input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
   input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
-  .panel input[type="range"] { height: 44px; }
+  .panel input[type="range"] { height: 44px; margin-block: 0; }   /* rows of 44, not of 48 */
   .panel input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
   .panel input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
   .knob, .knob-value, .knob-switch, .knob-head, .knob-reset, .knob-more summary { min-height: 44px; }

@@ -1,6 +1,6 @@
 {
   "name": "photo-tools",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Frosted-glass photo framing SPA — pure frontend, browser GPU pipeline",
   "private": true,
   "type": "commonjs",

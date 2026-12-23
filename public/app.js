@@ -449,19 +449,29 @@ function previewRoom() {
   return { width: s.clientWidth - pad, height: s.clientHeight - pad };
 }
 
+// The only way a picture gets onto the stage: its pixels, their number and the
+// ratio that styles.css sizes it by change together, between two frames of the
+// screen.
+function putOnStage(picture) {
+  const c = els.canvas;
+  c.width = picture.width;
+  c.height = picture.height;
+  c.style.setProperty('--ratio', picture.width / picture.height);
+  c.getContext('2d').drawImage(picture, 0, 0);
+}
+// Drawn on out of sight. compose() waits for images between its steps, and on
+// the stage one would see the paper without its caption for a moment.
+const backCanvas = document.createElement('canvas');
+
 // What the stage shows instead of the picture while something is held: the
 // photo itself, or the picture from before. A render that ends meanwhile must
 // not cover it, and none is started.
 let held = null;
 function showHeld(bitmap) {
   held = bitmap;
+  margins.flush();
   els.canvasPane.dataset.held = '';
-  if (!state.rendering) paintHeld();
-}
-function paintHeld() {
-  els.canvas.width = held.width;
-  els.canvas.height = held.height;
-  els.canvas.getContext('2d').drawImage(held, 0, 0);
+  putOnStage(held);
 }
 function endHeld() {
   if (!held) return;
@@ -473,7 +483,7 @@ function endHeld() {
 // The empty places of a collage: only on the stage, never in a file.
 function markEmptyPlaces(f) {
   const cells = R.collageCellRects(f.cfg.collage, layoutShown);
-  if (!cells || held) return;
+  if (!cells) return;
   const g = els.canvas.getContext('2d'), { scale } = layoutShown;
   g.save();
   g.textAlign = 'center';
@@ -499,7 +509,8 @@ function markEmptyPlaces(f) {
 }
 
 let pictureOf = null;   // the photo of the last render
-let layoutShown = null; // and where everything is on it
+let layoutShown = null; // where everything is on the picture on the stage
+let photoShown = null;  // the photo on it: { entry, width, height }
 async function doRender() {
   const active = state.files[state.activeIdx];
   if (!active || !state.logos || held || stage.tool === 'crop') return;
@@ -515,7 +526,7 @@ async function doRender() {
   // ~10ms and the indicator would just flicker as noise at 60fps.
   if (!benchDrag.live) els.previewLoading.hidden = false;
   try {
-    layoutShown = await CR.renderPreview(els.canvas, {
+    const picture = CR.renderPreview(backCanvas, {
       file: active.file,
       partnerFiles: active.partnerFiles,
       cfg: snapshotCfgForRender(active.cfg),
@@ -524,15 +535,22 @@ async function doRender() {
       fontFaceCss: state.fontFaceCss,
       // Lights-down proofing S0: low-res while a bench slider is held —
       // except during a mid-drag hold (pause-to-crisp renders full-res).
-      ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() })
+      ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() }),
+      inHand: benchDrag.live
     });
-    // Its box was last painted by the layout before, see requestRender.
-    if (stage.tool === 'seal') seal.paint();
-    markEmptyPlaces(active);
-    // The last photo can be gone by the time its picture is ready.
-    if (state.activeIdx < 0) clearActivePreview();
-    else els.empty.hidden = true;
-    if (!benchDrag.live && active === state.files[state.activeIdx]) benchProof.pictureReady();
+    const [layout, { width, height }] = await Promise.all([picture, CR.loadBitmap(active.file)]);
+    // By now something can be held, or the last photo gone.
+    if (state.activeIdx >= 0 && !held) {
+      putOnStage(backCanvas);
+      layoutShown = layout;
+      photoShown = { entry: active, width, height };
+      // Its box was last painted by the layout before, see requestRender.
+      if (stage.tool === 'seal') seal.paint();
+      markEmptyPlaces(active);
+      els.empty.hidden = true;
+      margins.paint();
+      if (!benchDrag.live && active === state.files[state.activeIdx]) benchProof.pictureReady();
+    }
   } catch (err) {
     console.error('[preview]', err);
     setStatus('status.previewFail', 'err', { msg: err.message });
@@ -542,13 +560,9 @@ async function doRender() {
     paintSideNote();
     els.previewLoading.hidden = true;
     if (stage.tool !== 'crop' && !state.pendingRender && !renderRAF) showTool();
-    if (held) {
-      state.pendingRender = false;   // letting go asks for a new one
-      paintHeld();
-    } else if (state.pendingRender) {
-      state.pendingRender = false;
-      requestRender();
-    }
+    // Letting go of what is held asks for a new one.
+    if (state.pendingRender && !held) requestRender();
+    state.pendingRender = false;
   }
 }
 
@@ -618,7 +632,10 @@ const stageLabel = (() => {
 const stage = { tool: null, busy: false };
 function stageDrag(on) {
   stage.busy = benchDrag.live = on;
-  if (!on) requestRender();
+  if (on) return;
+  clearTimeout(benchDrag.pauseTimer);
+  benchDrag.crisp = false;
+  requestRender();
 }
 function refreshTool() {
   const page = panel.page();
@@ -628,6 +645,7 @@ function refreshTool() {
   if (tool === before) return;
   stage.tool = tool;
   if (tool) {
+    margins.flush();
     exitPeek();
     __resetZoom(false);
   }
@@ -671,10 +689,30 @@ const seal = window.createStageSeal({
   begin: () => HISTORY.begin(),
   label: stageLabel
 });
+const margins = window.createStageMargins({
+  picture: els.canvas,
+  stage: els.canvasStage,
+  phone: matchMedia(PHONE_QUERY),
+  shown() {
+    const f = state.files[state.activeIdx];
+    if (!f || photoShown?.entry !== f || f.cfg.frameless) return null;
+    return { layout: layoutShown, size: photoShown, cfg: snapshotCfgForRender(f.cfg), info: currentInfo() };
+  },
+  mayStart: () => pictureIsFree() && !stage.tool && !__isZoomed() && !benchDrag.live && !exporting,
+  drag: stageDrag,
+  moved: pauseToCrisp,
+  write: (values) => writeKnobs(values),
+  together: () => sidesTogether(),
+  range: (key) => marginRange(key),
+  pulled: (key) => showSide(key),
+  swipe: moveSelection,
+  label: stageLabel
+});
 // Before the roll, the page or the history changes.
 function endGestures() {
   crop.flush();
   seal.flush();
+  margins.flush();
 }
 
 // ─── Lights down: a slider is held ──────────────────────────────────────
@@ -694,11 +732,23 @@ const benchDrag = { live: false, settleTimer: 0, pauseTimer: 0, crisp: false, la
 // active: the strip is what the canvas shows.
 const benchStrip = { busy: false, active: false };
 
+// After every movement of what is in hand.
+function pauseToCrisp() {
+  benchDrag.crisp = false;
+  clearTimeout(benchDrag.pauseTimer);
+  benchDrag.pauseTimer = setTimeout(() => {
+    if (!benchDrag.live) return;
+    benchDrag.crisp = true;
+    requestRender();
+  }, BENCH_PAUSE_CRISP_MS);
+}
+
 function benchBeginDrag(input) {
   if (onCropPage(input)) { crop.holdSlider(); return; }
   // Grabbing a knob while a test strip is up dissolves the strip first
   // (the drag's own renders will repaint the canvas anyway).
   TESTSTRIP.exit(true);
+  margins.flush();
   benchDrag.lastInput = input;
   if (benchDrag.live) return;
   benchDrag.live = true;
@@ -710,7 +760,7 @@ const onCropPage = (input) => !!input.closest('[data-page="crop"]');
 function benchEndDrag() {
   if (!benchDrag.live || stage.busy) return;
   benchDrag.live = false;
-  if (benchDrag.pauseTimer) { clearTimeout(benchDrag.pauseTimer); benchDrag.pauseTimer = 0; }
+  clearTimeout(benchDrag.pauseTimer);
   benchDrag.crisp = false;
   if (benchDrag.settleTimer) clearTimeout(benchDrag.settleTimer);
   // One full-res settle frame after release — without it the canvas would
@@ -841,7 +891,7 @@ const benchLive = (() => {
 
   (function wire() {
     const stage = document.getElementById('panel-body');
-    // A finger may only be scrolling; ui/knobs.js decides and begins the drag.
+    // A finger may only be scrolling; guardSliders() in ui/knobs.js decides.
     stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && e.target.type === 'range') benchBeginDrag(e.target);
     });
@@ -860,16 +910,7 @@ const benchLive = (() => {
       if (benchStrip.busy) return;   // programmatic ladder dispatches
       benchDrag.lastInput = input;
       if (benchDrag.live) {
-        // Pause-to-crisp: movement keeps low-res; 200ms of stillness while
-        // still holding renders one full-res frame for honest judgment.
-        benchDrag.crisp = false;
-        if (benchDrag.pauseTimer) clearTimeout(benchDrag.pauseTimer);
-        benchDrag.pauseTimer = setTimeout(() => {
-          benchDrag.pauseTimer = 0;
-          if (!benchDrag.live) return;
-          benchDrag.crisp = true;
-          requestRender();
-        }, BENCH_PAUSE_CRISP_MS);
+        pauseToCrisp();
         stageLabel.value(readoutOf(input));
       } else {
         keyboardStep(input);
@@ -1043,6 +1084,7 @@ const TESTSTRIP = (() => {
     if (!input || state.activeIdx < 0) return;
     const active = state.files[state.activeIdx];
     if (!active?.normalized || !state.logos) return;
+    margins.flush();
     // A pending drag-settle render would race the composite — absorb it.
     if (benchDrag.settleTimer) { clearTimeout(benchDrag.settleTimer); benchDrag.settleTimer = 0; }
     // busy stays raised from ladder through composite: requestRender is
@@ -1083,17 +1125,16 @@ const TESTSTRIP = (() => {
       return;
     }
 
-    // Composite the bands onto the visible canvas. On paper that follows the
+    // Composite the bands and put them on the stage. On paper that follows the
     // photo each value can give another size, so there the boards lie with
     // their photos on top of each other.
-    const c = els.canvas;
+    const c = document.createElement('canvas');
     const most = (size) => Math.max(...boards.map(({ at }) => size(at)));
     const fit = boards[0].at.fit;
     const left = fit ? most((l) => l.fgLeft) : 0, top = fit ? most((l) => l.fgTop) : 0;
     const W = fit ? left + most((l) => l.canvas.W - l.fgLeft) : boards[0].cv.width;
     const H = fit ? top + most((l) => l.canvas.H - l.fgTop) : boards[0].cv.height;
     c.width = W; c.height = H;
-    c.style.setProperty('--ratio', W / H);
     const ctx = c.getContext('2d');
     const band = W / N;
     boards.forEach(({ cv, at }, i) => {
@@ -1124,6 +1165,7 @@ const TESTSTRIP = (() => {
     ctx.lineWidth = 2;
     ctx.strokeRect(origIdx * band + 1, 1, band - 2, H - 2);
     ctx.restore();
+    putOnStage(c);
 
     benchStrip.active = true;
     document.body.dataset.benchStrip = 'true';
@@ -1171,13 +1213,14 @@ const TESTSTRIP = (() => {
 
 // ─── Panel controls ──────────────────────────────────────────────────────
 // The rows with a value label come from ui/knobs.js.
-const { writeKnobs, paintKnobs, refreshKnobs } = window.createKnobs({
+const { writeKnobs, paintKnobs, refreshKnobs, sidesTogether, marginRange, showSide } = window.createKnobs({
   activeCfg,
   info: currentInfo,
   defaults: lookDefaults,
   paintOthers: paintSwitches,
   changed: requestRender,
-  hold: benchBeginDrag
+  hold: benchBeginDrag,
+  release: (input) => { if (onCropPage(input)) crop.releaseSlider(); else benchEndDrag(); }
 });
 
 // What depends on the look but has no value label.
@@ -1467,14 +1510,16 @@ function removeFiles(list) {
 }
 
 // What a new photo starts with: the settings of the shown one, or of the draft
-// while there is none, without what belongs to that one photo. Its ratio is the
-// one chosen last, which the shown photo need not have. A side of the margins
-// stays only if it came with a look.
+// while there is none, without what belongs to that one photo. A ratio pressed
+// last counts, which the shown photo need not have; one that came with a look
+// for other photos does not. A side of the margins stays only if it came with
+// a look.
 function cfgForNewPhoto() {
   const f = state.files[state.activeIdx];
-  const cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: null, crop: null, rotation: 0, aspect: state.draftCfg.aspect };
+  const cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: null, crop: null, rotation: 0 };
+  if (state.draftCfg.aspect !== state.draftLook?.baseline.aspect) cfg.aspect = state.draftCfg.aspect;
   if (f) for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
-    if (cfg[k] !== f.look.baseline?.[k]) cfg[k] = f.look.given[k];
+    if (cfg[k] !== null && cfg[k] !== f.look.baseline?.[k]) cfg[k] = f.look.given[k];
   }
   return cfg;
 }
@@ -1777,7 +1822,7 @@ function writeRatio(token) {
   paintTiles();
   if (state.files.some((f) => f.cfg.aspect !== token)) {
     setStatus('status.ratioOnlyHere', null, null, { key: 'frame.ratioToAll', vars: { n: state.files.length }, run: () => ratioToAll(token) });
-  }
+  } else TOAST.takeBack('status.ratioOnlyHere');
 }
 // To every photo, also to those edited on their own. It counts as given to all
 // of them together, so none leaves the group or joins it by this.
@@ -2604,6 +2649,10 @@ document.addEventListener('keydown', (e) => {
   travel(direction);
 });
 
+// A clicked button keeps the focus, so Space and Enter only press buttons once
+// Tab says that the keyboard moves through the page.
+const keysOnControl = (t) => document.body.dataset.nav === 'keys' && !!t.closest?.('button, a, input:not([type=range]), summary');
+
 document.addEventListener('keydown', (e) => {
   // An open dialog edits one photo. Switching photos behind it would make its
   // Apply land on the wrong one.
@@ -2635,11 +2684,17 @@ document.addEventListener('keydown', (e) => {
   if (panel.menuOpen() && key !== 'escape') return;
   if (t.type === 'range' && key.startsWith('arrow')) return;
   if (key === 'escape') {
-    if (!panel.closeMenu() && !panel.close() && !endSelection()) document.activeElement.blur();
+    if (!panel.closeMenu() && !margins.flush() && !panel.close() && !endSelection()) document.activeElement.blur();
   } else if (key === 'j' || key === 'arrowdown' || key === 'arrowright') {
     e.preventDefault(); moveSelection(1);
   } else if (key === 'k' || key === 'arrowup' || key === 'arrowleft') {
     e.preventDefault(); moveSelection(-1);
+  } else if (key === 'c') {
+    if (state.activeIdx >= 0) panel.show('crop');
+  } else if (key === 'enter' && panel.page() === 'crop') {
+    if (keysOnControl(t)) return;
+    e.preventDefault();   // or the button that was clicked last is pressed again
+    if (!e.repeat) panel.close();
   } else if (key >= '1' && key <= '4' && key.length === 1) {
     panel.show(['edit', 'caption', 'stickers', 'collage'][key - 1]);
   } else if (key === 'delete' || key === 'backspace') {
@@ -2659,6 +2714,7 @@ async function enterPeek() {
   const f = state.files[state.activeIdx];
   if (!f || !f.file) return;
   __peekActive = true;
+  margins.flush();
   try {
     const bm = await CR.loadBitmap(f.file);
     if (!__peekActive || f !== state.files[state.activeIdx]) return;   // released during decode
@@ -2674,22 +2730,62 @@ function exitPeek() {
 }
 document.addEventListener('phototools:photo-switched', exitPeek);
 
-// ─── Canvas touch gestures: pinch-zoom + swipe + long-press peek ────────
-// Three coordinated gestures on the preview canvas, multiplexed by touch
-// count + zoom state:
+// ─── A press on the picture opens the settings of what is there ─────────
+// Does a hand on it mean the picture? Not on the export page and not while the
+// stage shows something else.
+function pictureIsFree() {
+  const f = state.files[state.activeIdx];
+  return !!f && pictureOf === f && !!layoutShown && !held && !__peekActive && !benchStrip.active && !benchStrip.busy
+    && !['export', 'crop'].includes(panel.page());
+}
+// What is under a point on the screen, see ui/stage-parts.js, or null.
+function partBelow(x, y) {
+  if (!pictureIsFree()) return null;
+  const f = state.files[state.activeIdx];
+  const img = els.signaturePreviewImg;
+  return window.partAt(layoutShown, els.canvas.getBoundingClientRect(), f.cfg, x, y,
+    { exif: currentInfo(), stickerRatio: img.naturalWidth / img.naturalHeight });
+}
+// The place of a collage photo that was not chosen yet: its file field.
+function emptyField({ part, cell }) {
+  if (part !== 'cell' || !cell || state.files[state.activeIdx].partnerFiles[cell - 1]) return null;
+  return els.collageSlots.children[cell - 1]?.querySelector('input');
+}
+// Only the panel shows what was pressed. The photo and the paper have no page;
+// a tap there shows what can be pulled, see tapped().
+function pressPart(found) {
+  const { part, cell } = found;
+  if (part === 'sticker') panel.showControl(document.getElementById('signature-drop'));
+  if (part === 'caption') panel.showControl(els.templateStrip, els.templateStrip.closest('.group').querySelector('.group-title'));
+  if (part === 'badge') panel.showControl(els.topTemplateSeg, els.topTemplateSeg.closest('.group').querySelector('.group-title'));
+  if (part !== 'cell') return;
+  const slot = els.collageSlots.children[cell - 1];   // the photo itself has none
+  if (slot) panel.showControl(slot, slot.querySelector('strong'));
+  else panel.showControl(els.collageLayout);
+  // Within the event of the press, or the browser blocks it.
+  emptyField(found)?.click();
+}
+
+// ─── Gestures on the picture ─────────────────────────────────────────────
 //
-//  1. Two-finger pinch → zoom canvas (1x–4x) around the centroid; centroid
-//     drift pans simultaneously. Double-tap snaps back to 1x.
-//  2. One-finger horizontal swipe (dx ≥ 50px, ≤ 800ms, |dy| ≤ |dx|·0.7)
-//     → prev/next photo. SUPPRESSED while zoomed (would conflict with pan)
-//     and from the edge of the screen (the system's own back gesture).
-//  3. One-finger drag while zoomed → pan the zoomed canvas.
-//  4. One-finger long-press (≥ 500ms, < 10px movement) → enterPeek().
+// Fingers:
+//  1. Two → zoom (1x to 4x) and move.
+//  2. One sideways (50px or more within 800ms, not steeper than 0.7) → the
+//     next or previous photo. Not while zoomed, and not from the edge of the
+//     screen, which is the system's own Back.
+//  3. One while zoomed → moves the picture.
+//  4. One held still for 500ms → the original, enterPeek().
+//  5. A tap (under TAP_MS) → pressPart(), once TAP_MS have passed without a
+//     second one; a second one zooms to 2x there, or back to 1x. On the photo
+//     or the paper it shows the bars for the margins, or hides them.
+//  6. On one of these bars → a margin, see ui/stage-margins.js. A quick one
+//     sideways is still 2.
+// Mouse: wheel, dragging, click → pressPart() at once, double click → crop,
+// or back to 1x, and 6 without a click before. With the sticker's box on the stage only taps and clicks and 4
+// remain, the rest is its own; crop has a stage of its own.
 //
-// The mouse has the wheel, dragging and a double click for 1 and 3.
-//
-// touchmove/touchend live on document so a finger that started on canvas
-// and moves/lifts elsewhere still resolves the gesture cleanly.
+// touchmove and touchend are bound to the document, so that a finger that
+// leaves the stage still ends its gesture.
 
 const __zoom = { scale: 1, tx: 0, ty: 0 };
 function __isZoomed() { return __zoom.scale > 1.02; }
@@ -2730,22 +2826,38 @@ function __resetZoom(animated) {
   const observer = new ResizeObserver(() => {
     if (__isZoomed()) { __clampPan(); __applyZoomTransform(); }
     if (els.canvas.clientWidth > els.canvas.width + 1 && !benchDrag.live && !benchStrip.active) requestRender();
+    margins.paint();
   });
   observer.observe(els.canvasStage);
   observer.observe(els.canvas);
 }
 
+// z: how many times as large as now. What is below the point stays there.
+function zoomAt(z, clientX, clientY) {
+  const r = els.canvasPane.getBoundingClientRect();
+  const x = clientX - r.left - r.width / 2, y = clientY - r.top - r.height / 2;
+  const scale = Math.max(1, Math.min(4, __zoom.scale * z)), f = scale / __zoom.scale;
+  __zoom.tx = x - (x - __zoom.tx) * f;
+  __zoom.ty = y - (y - __zoom.ty) * f;
+  __zoom.scale = scale;
+  __clampPan();
+  __applyZoomTransform();
+}
+
 (function wireCanvasGestures() {
   const pane = els.canvasPane;
-  if (!pane) return;
   const PEEK_DELAY_MS = 500;
   const EDGE_PX = 24;
-  const TAP_MS = 300, TAP_PX = 8;
-  let startX = 0, startY = 0, startTime = 0, active = false;
+  const TAP_MS = 300, TAP_PX = 8, CLICK_PX = 4;   // the sticker moves from 4px on
+  const ALMOST_1X = 1.05;   // nobody sees that it is zoomed, so it is not
+  const WHEEL_REST_MS = 150;
+  let touch = null;     // the finger that is down: { x, y, at, far, on, second, zoomed, startTx, startTy }
   let peekTimer = 0;
   let pinch = null;     // { startDist, startCenter, startScale, startTx, startTy }
-  let pan = null;       // { startX, startY, startTx, startTy, at, moved }
-  let lastTap = 0;      // when, on the zoomed picture
+  let lastTap = 0;      // when, for the second one
+  let waiting = 0;      // timer of what the first one opens
+  let menuWasOpen = false;   // this press only closes it
+  window.addEventListener('pointerdown', () => { menuWasOpen = panel.menuOpen(); }, true);
 
   function dist(t1, t2) {
     const dx = t1.clientX - t2.clientX, dy = t1.clientY - t2.clientY;
@@ -2754,19 +2866,37 @@ function __resetZoom(animated) {
   function center(t1, t2) {
     return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
   }
+  function toggleZoom(x, y) {
+    if (__isZoomed()) { __resetZoom(true); return; }
+    els.canvas.style.transition = 'transform 260ms cubic-bezier(0.32,0.72,0,1)';
+    setTimeout(() => { els.canvas.style.transition = ''; }, 280);
+    zoomAt(2, x, y);
+  }
+  // x, y: a press that landed on `on`. A handle of the sticker is the sticker.
+  function pressed(x, y, on) {
+    if (menuWasOpen || on.closest('button')) return null;
+    const found = partBelow(x, y);
+    return found && on.closest('#seal-box') ? { part: 'sticker' } : found;
+  }
+
+  function cancelTouch() {
+    touch = null;
+    clearTimeout(peekTimer);
+  }
+  function cancelTap() {
+    clearTimeout(waiting);
+    lastTap = 0;
+  }
   pane.addEventListener('touchstart', (e) => {
+    if (margins.pulling()) return;   // with another finger
+    // The time of the events: a picture that is being drawn delays them.
+    const second = lastTap > 0 && e.timeStamp - lastTap < TAP_MS;
+    cancelTap();
+    cancelTouch();
     if (stage.tool === 'crop') return;
-    // Two fingers belong to the sticker; one held still shows the original.
-    if (stage.tool === 'seal' && e.touches.length > 1) {
-      active = false;
-      clearTimeout(peekTimer);
-      return;
-    }
-    if (e.touches.length === 2) {
-      // Begin pinch — cancel any in-progress single-finger gesture.
-      active = false;
-      pan = null;
-      clearTimeout(peekTimer);
+    if (e.touches.length > 1) {
+      if (stage.tool === 'seal') return;   // two fingers belong to the sticker
+      margins.flush();
       pinch = {
         startDist: dist(e.touches[0], e.touches[1]),
         startCenter: center(e.touches[0], e.touches[1]),
@@ -2777,26 +2907,10 @@ function __resetZoom(animated) {
       els.canvas.style.transition = 'none';
       return;
     }
-    if (e.touches.length !== 1) { active = false; return; }
-    if (__isZoomed()) {
-      // One finger on a zoomed canvas → pan, not swipe/peek.
-      pan = {
-        startX: e.touches[0].clientX,
-        startY: e.touches[0].clientY,
-        startTx: __zoom.tx,
-        startTy: __zoom.ty,
-        at: Date.now(),
-        moved: false
-      };
-      els.canvas.style.transition = 'none';
-      return;
-    }
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-    startTime = Date.now();
-    active = true;
-    clearTimeout(peekTimer);
-    peekTimer = setTimeout(() => { if (active) enterPeek(); }, PEEK_DELAY_MS);
+    const { clientX: x, clientY: y } = e.touches[0];
+    touch = { x, y, at: e.timeStamp, far: 0, on: e.target, second, zoomed: __isZoomed(), startTx: __zoom.tx, startTy: __zoom.ty };
+    if (touch.zoomed) els.canvas.style.transition = 'none';
+    else peekTimer = setTimeout(enterPeek, PEEK_DELAY_MS);
   }, { passive: true });
 
   pane.addEventListener('touchmove', (e) => {
@@ -2812,32 +2926,27 @@ function __resetZoom(animated) {
       e.preventDefault();
       return;
     }
-    if (pan && e.touches.length === 1) {
-      const dx = e.touches[0].clientX - pan.startX, dy = e.touches[0].clientY - pan.startY;
-      if (Math.hypot(dx, dy) > TAP_PX) pan.moved = true;
-      __zoom.tx = pan.startTx + dx;
-      __zoom.ty = pan.startTy + dy;
+    if (touch?.zoomed && e.touches.length === 1) {
+      __zoom.tx = touch.startTx + e.touches[0].clientX - touch.x;
+      __zoom.ty = touch.startTy + e.touches[0].clientY - touch.y;
       __clampPan();
       __applyZoomTransform();
       e.preventDefault();
-      return;
     }
   }, { passive: false });
 
   document.addEventListener('touchmove', (e) => {
-    if (!active || __peekActive) return;
-    if (!e.changedTouches.length) return;
-    const t = e.changedTouches[0];
-    if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) {
-      clearTimeout(peekTimer);
-    }
+    if (margins.pulling()) cancelTouch();
+    if (!touch) return;
+    const { clientX, clientY } = e.touches[0];
+    touch.far = Math.max(touch.far, Math.hypot(clientX - touch.x, clientY - touch.y));
+    if (touch.far > 10) clearTimeout(peekTimer);
   }, { passive: true });
 
   document.addEventListener('touchcancel', () => {
-    active = false;
+    cancelTouch();
+    cancelTap();
     pinch = null;
-    pan = null;
-    clearTimeout(peekTimer);
     exitPeek();
   });
 
@@ -2846,87 +2955,128 @@ function __resetZoom(animated) {
     if (pinch && e.touches.length < 2) {
       pinch = null;
       els.canvas.style.transition = '';
-      if (__zoom.scale < 1.05) {
-        __resetZoom(true);
-      } else {
-        __clampPan();
-        __applyZoomTransform();
-      }
+      if (__zoom.scale < ALMOST_1X) __resetZoom(true);
       return;
     }
-    if (pan && e.touches.length === 0) {
-      const now = Date.now();
-      const tap = !pan.moved && now - pan.at < TAP_MS;
-      pan = null;
-      els.canvas.style.transition = '';
-      if (tap && now - lastTap < TAP_MS) __resetZoom(true);
-      lastTap = tap ? now : 0;
-      return;
-    }
-    if (!active) return;
-    active = false;
-    clearTimeout(peekTimer);
+    if (!touch) return;
+    const { x, y, at, far, on, second, zoomed } = touch, time = e.timeStamp - at;
+    cancelTouch();
+    if (zoomed) els.canvas.style.transition = '';
     if (__peekActive) { exitPeek(); return; }
-    if (stage.tool === 'seal' || !e.changedTouches.length) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - startX;
-    const dy = t.clientY - startY;
-    const dt = Date.now() - startTime;
-    if (dt > 800) return;
-    if (Math.abs(dx) < 50) return;
-    if (startX < EDGE_PX || startX > innerWidth - EDGE_PX) return;
-    if (Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    if (time < TAP_MS && far < (stage.tool ? CLICK_PX : TAP_PX)) { tapped(x, y, on, second, e.timeStamp); return; }
+    if (zoomed || stage.tool) return;
+    const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+    if (time > 800 || Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    if (x < EDGE_PX || x > innerWidth - EDGE_PX) return;
     moveSelection(dx < 0 ? 1 : -1);
   }, { passive: true });
 
-  // A trackpad pinch arrives as a wheel with ctrlKey, in smaller steps. Not
-  // passive: the browser would zoom the page.
+  function tapped(x, y, on, second, now) {
+    if (state.activeIdx < 0 || benchStrip.active || benchStrip.busy) return;
+    if (second) {
+      margins.choose(false);
+      if (!stage.tool) toggleZoom(x, y);
+      return;
+    }
+    const found = pressed(x, y, on), page = panel.page();
+    if (found && emptyField(found)) { pressPart(found); return; }
+    lastTap = now;
+    const bars = ['photo', 'paper', 'cell'].includes(found?.part) && !margins.chosen();
+    margins.choose(bars);
+    if (!found || found.part === 'photo' || found.part === 'paper') return;
+    waiting = setTimeout(() => {
+      lastTap = 0;
+      if (page !== panel.page() || dialogOpen()) return;
+      pressPart(found);
+      margins.choose(bars);   // the other page has hidden them
+    }, TAP_MS);
+  }
+
+  // The wheel, a pinch on a trackpad (a wheel with ctrlKey, in smaller steps)
+  // and Safari's own events for it. Not passive: the browser would zoom the page.
+  let restTimer = 0;
+  function zoomBy(z, e) {
+    if (state.activeIdx < 0 || benchStrip.active || stage.tool === 'seal') return;
+    if (stage.tool === 'crop') { crop.wheel(z, e); return; }
+    if (margins.pulling()) return;
+    zoomAt(z, e.clientX, e.clientY);
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => { if (__zoom.scale > 1 && __zoom.scale < ALMOST_1X && !pinch) __resetZoom(true); }, WHEEL_REST_MS);
+  }
   els.canvasStage.addEventListener('wheel', (e) => {
     if (state.activeIdx < 0) return;
     e.preventDefault();
-    if (benchStrip.active || stage.tool === 'seal') return;
     const by = -e.deltaY * (e.deltaMode ? 30 : 1) * (e.ctrlKey ? 0.01 : 0.002);
-    const z = Math.exp(Math.max(-0.25, Math.min(0.25, by)));
-    if (stage.tool === 'crop') { crop.wheel(z, e); return; }
-    const r = pane.getBoundingClientRect();
-    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-    const scale = Math.max(1, Math.min(4, __zoom.scale * z)), f = scale / __zoom.scale;
-    __zoom.tx = x - (x - __zoom.tx) * f;   // what is below the pointer stays there
-    __zoom.ty = y - (y - __zoom.ty) * f;
-    __zoom.scale = scale;
-    __clampPan();
-    __applyZoomTransform();
+    zoomBy(Math.exp(Math.max(-0.25, Math.min(0.25, by))), e);
   }, { passive: false });
+  let lastScale = 1;
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    els.canvasStage.addEventListener(type, (e) => {
+      if (hands.fingers || state.activeIdx < 0) return;   // iPhones send them too, beside the touch events
+      e.preventDefault();
+      if (type === 'gesturestart') { lastScale = 1; return; }
+      if (type === 'gesturechange') zoomBy(e.scale / lastScale, e);
+      lastScale = e.scale;
+    }, { passive: false });
+  }
 
-  let grip = null;      // the mouse holds the zoomed picture
+  // A click comes after a tap as well, so it only counts when a mouse was down.
+  let mouse = null;     // its last press: { x, y, far, on, strip, afterStrip, pan }
   pane.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || e.button || stage.tool || benchStrip.active || !__isZoomed()) return;
-    grip = { x: e.clientX - __zoom.tx, y: e.clientY - __zoom.ty };
-    pane.setPointerCapture(e.pointerId);
+    if (e.pointerType !== 'mouse') { mouse = null; return; }
+    if (e.button) return;
+    mouse = { x: e.clientX, y: e.clientY, far: 0, on: e.target, strip: benchStrip.active, afterStrip: !!mouse?.strip };
+    if (stage.tool || benchStrip.active || !__isZoomed()) return;
+    mouse.pan = { x: e.clientX - __zoom.tx, y: e.clientY - __zoom.ty };   // it holds the zoomed picture
+    try { pane.setPointerCapture(e.pointerId); } catch (_) {}   // throws for a pointer that is gone
   });
   pane.addEventListener('pointermove', (e) => {
-    if (!grip) return;
-    __zoom.tx = e.clientX - grip.x;
-    __zoom.ty = e.clientY - grip.y;
+    if (e.pointerType !== 'mouse') return;
+    if (!e.buttons) {
+      menuWasOpen = panel.menuOpen();
+      const part = pressed(e.clientX, e.clientY, e.target)?.part;
+      pane.classList.toggle('on-part', ['caption', 'badge', 'cell'].includes(part) || part === 'sticker' && !stage.tool);
+      return;
+    }
+    if (!mouse) return;
+    mouse.far = Math.max(mouse.far, Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y));
+    if (!mouse.pan) return;
+    __zoom.tx = e.clientX - mouse.pan.x;
+    __zoom.ty = e.clientY - mouse.pan.y;
     __clampPan();
     __applyZoomTransform();
   });
-  for (const type of ['pointerup', 'pointercancel']) pane.addEventListener(type, () => { grip = null; });
-  pane.addEventListener('dblclick', () => { if (!stage.tool && __isZoomed()) __resetZoom(true); });
+  for (const type of ['pointerup', 'pointercancel']) pane.addEventListener(type, () => {
+    if (!mouse) return;
+    mouse.pan = null;
+    if (margins.pulling()) mouse.far = Infinity;   // however short, it was no press
+  });
+  pane.addEventListener('click', (e) => {
+    if (!mouse || !e.detail || mouse.strip || mouse.far >= CLICK_PX) return;
+    const found = pressed(mouse.x, mouse.y, mouse.on);
+    if (found) pressPart(found);
+  });
+  pane.addEventListener('dblclick', (e) => {
+    if (!mouse || stage.tool || mouse.strip || mouse.afterStrip || mouse.far >= CLICK_PX) return;
+    if (__isZoomed()) { __resetZoom(true); return; }
+    const found = pressed(e.clientX, e.clientY, mouse.on);
+    if (found?.part === 'photo' || found?.cell === 0) panel.show('crop');
+  });
 
   // Reset zoom when switching photos — keeps the new photo unzoomed.
-  document.addEventListener('phototools:photo-switched', () => __resetZoom(false));
+  document.addEventListener('phototools:photo-switched', () => {
+    cancelTap();
+    __resetZoom(false);
+  });
 })();
 
 // ─── Hold Space to peek at original (desktop equivalent) ───────────────
-// Photoshop / Lightroom convention. A clicked button keeps the focus, so Space
-// only presses buttons once Tab says that the keyboard moves through the page.
+// Photoshop / Lightroom convention.
 // window.blur releases peek to avoid a stuck state if the user alt-tabs.
 (function wireKeyboardPeek() {
   let spaceHeld = false;
   function keepsSpace(t) {
-    if (isTextField(t) || dialogOpen() || t.closest?.('.menu')) return true;
-    return document.body.dataset.nav === 'keys' && !!t.closest?.('button, a, input:not([type=range]), summary');
+    return isTextField(t) || dialogOpen() || !!t.closest?.('.menu') || keysOnControl(t);
   }
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space') return;
@@ -3045,6 +3195,7 @@ function refreshExportButtons() {
   const none = state.activeIdx < 0;
   els.exportBtn.disabled = els.peekBtn.disabled = none;
   for (const b of [els.exportOneBtn, els.exportSelectedBtn, els.exportAllBtn]) b.disabled = exporting || none;
+  els.canvasPane.toggleAttribute('data-exporting', exporting);
 }
 
 // The numbers of the collage photos that were not chosen yet.
@@ -3635,6 +3786,7 @@ function resetActivePhoto() {
   const active = state.files[state.activeIdx];
   const { customLogo, customBg } = cfg;
   Object.assign(cfg, startCfg(cfg.frame), { customLogo, customBg });
+  state.draftCfg.aspect = cfg.aspect;   // else the next photo gets the ratio of the look
   if (active) { active.partnerFiles = []; active.look = { given: captureLookBaseline(cfg) }; }
   else state.draftLook = null;
   frameMemory.delete(active || state);

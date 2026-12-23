@@ -34,7 +34,7 @@ When iterating on this project:
 3. **Browser verification — light by default, heavy only when warranted. The user does the final acceptance locally; don't push to cloud until they've signed off (rule 16).** No automated CI since the backend is gone, but that doesn't mean every change needs a full chrome-devtools MCP regression sweep. The previous "MCP-first, verify everything" stance produced too much process for a personal-use tool. New default:
 
    - **Default verification = `npm run dev` + leave it running for the user.** For most changes (UI tweaks, copy, frame/template edits, bug fixes the user reported), bring up `http://localhost:3000`, sanity-check that the dev server is healthy and the change compiles + boots, then hand off to the user for visual acceptance. The user is going to look at it anyway before approving a PR — duplicating that work via MCP is wasted motion.
-   - **`npm test`** (about three minutes, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Seven suites in `tests/`: `golden` (every case pixel by pixel, working tree against `main`; then the frosted and slide-mount cases drawn without `ctx.filter`, as Safari has to, against the picture with it), `parity` (batch export in workers against the main thread; standard, high and standard again give the same first and third file; the background of a 48 MP export; `paper`: on paper that follows the photo the margins are what the panel says, every caption style stays in its margin, and a margin moves nothing else), `webkit` (all frames and caption styles, single, batch and very large export in the engine of Safari against Chrome, with noise, stripes and memory; see "Safari" below), `compat` (every historical preset / share-code shape), `undo` (one edit of every kind, each exactly one step, back and forth; then single gestures, and what later visits remember), `e2e` (import → ratio for one and all → look → frame → undo → export at 1440×900, 768×1024, 390×844 and 844×390; before that `texts`: both languages have the same keys, every key in use exists, none is left over), `layout` (nine screens in both languages: the photo is never covered or blurred, every control can be reached and hit; then typing, keys, gestures, Back and drop). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
+   - **`npm test`** (six to seven minutes, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Seven suites in `tests/`: `golden` (every case pixel by pixel, working tree against `main`; then the frosted and slide-mount cases drawn without `ctx.filter`, as Safari has to, against the picture with it), `parity` (batch export in workers against the main thread; standard, high and standard again give the same first and third file; the background of a 48 MP export; `paper`: on paper that follows the photo the margins are what the panel says, every caption style stays in its margin, and a margin moves nothing else), `webkit` (all frames and caption styles, single, batch and very large export in the engine of Safari against Chrome, with noise, stripes and memory; see "Safari" below), `compat` (every historical preset / share-code shape), `undo` (one edit of every kind, each exactly one step, back and forth; then single gestures, and what later visits remember), `e2e` (import → ratio for one and all → look → frame → undo → export at 1440×900, 768×1024, 390×844 and 844×390; before that `texts`: both languages have the same keys, every key in use exists, none is left over), `layout` (nine screens in both languages: the photo is never covered or blurred, every control can be reached and hit; then typing, keys, gestures, presses on the picture, pulling the margins, Back and drop). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
    - **`npm run smoke`** → `http://localhost:3001/smoke.html`. Run when you've touched the **render pipeline math** specifically: layout, rotation, collage cell rects, caption zone, padding, font subsetting, EXIF reattach. Visual-regression diff against `data/*_framed.jpg` baselines. ~0.5% baseline noise is expected; flag anything >3%. Skip for non-pipeline changes (CSS, copy, event wiring) — smoke won't catch those.
    - **chrome-devtools MCP — escalation only, not the default.** Reach for it when one of these is true: (a) the user is reporting a symptom you can't reproduce by reading the code and need to drive the UI to see it; (b) you've made a non-trivial render-path or PWA/service-worker change and want a quick scripted smoke; (c) you genuinely cannot tell whether the code is correct without observing rendered output. Don't reach for it because "it's the most thorough option" — thoroughness has a cost (rounds, tokens, time) the project doesn't want to pay by default.
    - **When you do use MCP, the gotchas still apply** (kept here so you don't re-learn them):
@@ -81,6 +81,8 @@ When iterating on this project:
    - HEIC import shim: `public/heic.js` (lazy-loads libheif-js, transcodes HEIC → JPEG `File` at import).
    - Panel sliders, swatches and steppers: `public/ui/knobs.js` (`SHARED_KNOBS`, rows built from the schemas, `paintKnobs`, the touch guard). A frame's own knobs are declared in its `cfg`.
    - Crop and rotation: `public/ui/stage-crop.js`, the sticker on the stage: `public/ui/stage-seal.js`. Reached through `crop` and `seal` in the block "Tools on the stage" of `public/app.js`.
+   - What a press on the picture has hit: `public/ui/stage-parts.js` (`partAt()`, numbers only). What it then opens: `pressPart()` in `public/app.js`.
+   - Pulling a margin on the picture: `public/ui/stage-margins.js`, reached through `margins` in the same block.
    - Messages: `public/ui/toast.js`, reached through `setStatus(key, mode, vars, action)` in `public/app.js`.
    - Per-photo cfg model + UI wiring: `public/app.js`.
    - UI strings + locale switching: `public/i18n.js` (zh-CN + en dictionaries; nothing else owns user-visible copy).
@@ -94,7 +96,7 @@ When iterating on this project:
 
 8. **Delete aggressively.** Don't leave commented-out alternatives or "in case we need it" stubs. Prefer lean code over optionality.
 
-9. **Good-enough over precise.** The approximate text-width estimator is fine for centering; don't swap it for a font-metrics library unless a misalignment is visually reported.
+9. **Good-enough over precise.** The small table of letter widths in render.js (`interWidth()`) is enough for placing text; no font-metrics library.
 
 10. **Don't auto-revert explicit user choices.** If the user says "use Wikimedia logos in original colors", don't switch to monochrome "for consistency" later.
 
@@ -217,6 +219,8 @@ These are authoring-time helpers, not part of the runtime path.
 │             → <script> ui/panel.js        (pages, menus, keys, Back)       │
 │             → <script> ui/stage-crop.js   (crop and rotation on the stage)  │
 │             → <script> ui/stage-seal.js   (the sticker on the stage)        │
+│             → <script> ui/stage-margins.js (margins pulled on the stage)    │
+│             → <script> ui/stage-parts.js  (what a press on it has hit)      │
 │             → <script> app.js             (UI wiring + per-photo cfg state) │
 │                                                                              │
 │  Static fetched at boot: logos.json (~57KB), fonts.css (~150KB base64)      │
@@ -232,7 +236,7 @@ These are authoring-time helpers, not part of the runtime path.
 
 | Entry | Canvas | Use |
 |-------|--------|-----|
-| `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`, more on a large stage) | live UI preview while user adjusts sliders |
+| `renderPreview(canvas, args)` | `backCanvas` in app.js, out of sight (`customScale=0.5`, more on a large stage); tiles and the test strip bring their own | live UI preview while user adjusts sliders |
 | `renderFinal(args)` | a new canvas at `quality` scale; decodes the photos in full size and closes them afterwards | full-res export, on the page and in workers, returns a Blob |
 
 Browser GPU does the heavy lifting:
@@ -241,6 +245,8 @@ Browser GPU does the heavy lifting:
 - `ctx.drawImage` with scaling is GPU.
 - `ctx.shadowBlur` for the floating-card shadow under the rounded foreground is GPU.
 - `canvas.toBlob('image/jpeg', q)` / `OffscreenCanvas.convertToBlob` for encoding.
+
+**Onto the stage in one go (2.2).** `compose()` waits for images between its steps. While it drew on the stage itself, the paper was seen without its caption in 28 of 122 frames of a margin drag. So `doRender()` lets it draw on `backCanvas`, and `putOnStage(picture)` sets width, height and `--ratio` of `#preview-canvas` and copies, in one task. It is the only function that puts a picture there, also the raw photo, the one from before and the test strip. `layoutShown` belongs to what is on the stage and is set together with it; what lies on the picture (the sticker's box, the empty places of a collage) is painted right after.
 
 The caption is an SVG (`R.buildCaptionSvg`), rasterized through an `<img>` and drawn with `drawImage`.
 
@@ -268,6 +274,8 @@ Three caches keep the preview render cheap when switching photos / dragging slid
 | `captionCache` (LRU, max 20) | `normExif + layout zone + template + textStyle + showFields` | rasterized caption `<img>` (with blob URL kept alive) | tweaking non-caption params on the same photo, or revisiting a photo |
 
 **Eager prefetch.** `mergeFiles()` in `public/app.js` fires `CR.loadBitmap()` + `uploadForExif()` immediately for newly added files (no await). By the time the user clicks/keys to that photo, decode + EXIF parse are usually done.
+
+**With something in hand** (`inHand`, from `benchDrag.live`) every frame of a margin drag can have a background of another size (`fit`) and would push all six out of `bgCache`. Such a frame's background is kept only when the same one is needed twice in a row, and all of them share one place.
 
 **One render per frame.** `requestRender()` schedules `doRender()` with `requestAnimationFrame`, so a burst of slider input becomes one render.
 
@@ -392,7 +400,7 @@ A line with the brand in the margin above the photo, independent of the caption 
 | `'brand-only'` | logo SVG alone |
 | `'wordmark'` | oversized uppercase brand name, no logo (channels the retired `kodak-pro` aesthetic onto any frame) |
 
-`R.buildTopBadgeSvg(exif, layout, opts)` returns an SVG as large as the canvas, drawn **before** `decorate`, so a frame with a pattern at the top (film-35) paints over it. It hides itself when the top margin is below ~30 base-px. `R.badgeShows(topTemplate, exif)` is the one rule for whether there is anything to write.
+`R.buildTopBadgeSvg(exif, layout, opts)` returns an SVG as large as the canvas, drawn **before** `decorate`, so a frame with a pattern at the top (film-35) paints over it. It hides itself when the top margin is below ~30 base-px. Its height has no lower limit in canvas px: one of 14 px made it too large in the preview and larger still while dragging (`main` before 2.2 has it, so golden draws the badge cases at 0.5). `R.badgeShows(topTemplate, exif)` is the one rule for whether there is anything to write.
 
 Its buttons are in the Caption tab. In LOOK_KEYS; a change of frame sets `'none'`.
 
@@ -427,7 +435,8 @@ Templates (in the interface: caption styles) come in 4 families, by the role the
 **Add a template**:
 1. Write a function inside `public/shared/render.js` and register it in the `TEMPLATES` map.
 2. Add its name to `TEMPLATES` in `public/app.js`, which builds the tiles, and `caption.templates.<name>` to both locales in `public/i18n.js`. If its lines don't fit below the photo in a frame, add it to `TIGHT_TEMPLATES`.
-3. Measure it and add it to `CAPTION_SIZE` in `public/shared/render.js`: height, middle and the fields it writes. `npm run test:parity -- --only paper` tells whether it stays in its margin.
+3. Measure it and add it to `CAPTION_SIZE` in `public/shared/render.js`: height, middle and the fields it writes. `npm run test:parity -- --only paper` tells whether it stays in its margin and whether two parts of it are drawn into each other.
+4. Work out widths with `textWidthFor(layout)`, never with `estimateTextWidth()` directly: with `fit` that is the true width in Inter, with a fixed ratio the old estimate, which is up to a quarter too small but has to stay, because older pictures must not change.
 
 ### Sticker (`cfg.customLogo`, `public/shared/render.js → customLogoRect`, v2 since 1.11.0)
 
@@ -456,7 +465,7 @@ The user interface says 贴纸 / sticker; code and stored data keep the older na
 
 **On the stage** (`ui/stage-seal.js`, 2.0). `refreshTool()` in app.js gives the stage to the crop page or, while the Stickers page is open and there is a sticker, to `#stage-seal`; it runs with every `requestRender()`. The layer lies over the picture, which goes on rendering below it. It works out where the sticker is from the layout of the picture that is shown (`layoutShown`) and the box of `#preview-canvas`. The photo can move while the picture keeps its size (margins 20/200 to 200/20 and undo), which no `ResizeObserver` reports, so `doRender()` calls `seal.paint()` once `layoutShown` is new.
 
-- **A drag anywhere on the stage moves it**, after 4px: the default sticker is 14 to 40px wide on a phone. So there is no photo swipe on this page while there is a sticker, two fingers and the wheel do not zoom, and one finger held still shows the original as elsewhere.
+- **A drag anywhere on the stage moves it**, after 4px: the default sticker is 14 to 40px wide on a phone. So there is no photo swipe on this page while there is a sticker, two fingers, two taps and the wheel do not zoom, and one finger held still shows the original as elsewhere. Less than 4px is a press like on the other pages (see "Pressing the picture"); a handle counts as the sticker.
 - **Handles never overlap.** They stay at least `REACH` from the middle of the sticker, which is what can be hit (`--grip`) and a pixel. Below twice that size there is one size handle only, on the side towards the middle of the stage, with a line back to the sticker. The side is chosen at rest and kept during a gesture.
 - **Values are tried out on the photo that is shown** (`tryOut`) and go everywhere once at the end (`keep`): one step of undo, one write to localStorage. Every gesture starts from the fingers that are down (`take()`), also when one of two is lifted; otherwise the sticker jumps.
 - Snaps: 1.5% to the middle of the picture, with a guide line, and 3° to quarter turns. Shift switches them off.
@@ -551,14 +560,14 @@ In a collage the crop applies to the first photo only.
 
 ### The crop page (`public/ui/stage-crop.js`, 2.0)
 
-The only place to crop and rotate. `#crop-btn` opens the page `crop`, and `refreshTool()` in app.js puts `#stage-crop` on the stage instead of `#preview-canvas`: the photo without its frame, a crop frame in the middle, the outside dimmed by the frame's `box-shadow`. The photo is drawn once (the 1440px bitmap); after that only transforms change.
+The only place to crop and rotate. `#crop-btn`, `C` and a double click on the photo open the page `crop`, "Done" and Enter close it, back to the page it was opened from, also when that is no tab (`croppedFrom` in panel.js: every import ends on the looks). Enter belongs to a focused button only once Tab was pressed (`keysOnControl()`, the same for Space), or it would press the button that was clicked last once more. `refreshTool()` in app.js puts `#stage-crop` on the stage instead of `#preview-canvas`: the photo without its frame, a crop frame in the middle, the outside dimmed by the frame's `box-shadow`. The photo is drawn once (the 1440px bitmap); after that only transforms change.
 
 - **The frame stands still, the photo moves behind it.** One finger or the mouse moves it, two fingers or the wheel zoom. Corners change the shape, for a mouse also the edges; while one is pulled the view stands still, afterwards the crop is fitted to the stage again. A finger that lands on an edge moves the photo, so touch screens do not show the edges.
 - **Ratio.** A chip sets the largest centred crop of that shape and locks it until "Free". The lock belongs to the visit and is not stored; `read()` drops it when an undo brings another shape. A 90° turn turns the lock too, except "Frame". That chip is hidden, and its lock becomes "Free", while the paper follows the photo or there is no frame: they have no ratio of their own. The fields for a ratio of one's own take the place of the chips without moving "Done"; Back, Esc and OK return the focus to the chip, and a bad ratio is answered in `#crop-bad` beside them.
 - **Straightening keeps the shape.** The area changes its proportions with the angle, so `straighten()` computes the crop from the one before the slider was touched (`base`), never from the last value. Back at that angle the crop is exactly the old one. `bases` keeps it per photo and per value written, so 0° still brings back the whole photo after a visit to another photo, after leaving the page and after an undo.
 - **`cfg.rotation` = quarter turns + the slider** (−44.5 to 44.5), kept between −180 and 180. Below 0.4° is 0.
 - **Gestures try out in `live` and write once at the end**, so each is one step of undo; there is no Cancel. `drag(true)` pauses the history meanwhile. The wheel has no end: it is written 250 ms after the last turn, between two `HISTORY.begin()`.
-- **It writes to the photo it was opened for** (`entry`), never through `activeCfg()`. `crop.flush()` writes what is still being tried out. `endGestures()` in app.js calls it, and the same of the sticker. It is the first line of everything that changes the roll, travels in the history, exports or leaves the page; new code of that kind must call it too.
+- **It writes to the photo it was opened for** (`entry`), never through `activeCfg()`. `crop.flush()` writes what is still being tried out. `endGestures()` in app.js calls it, and the same of the sticker and the margins. It is the first line of everything that changes the roll, travels in the history, exports or leaves the page; new code of that kind must call it too.
 - While cropping, `requestRender()` calls `crop.paint()` and `doRender()` does nothing. The crop layer stays until the first new picture is drawn, so the old one never flashes up.
 - `cropAgainstExport()` in `tests/lib/adapter.mjs` compares the inside of the crop frame with the exported photo. Use it for any change of the maths here.
 
@@ -568,13 +577,24 @@ The only place to crop and rotate. `#crop-btn` opens the page `crop`, and `refre
 
 `normExif` has three states: the photo's info, `{}` when there is none, `null` while it is not read yet (every field then counts as known). The app passes `currentInfo()`. The info comes late, so `doRender()` waits for it before a photo's first picture, or the paper would jump.
 
-**Sliders** (ui/knobs.js). `refreshKnobs()` runs with every `requestRender()` and repaints the margins when something else has changed them: the caption, its fields, the badge, the info. The sliders end at 300, or at a margin that is wider by itself (`setEnds()`); never move that end from `write()`, the handle would slip from under the finger. "Left and right together" is on when both are equal and nobody took them apart (`sidesTogether()`).
+**Sliders** (ui/knobs.js). `refreshKnobs()` runs with every `requestRender()` and repaints the margins when something else has changed them: the caption, its fields, the badge, the info. They end at 300, or at a margin that is wider by itself (`marginRange()`, for pulling on the stage too); never move that end from `write()`, the handle would slip from under the finger. "Left and right together" is on when both are equal and nobody took them apart (`sidesTogether()`).
 
 A side set by hand (`paddingTop` and so on, not `null`) wins outright: `frame.topPaddingBoost` and `aspect.bottomPaddingBias` do not count on that side. `null` follows `padding` + frame + aspect. A change of frame sets all four to `null`.
 
 A frame may declare `minPadding: { top?, right?, bottom?, left? }` in base-1440 px, the room its decoration needs (film-35: 70 at the top for the sprocket holes). The Edit tab says it in words under the sliders (`tightSides()` in ui/knobs.js, `frame.marginTight`) and does not clamp. It warns below the smaller of `minPadding` and the frame's own default, because slide-mount asks for 80 at the sides but gives itself 70, and a frame must not warn about itself.
 
-That line says the first thing that is true: a pattern lacks room; with a fixed ratio, that margins are the least there is; with `fit` and a small `padding`, that the side of the caption keeps its room. Only the first one is amber, the others describe (`.is-calm`). While a side is set by hand the value beside "All sides" reads `frame.marginMixed` (`reads` in the knob's spec); a press on it is the reset every value has, and clears the four sides with it. `captionHeight` does nothing with `fit`, so its row is hidden there (`shown`), and hidden rows are not painted: they may have no value.
+That line says the first thing that is true: a pattern lacks room; with a fixed ratio, that margins are the least there is; with `fit` and a small `padding`, that the side of the caption keeps its room; else that the margins can be pulled on the photo, in words for fingers or for the mouse. Only the first one is amber, the others describe (`.is-calm`). While a side is set by hand the value beside "All sides" reads `frame.marginMixed` (`reads` in the knob's spec); a press on it is the reset every value has, and clears the four sides with it. `captionHeight` does nothing with `fit`, so its row is hidden there (`shown`), and hidden rows are not painted: they may have no value.
+
+**Pulling them on the stage** (`ui/stage-margins.js`, 2.2). A bar on each edge of the photo; into the photo is more margin.
+
+- **The value is searched for, not calculated**: `solve()` halves the range over `R.buildLayout()` until the photo's edge is under the finger. A margin moves the edge differently with every ratio, frame and caption, so any formula would be wrong for one of them. It needs an edge that never runs back while its margin grows.
+- **The paper's edge on that side stands still** (`standing()`), the paper grows on the other side, and the picture gets smaller only when the stage has no more room. `paint()` sets the box of the canvas together with the new pixels, after every picture: earlier, and the old picture would stretch. After release it glides to the middle.
+- Nothing during a pull may wait for a photo to be decoded, so `doRender()` stores the size of the photo with the picture that is shown (`photoShown`).
+- **It stops on the default and on 0, by px on the screen** (1.5 for fingers, 2 for the mouse), and the bar turns amber. The default is written as `null`. No more stops and no wider reach: on a phone one px of finger is 4 to 7 units, and with 3 px nothing between 45 and 70 could be set.
+- **Fingers have to ask for the bars**, by a tap on the photo or the paper, and they go after 3 s. While they were always there, every swipe that began near the edge of the photo set a margin instead of showing the next photo. A pull sideways that is over within 250 ms still is a swipe: the values from before are written back. With the mouse a bar shows on hover, only that one.
+- For fingers the areas are 44 px and stay 24 px away from the edge of the screen, the bar 34 px, because Safari takes a finger there for Back. A bar always lies inside its own area. A side that moves nothing has none (`moves()`), such as the left one of an upright photo on 1:1.
+- A pull writes through `writeKnobs()`, is one undo step, and then unfolds the row of that side (`showSide()`), without opening another page.
+- `margins.flush()` ends a pull with the value it has reached and hides the bars. It is called by `endGestures()`, a held original, a slider in hand, the strip and a change of tool; whatever else takes the picture away must call it too.
 
 ### Paper that follows the photo (`cfg.aspect: 'fit'`, `fitLayout()`)
 
@@ -640,6 +660,7 @@ One grid on `body`: top bar, roll, stage, panel. **Nothing lies over the photo**
 `public/ui/panel.js` (`createPanel`) knows nothing about photos. It owns:
 
 - **Pages.** Four tabs (`edit`, `caption`, `stickers`, `collage`) and three pages without a tab (`looks`, `export`, `crop`), which remember where to go back to. `body[data-page]` and `body[data-panel="low|high"]` drive the CSS. Use `panel.show(name)` / `panel.close()`, never `hidden` directly.
+- **Going to one control.** `panel.showControl(control, title)` opens its page without changing the height, scrolls it to 6px below the top, together with its title where both fit (on a low phone panel they may not), and makes the title amber for 1.2 s.
 - **Tools on the stage.** `refreshTool()` in app.js works out which tool has the stage (`crop`, `seal` or none); `stage.busy` is true during its gesture. A tool lies inside `#canvas-stage`, so it needs no room of its own.
 - **Heights.** Only upright phones have two; `FIXED_HEIGHT` pins a page to one. Tapping the open tab, dragging the tab row, or pulling the content down at its top changes it.
 - **Menus.** `openMenu(el, at)` for `.menu` elements: placed inside the window, first entry focused, focus given back. They close before an entry acts, so a dialog opened from one returns the focus to the button.
@@ -652,6 +673,16 @@ One grid on `body`: top bar, roll, stage, panel. **Nothing lies over the photo**
 What is needed rarely sits in two menus: `#roll-menu` for one photo, the selected ones or all of them (also by right click or long press on a photo), and `#more-menu` in the top bar for language, changelog and shortcuts.
 
 The `layout` suite presses every control with real taps. One that is hidden until something else is set must be named in `HIDDEN` in `tests/lib/adapter.mjs`, one that only some screens have in `NOT_EVERYWHERE`; everything else has to be reachable everywhere.
+
+### Pressing the picture (2.2)
+
+A press on the caption, the badge, the sticker or a collage photo opens its settings; one on an empty place of a collage also opens the file chooser. On the photo and the paper a tap shows the bars for pulling the margins (see "Margins"), and hides them again; a click does nothing there.
+
+- `partAt(layout, box, cfg, x, y, { exif, stickerRatio })` in `ui/stage-parts.js` says what is there, without looking at the page. It is right while zoomed, because `box` is the one of `#preview-canvas` on the screen. The order counts: sticker, caption, badge, collage, photo, paper. Everything is at least 44 px large; the caption grows towards the edge of the paper first and takes at most 8 px of the photo when it is large enough, or a tap low in the photo would open it. What is not drawn has no area (`R.captionShows()`, `R.badgeShows()`).
+- A bar lies above the parts, but a press that does not move goes to what is below it: the caption and the lower bar overlap.
+- `partBelow()` in app.js is null on the export and crop pages, with the strip open and while something is held. A press that closes a menu does only that.
+- **Only the panel shows what was pressed.** No frame and no dimming on the picture. The panel keeps its height, and no press makes an undo step.
+- **Fingers and the mouse have separate paths** in `wireCanvasGestures`. A click also comes after a tap, so it counts only when the last `pointerdown` was a mouse. The mouse acts at once. A tap waits `TAP_MS` (300) for a second one, which zooms to 2× there or back; the same number ends both, so there is no tap that does both. An empty place does not wait: browsers open a file chooser only inside the event. The times are those of the events (`timeStamp`), because a picture that is being drawn delays them.
 
 ### Panel design language (1.12.1)
 
@@ -668,15 +699,19 @@ One sentence: **amber = the user's hand** — machine defaults are neutral graph
 
 Principle: **the photo is the first feedback surface.** Since 2.0 it is never covered, but on a phone the panel still takes a third of the screen and the eye is drawn to it, so everything but the row in hand goes dark while a slider is held.
 
-- **Low-res drags** (`benchDrag` in app.js). While a slider is held `doRender` passes `customScale: 0.2`; 120 ms after letting go comes one full render, and after 200 ms of holding still (`BENCH_PAUSE_CRISP_MS`) one in between, because that is when the result is judged. `pointerup` / `pointercancel` are bound on `window`. The rendering dot (`#preview-loading`) stays off meanwhile.
-- **Size on the stage.** `#preview-canvas` is as large as the stage allows, by its `--ratio` (set by `renderPreview`) and container units, never by its number of pixels, so low-res frames do not change its box; `object-fit: contain` absorbs a ratio that changes mid-drag. At rest `doRender` passes `room`, and the picture gets at least one pixel per CSS pixel, up to a short edge of 1440. `--ratio` is set for every picture, low-res ones too: with `fit` a margin changes the shape of the paper while it is dragged.
+- **Low-res drags** (`benchDrag` in app.js). While a slider is held `doRender` passes `customScale: 0.2`; 120 ms after letting go comes one full render, and after 200 ms of holding still (`pauseToCrisp()`, to be called after every movement) one in between, because that is when the result is judged. `pointerup` / `pointercancel` are bound on `window`. The rendering dot (`#preview-loading`) stays off meanwhile.
+- **Size on the stage.** `#preview-canvas` is as large as the stage allows, by its `--ratio` (set by `putOnStage`) and container units, never by its number of pixels, so low-res frames do not change its box. At rest `doRender` passes `room`, and the picture gets at least one pixel per CSS pixel, up to a short edge of 1440. `--ratio` is set for every picture, low-res ones too: with `fit` a margin changes the shape of the paper while it is dragged.
 - **Lights down** (`benchLive`). 60 ms after the press (`ENGAGE_MS`, so that a click on the track does not flash) everything in the panel but the row in hand disappears: `#panel[data-live]`, `body[data-bench-live]`, `.bench-live-row`. The row itself is half transparent. Only opacity and backgrounds change, never size or position, or the slider would move under the finger. Arrow keys do the same. The toast hides meanwhile.
   - A child cannot be brighter than a faded parent, so `applyDim` fades only the *siblings* along the way from the row up to `#panel` (`.bench-dim`, with `.bench-dim-t` for the way back), and the ancestors lose their own background (`.bench-live-path`).
   - The lit row is the slider's parent element, so new knobs need nothing.
-- **Touch guard** (`guardSliders` in `ui/knobs.js`). A finger that scrolls the panel often starts on a slider, and the browser moves the slider before it decides to scroll and sends `pointercancel`. For touch the guard therefore holds every value back (nothing in cfg, no undo step, no lights-down) until the finger has gone more than 6px and mostly sideways, or is lifted as a tap. Going up or down puts the slider back. It needs `touch-action: pan-y` on the sliders.
-- **Zoom.** The view can be enlarged up to 4× with two fingers or the wheel (`__zoom` in app.js); nothing of it is stored. A trackpad pinch arrives as a wheel event with `ctrlKey`. The listener is not passive, or the browser would zoom the whole page. On the crop page both change the crop instead, and with a sticker on the Stickers page they do not zoom.
+- **Touch guard** (`guardSliders` in `ui/knobs.js`). A finger that scrolls the panel often starts on a slider, and the browser moves the slider at once. So for fingers the app moves every slider in `#panel` itself; mouse, pen and keys stay with the browser.
+  - The first 8 px decide, for as long as the finger is down: more sideways than up or down sets, anything else scrolls. Never both: the `touchmove` that decides for setting is cancelled, and one that can no longer be cancelled counts as scrolling. Before that nothing is written (no cfg, no undo step, no lights-down).
+  - A drag moves the value along from where it is. A tap sets it to the place of the finger, unless the panel has scrolled in the last 150 ms: then it was meant to stop that. Every scroll counts, also one by the program, so a test that scrolls a slider into view waits 200 ms before it taps.
+  - `input` events of the browser (`isTrusted`) are swallowed while a finger is on the slider; the app sends its own. `touchend` is cancelled, or the click after it would set the slider again.
+  - `hold(slider)` and `release(slider)` frame it. They are needed because the `pointerup` of a tap comes before the value is set. The listeners are on each slider, not on the panel: one that can cancel makes the browser wait before it scrolls. It needs `touch-action: pan-y` on the sliders.
+- **Zoom.** The view can be enlarged up to 4× with two fingers or the wheel (`__zoom` in app.js); nothing of it is stored. A trackpad pinch arrives as a wheel event with `ctrlKey`, in Safari as `gesturechange`, which iPhones send too, beside the touch events: ignored while a finger is on the glass. The listeners are not passive, or the browser would zoom the whole page. Both end in `zoomBy()` and `zoomAt()`. On the crop page they change the crop instead, and with a sticker on the Stickers page they do not zoom. Below 1.05 it goes back to 1× after 150 ms of rest: nobody sees that it is enlarged, but it would count as such.
 - **Label** (`stageLabel` in `app.js`). `#stage-label` lies inside `#canvas-stage`, so it cannot leave the stage: at its top, or at its bottom for the test strip, which has its values at the top of the picture. It mirrors the row's label and `<id>-val` text; the strip's hint and「修改前」use it too. Don't draw boxes or lines on the picture that is being judged: one that showed what a knob affects was removed in 1.16.3 at the user's request.
-- **Before / after, ◐** (`benchProof` in `app.js`). Keeps the first full-size render after a photo was shown (`createImageBitmap(els.canvas)`, taken in `pictureReady()`). Holding `#bench-proof-btn` below the panel paints it onto the canvas with a label; letting go renders again. Double-click takes a new one: its second press has painted the old picture, so it asks for a render and `pictureReady()` keeps that one, unless another render is already on its way. Semantics vs peek (`#peek-btn`, space, long press): **peek = the raw photo, proof = the framed picture before the changes made since the photo was opened.** Space also peeks while a slider has the focus, which it keeps after a drag. Both go through `showHeld()`/`endHeld()`: while a picture is held, `doRender()` paints the held one over whatever it has just finished, because a render that was already running would otherwise cover it.
+- **Before / after, ◐** (`benchProof` in `app.js`). Keeps the first full-size render after a photo was shown (`createImageBitmap(els.canvas)`, taken in `pictureReady()`). Holding `#bench-proof-btn` below the panel paints it onto the canvas with a label; letting go renders again. Double-click takes a new one: its second press has painted the old picture, so it asks for a render and `pictureReady()` keeps that one, unless another render is already on its way. Semantics vs peek (`#peek-btn`, space, long press): **peek = the raw photo, proof = the framed picture before the changes made since the photo was opened.** Space also peeks while a slider has the focus, which it keeps after a drag. Both go through `showHeld()`/`endHeld()`: while a picture is held, `doRender()` does not put what it has just finished on the stage. A held picture is shown in its own shape.
 - **Four values side by side, ◫** (`TESTSTRIP`). Takes the slider touched last (`benchDrag.lastInput`), renders the picture at four values of its range and shows them as bands of one picture; pressing a band takes its value. With `fit` every value can give paper of another size, so the four pictures lie on top of each other by the place of the photo, not of the paper.
   - The values are set through the real slider (`input` events) while `benchStrip.busy` is up, so every knob works and its readout is right. Afterwards the whole cfg of the photo is put back, and the sticker of every photo and of the draft.
   - `requestRender` does nothing while `busy` is up, and a pending settle render is cancelled: a late frame would paint over the bands.
@@ -723,7 +758,7 @@ A field that does nothing usually misses one of #5 to #7, or #8 if its control i
 
 - Switching the active photo re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`.
 - Changing a control writes to `activeCfg()` only. The sticker and the background image are the exceptions: they are the same everywhere.
-- **New photos** (`cfgForNewPhoto()`) take the look of the shown photo, but nothing that was done to that photo alone: no crop, rotation, collage or typed photo info, and no margin of a single side that was set by hand. A side that came with a look stays, that is, one that equals `look.baseline` or `look.given`. The ratio is the one chosen last (`state.draftCfg.aspect`), not the shown photo's. `given` is taken from the new cfg, or the photo would count as edited from the start.
+- **New photos** (`cfgForNewPhoto()`) take the look of the shown photo, but nothing that was done to that photo alone: no crop, rotation, collage or typed photo info, and no margin of a single side that was set by hand. A side that came with a look stays, that is, one that equals `look.baseline` or `look.given`. The ratio is the one pressed last (`state.draftCfg.aspect`), not the shown photo's. If the draft has its ratio from a look, the shown photo's counts: a new photo named after one look must not have the ratio of another. A reset puts the draft back to the remembered ratio. `given` is taken from the new cfg, or the photo would count as edited from the start.
 - **The ratio is remembered** (`state.ratio`, `localStorage['phototools.ratio']`; missing or no ratio at all means `fit`). Only `writeRatio()`, that is, a press on the row or a typed ratio, does that. Looks, links and copying don't. The history carries `state.ratio` along, so undo takes the memory back too. `startCfg()` = `lookDefaults()` + that ratio is what the first photo and a reset photo get.
 - After a ratio was chosen while other photos have another one, the message offers `ratioToAll()`. It writes only `aspect`, to every photo, and also into each `look.given`: the photo then neither counts as edited nor as unedited because of it.
 
@@ -905,7 +940,7 @@ If the source has no EXIF (social-platform-stripped images), the function silent
 1. Load vendored libs + shared modules (script tags in `index.html`).
 2. `loadBundle()` → `CR.loadAssets()` → fetches `logos.json` + `fonts.css` in parallel. Stored on `state.logos` / `state.fontFaceCss`.
 3. UI is interactive immediately. No file loaded yet → `state.draftCfg` accepts slider tweaks; first imported photo inherits.
-4. On file import: `mergeFiles()` clones `activeCfg()` per new file (with empty `exifOverride`) and assigns. `selectFile(idx)` runs `ExifIO.parseExif(file)` once per photo, caches `f.normalized`, syncs controls.
+4. On file import: `mergeFiles()` gives every new file its cfg from `cfgForNewPhoto()` (see "Per-photo cfg model"). `selectFile(idx)` runs `ExifIO.parseExif(file)` once per photo, caches `f.normalized`, syncs controls.
 5. Slider/seg/EXIF input → write to `activeCfg()` → `requestRender()` (one render per animation frame) → `renderPreview()` to the on-screen `<canvas>`.
 
 ## Extending
