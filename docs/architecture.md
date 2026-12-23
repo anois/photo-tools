@@ -78,7 +78,24 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 
 Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionSide · captionForceOverlay · captionOverlayTextLift · topTemplate · the knobs of every frame · frameless · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
-Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. The roll menu copies the look or the typed photo info to the selected photos or to all others; of the photo info only the fields that were typed, so the others keep theirs. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), without its collage and with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
+Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. The roll menu copies the look or the typed photo info to the selected photos or to all others; of the photo info only the fields that were typed, so the others keep theirs. Newly imported photos take the look of the active photo (or `state.draftCfg` if nothing is loaded), but nothing that was done to that photo alone: no crop, rotation, collage, typed photo info or margin of a single side that was set by hand. Their ratio is the one chosen last, by a press or with a look. A pressed one is remembered in `localStorage['phototools.ratio']` for the next visit; until then it is `fit`.
+
+### Ratio and margins
+
+`cfg.aspect` is `'fit'` ("Match photo") or a `"W:H"` token.
+
+- With `fit` the paper follows the photo: `fitLayout()` in `shared/render.js` gives every photo the same area in its own shape and adds the four margins around it. A margin is exactly what is set, or the room its caption, badge or pattern needs while it is not set by hand. `frame.fit` says what a frame's pattern takes of a margin.
+- With a fixed ratio `computeLayout()` fits the photo into the paper, and the margins are the least there is.
+
+`R.margins(cfg, normExif)` gives the four margins for both, in base-1440 px. The sliders use the same function. `cfg.frameless` wins over the ratio: the canvas is then the photo itself.
+
+A look without an `aspect`, from an old link for example, still means 9:16.
+
+### On the picture
+
+A press on the stage goes to `partAt()` in [`public/ui/stage-parts.js`](../public/ui/stage-parts.js), which works out from the layout alone whether it hit the sticker, the caption, the badge, a collage photo, the photo or the paper. `pressPart()` in `app.js` then opens the settings of that part.
+
+[`public/ui/stage-margins.js`](../public/ui/stage-margins.js) puts a bar on each edge of the photo that can be pulled. The margin that brings the photo's edge under the pointer is found by halving the range over `R.buildLayout()`, so it is right for every ratio, frame and caption. A pull that stops at the default writes `null`.
 
 ### Crop and rotation
 
@@ -95,7 +112,7 @@ Switching the active photo in the roll or with J/K re-syncs **all** controls to 
 ```js
 {
   v: 1,
-  aspect, frame, template, padding, captionHeight,
+  aspect, frame, template, padding, captionHeight,      // aspect: 'fit' or "W:H"
   paddingTop, paddingRight, paddingBottom, paddingLeft,  // 1.1+, null = follow `padding`
   bgBlur, bgBrightness, bgSaturation,
   shadowBlur, shadowOffsetY, shadowOpacity,
@@ -142,7 +159,7 @@ The 8 shipped frames sit in 5 families:
 | Film | `slide-mount` | solid `#e6dac0` cream cardstock with pebbled-leather pattern + deep-wine outer border + recessed photo aperture with embossed caption |
 | Print | `halftone` | the photo itself screened into two inks; no caption |
 
-A frame definition is `{ bg, textStyle, layout, shadowDefault, cfg?, minPadding?, decorate?, clipPath?, fx? }`. Fields:
+A frame definition is `{ bg, textStyle, layout, shadowDefault, cfg?, fit?, minPadding?, decorate?, clipPath?, fx? }`. Fields:
 
 - `bg.type` is `'frosted'` (blur the photo itself as background) or `'solid'` (solid color). For frosted, blur / brightness / saturation / darken / grain are all cfg-overrideable.
 - `textStyle` is `'light'` or `'dark'` — picks default caption text color.
@@ -151,6 +168,7 @@ A frame definition is `{ bg, textStyle, layout, shadowDefault, cfg?, minPadding?
 - `decorate(ctx, layout, args)` is an optional post-caption hook for frame-specific decoration: gallery passe-partout, film sprocket holes, film-mf aging, slide-mount leather + bevel. Runs in worker context too (no DOM), so it uses ctx primitives only + `R.pathRoundRect` for rounded-rect paths.
 - `clipPath` reshapes the outline of the photo (`torn`), `fx(ctx, layout, args)` rewrites its pixels (`halftone`). Both run in workers too.
 - `cfg` declares the knobs of the frame: kind, range, default and format. The panel builds their controls from it, and they become part of looks and links by themselves.
+- `fit: { add, band }` is what the pattern takes of the margins when the paper follows the photo.
 - `minPadding` is the room the pattern needs; the Edit tab says so when a margin is smaller, but does not stop anyone. `patternOnTop: true` takes "above" from the caption, `noCaption: true` the whole caption.
 
 ### Render parameter resolution
@@ -167,7 +185,7 @@ A change of frame starts from that frame's defaults; the values a photo had with
 - `captionOverlayTextLift` (0–120) — when overlay is on, floats the text up within the gradient.
 - `tornJitter` / `tornStep` / `tornEdgeOpacity` — `torn` frame's procedural-tear knobs.
 - `filmMfAge` (0–1, or `null`) — `film-mf` vintage-aging composite scalar.
-- `paddingTop` / `paddingRight` / `paddingBottom` / `paddingLeft` (0–300, or `null`) — per-edge padding overrides (1.1+, set with the margin sliders in the Edit tab). When non-null, the override WINS on that edge — frame's `topPaddingBoost` / `bottomPaddingBoost` and aspect's `bottomPaddingBias` are bypassed for that edge alone.
+- `paddingTop` / `paddingRight` / `paddingBottom` / `paddingLeft` (0–300, or `null`) — per-edge padding overrides (1.1+, set with the margin sliders in the Edit tab or by pulling the photo's edge; a caption can need more than 300 with `fit`). When non-null, the override WINS on that edge. With a fixed ratio that means the frame's `topPaddingBoost` / `bottomPaddingBoost` and aspect's `bottomPaddingBias` are bypassed for that edge alone.
 
 ## Caption template system
 
@@ -184,7 +202,7 @@ Templates are functions in `public/shared/render.js`, registered in the `TEMPLAT
 
 ### Caption auto-placement
 
-`computeCaptionZone` picks the caption location based on available space around the foreground. Priority order:
+With a fixed ratio, `computeCaptionZone` picks the caption location based on available space around the foreground. Priority order:
 
 | Placement | When | Rotation | Visual |
 |---|---|---|---|
@@ -195,6 +213,8 @@ Templates are functions in `public/shared/render.js`, registered in the `TEMPLAT
 | `overlay` | otherwise (tight padding) | 0° | semi-transparent gradient strip overlaid on bottom of photo; text forced to white |
 
 `top` is opt-in only — never auto-routes. Frames like `film-35` / `instax` / `slide-mount` reserve their top padding for sprockets / edge prints / brand stamps via their `decorate` hook, and the auto-router would happily squat captions on top of those decorations. `cfg.captionSide` is tried first; a side without room falls back to the order above. A frame with `patternOnTop: true` does not offer "above".
+
+With `fit` there is nothing to search for: the margin on the caption's side is made wide enough for it. Only when that side is set very narrow by hand does the caption shrink and then go onto the photo.
 
 ## EXIF round-trip
 
@@ -234,7 +254,7 @@ The lazy load means non-HEIC users never download the wasm bundle.
 The app is installable to home screen and runs offline after the first visit. Two pieces:
 
 - [`public/manifest.json`](../public/manifest.json) declares app metadata (name, icons, theme color, standalone display). Uses `.json` extension deliberately — Aliyun OSS's default MIME map doesn't include `.webmanifest`
-- [`public/service-worker.js`](../public/service-worker.js) serves pages network-first and the app's scripts and stylesheets cache-first. Their URLs carry the release number (`app.js?v=2.0.0`), so an update always loads as a whole. On localhost everything is network-first.
+- [`public/service-worker.js`](../public/service-worker.js) serves pages network-first and the app's scripts and stylesheets cache-first. Their URLs carry the release number (`app.js?v=2.2.0`), so an update always loads as a whole. On localhost everything is network-first.
 
 Precached: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog. Not precached: `vendor/libheif-bundle.js` (~1.2 MB) and `vendor/aws4fetch.js`, which are cached on first use.
 
@@ -277,7 +297,7 @@ The most common failure mode is CORS misconfiguration on the bucket (browser fet
 
 ### Add an aspect ratio
 
-For a one-off / experimental ratio, end users can use the **Custom** button in `#aspect-seg` (writes a literal `"W:H"` token into `cfg.aspect`; `R.resolveAspectPreset(token)` synthesizes the layout on the fly). No code change needed.
+`fit` is no `"W:H"`: code that splits the token must ask for it first. For a one-off / experimental ratio, end users can use the **Custom** button in `#aspect-seg` (writes a literal `"W:H"` token into `cfg.aspect`; `R.resolveAspectPreset(token)` synthesizes the layout on the fly). No code change needed.
 
 To promote a ratio into the seg as a first-class preset with tuned layout constants:
 
