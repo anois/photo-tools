@@ -32,6 +32,7 @@ function diff(got, want, keys) {
     return [`${k} ${show(got[k])}≠${show(want[k])}`];
   });
 }
+const code = (preset) => Buffer.from(JSON.stringify(preset)).toString('base64url');
 const canon = (cfg) => ({ ...cfg, frame: TWINS[cfg.frame] || cfg.frame });
 
 export default async function compat(ctx) {
@@ -58,7 +59,8 @@ export default async function compat(ctx) {
       const clean = await page.eval(`T.applyLook(${look}, {})`);
       const dirty = await page.eval(`T.applyLook(${look}, ${JSON.stringify(edited)})`);
       const results = [['fresh photo', clean, app.defaults], ['edited photo', dirty, { ...app.defaults, ...edited }]];
-      if (c.code) results.push(['opened link', { cfg: await page.eval(`T.bootLink('${c.code}')`) }, app.defaults]);
+      // Without a look the app opens with what a new photo starts with.
+      if (c.code) results.push(['opened link', { cfg: await page.eval(`T.bootLink('${c.code}')`) }, c.expect === null ? app.start : app.defaults]);
 
       for (const [where, { cfg, error }, before] of results) {
         const got = canon(cfg);
@@ -78,4 +80,16 @@ export default async function compat(ctx) {
     problems.push(...new Set(page.errors.slice(errorsBefore).map((e) => e.split('\n')[0].slice(0, 200))));
     ctx.check(c.name, !problems.length, problems.join('\n            '));
   }
+
+  // The ratio `fit` is newer than compat.json. New photos start with it, but a
+  // look without a ratio still means 9:16.
+  if (!ctx.wants('fit')) return;
+  const fit = async (look, edits) => (await page.eval(`T.applyLook(${JSON.stringify(look)}, ${JSON.stringify(edits)})`)).cfg.aspect;
+  ctx.check('fit: new photos start with it', app.start.aspect === 'fit' && !diff(app.start, app.defaults, Object.keys(app.defaults)).filter((d) => !d.startsWith('aspect')).length, app.start.aspect);
+  const old = [await fit({ preset: { v: 1, frame: 'instax' } }, { aspect: 'fit' }), (await page.eval(`T.bootLink('${code({ v: 1, frame: 'instax' })}')`)).aspect];
+  ctx.check('fit: a look without a ratio is still 9:16', old.join() === '9:16,9:16', old.join());
+  const saved = await fit({ preset: { v: 1, frame: 'instax', aspect: 'fit' } }, { aspect: '1:1' });
+  const link = await page.eval('T.shareCode()');
+  const passed = [saved, await fit({ code: link }, { aspect: '1:1' }), (await page.eval(`T.bootLink('${link}')`)).aspect];
+  ctx.check('fit: saved, pasted and opened', passed.join() === 'fit,fit,fit', passed.join());
 }

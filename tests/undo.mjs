@@ -84,6 +84,32 @@ export default async function undo(ctx) {
   ctx.check('redoing everything passes every later state', !forth.length, forth.join(' | '));
   ctx.check('a new edit clears redo', !after);
   for (const [name, wrong] of await page.eval(`(${gestures})()`, 120000)) ctx.check(name, !wrong, wrong || '');
+  // What later photos start with, over several visits.
+  // Leaving with photos in the roll asks first.
+  page.on((method) => { if (method === 'Page.javascriptDialogOpening') page.cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
+  const home = `${await ctx.serve()}/head/index.html`;
+  const visit = async (before = '') => {
+    await page.goto(home);
+    return page.eval(`(async () => {
+      const { adapt } = await import('/t/adapter.mjs');
+      const app = await adapt(window).ready(), pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      ${before}
+      const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 200 });
+      canvas.getContext('2d').fillRect(0, 0, 150, 200);
+      await app.importFiles([new File([await new Promise((r) => canvas.toBlob(r, 'image/jpeg'))], 'a.jpg', { type: 'image/jpeg' })]);
+      while (!app.photoCount()) await pause(20);
+      window.__app = app;
+      return app.cfg().aspect;
+    })()`);
+  };
+  const visitAfter = async (what) => { await page.eval(what); await page.eval('new Promise((r) => setTimeout(r, 60))'); return visit(); };
+  const seenThen = [await visit(), await visitAfter(`__app.ratio('9:16')`), await visitAfter(`__app.ratio('4:3')`)];
+  await page.eval(`__app.ratio('1:1')`);
+  seenThen.push(await visitAfter(`__app.travel('undo')`), await visit(`app.ratio('16:9'); await pause(60);`), await visit());
+  ctx.check('a ratio is kept for the next visit, also when undo brought it back', seenThen.join() === 'fit,9:16,4:3,4:3,16:9,16:9', seenThen.join());
+  const bad = [];
+  for (const text of ['abc', '100:1', '', '9:16', '2.35:1']) { await page.eval(`__app.keepRatio('${text}')`); bad.push(await visit()); }
+  ctx.check('a stored ratio that is none counts as the first one', bad.join() === 'fit,fit,fit,9:16,2.35:1', bad.join());
   for (const e of new Set(page.errors)) ctx.check('no errors in the page', false, e.slice(0, 300));
 }
 
@@ -116,6 +142,7 @@ async function gestures() {
   async function check(name, run) {
     try {
       while (app.photoCount()) app.remove(0);
+      app.ratio('fit');   // an earlier check may have left another for new photos
       await app.importFiles([small]); await count(1);
       results.push([name, await run() || null]);
     } catch (err) { results.push([name, err.message]); }
@@ -245,14 +272,14 @@ async function gestures() {
       };
       app.edits.reset(); app.set('aspect', aspect);
       await look('at first', () => {});
-      app.readInfo(() => ['SLOW', 150]);
+      app.readInfo(() => ['SLOW', 500]);   // longer than a busy machine takes to look
       await app.settled();
       const log = app.logRenders();
       // Only those on the stage: tiles of the photo before may still be drawn.
       const drawn = () => log.filter(([tile]) => !tile).length;
       await look('while the info is read', async () => { await app.importFiles([await jpeg('read', 300, 200)]); while (app.photoCount() < 2) await pause(5); });
       const early = drawn();
-      await look('when it is there', () => pause(300));
+      await look('when it is there', () => pause(700));
       if (early || !drawn()) wrong.push(`${early} pictures before the info was read, ${drawn()} in all; tiles: ${log.length - drawn()}`);
       for (const frame of ['gallery-white', 'film-35', 'instax', 'film-mf', 'slide-mount', 'torn', 'halftone', 'frosted-noir']) await look(frame, () => app.chooseFrame(frame));
       await look('a lens is typed', () => app.type(FIELDS.lens, 'Summicron 35'));
@@ -329,7 +356,7 @@ async function gestures() {
     return wrong || (up === 'top,none' && down === 'bottom,brand-only' ? null : up + ' ' + down);
   });
   await check('the position says when the photo leaves no room', async () => {
-    app.chooseFrame('gallery-white'); app.set('padding', 0); app.captionAt('left'); await pause(60); await app.settled();
+    app.chooseFrame('gallery-white'); app.setAll({ aspect: '9:16', padding: 0 }); app.captionAt('left'); await pause(60); await app.settled();
     const tight = app.sideNote();
     await drag('#padding-left', [200]); await pause(60); await app.settled();
     if (!tight || app.sideNote() === tight) return `"${tight}" then "${app.sideNote()}"`;
@@ -740,6 +767,76 @@ async function gestures() {
     await drag(KNOBS.margin, [110, 120]); await pause(60);
     return app.toast().action ? 'the offer outlives another edit' : null;
   });
+  const ratios = () => photos().map((p) => p.cfg.aspect).join();
+  await check('a ratio is remembered, and undo takes that back', async () => {
+    const kept = () => app.everything().ratio.join();
+    app.ratio('1:1'); await pause(60);
+    const seen = [kept()];
+    await undo(); seen.push(kept());
+    app.travel('redo'); await pause(60); seen.push(kept());
+    app.look(1); await pause(60); seen.push(kept());   // 3:4
+    app.edits.reset(); await pause(60);
+    if (seen.join(' ') !== '1:1,1:1 fit,fit 1:1,1:1 1:1,1:1') return seen.join(' ');
+    return app.cfg().aspect === '1:1' ? null : 'a reset gives ' + app.cfg().aspect;
+  });
+  await check('a new photo takes nothing that belongs to the shown one', async () => {
+    app.set('padding', 90); app.edits.edge();   // a side set by hand
+    await app.edits.crop(); await app.edits.turn(); await pause(60);
+    const { crop, rotation, paddingTop } = app.cfg();
+    if (!crop || !rotation || paddingTop === null) return 'nothing was set';
+    await app.importFiles([await jpeg('b', 300, 200)]); await count(2);
+    const b = photos()[1].cfg;
+    if (b.crop || b.rotation || b.paddingTop !== null || b.padding !== 90) return JSON.stringify([b.crop, b.rotation, b.paddingTop, b.padding]);
+    // It has not been edited, so it takes the look chosen for the other one.
+    await app.shows(0); app.look(2); await pause(60);
+    return frames() === 'torn,torn' ? null : 'it counts as edited: ' + frames();
+  });
+  await check('margins that came with a look stay with new photos', async () => {
+    app.set('paddingTop', 120); await pause(20); app.saveLook('high'); await pause(20);
+    const tops = () => photos().map((p) => p.cfg.paddingTop).join();
+    app.edits.reset(); app.savedLook(); await pause(60);
+    await app.importFiles([await jpeg('b', 300, 200)]); await count(2);
+    const all = tops();
+    app.edits.reset(); app.onlyThis(true); app.savedLook(); app.onlyThis(false); await pause(60);
+    await drag('#padding-top', [30]); await pause(60);
+    await app.importFiles([await jpeg('c', 300, 200)]); await count(3);
+    const own = tops();
+    await app.shows(1); app.savedLook(); await pause(60);
+    app.deleteLook();
+    return all === '120,120' && own === '120,30,' ? null : `${all} and ${own}`;
+  });
+  await check('a new photo has the ratio chosen last, not that of the shown one', async () => {
+    app.ratio('9:16'); await pause(20); await four();
+    app.ratio('fit'); await pause(20); await app.shows(1); await pause(20);
+    await app.importFiles([await jpeg('e', 300, 200)]); await count(5);
+    return ratios() === 'fit,9:16,9:16,9:16,fit' ? null : ratios();
+  });
+  await check('a ratio for the whole roll changes nothing else, in one step', async () => {
+    app.chooseFrame('instax'); await pause(20); await four();
+    app.ratio('fit'); await pause(60);
+    if (app.toast().action) return 'it is offered although all have it';
+    await editOnItsOwn(1, 33); await app.shows(0);
+    app.ratio('4:3'); await pause(60);
+    if (ratios() !== '4:3,fit,fit,fit') return 'at first: ' + ratios();
+    if (app.toast().text !== app.text('status.ratioOnlyHere') || app.toastAction() !== app.text('frame.ratioToAll', { n: 4 })) return `says ${app.toast().text}, ${app.toastAction()}`;
+    const rest = () => JSON.stringify(photos().map((p) => ({ ...p.cfg, aspect: 0 }))), before = rest();
+    const wrong = await wholeStep(() => app.pressToastAction());
+    if (wrong || ratios() !== '4:3,4:3,4:3,4:3' || rest() !== before) return wrong || 'then: ' + ratios();
+    app.undoKey(); await pause(60);
+    const named = app.text('status.undone', { what: app.text('history.steps.many', { what: app.text('history.steps.aspect'), n: 4 }) });
+    if (app.toast().text !== named) return `undo says "${app.toast().text}"`;
+    app.travel('redo'); await pause(60);
+    app.look(2); await pause(60);
+    return frames() === 'torn,instax,torn,torn' ? null : 'the next look goes to ' + frames();
+  });
+  await check('the message about a ratio for all undoes just that', async () => {
+    await four();
+    app.ratio('4:3'); await pause(60);
+    app.pressToastAction(); await pause(60);
+    if (app.toast().text !== app.text('status.ratioAll', { n: 4 }) || !app.toast().undo) return 'says ' + app.toast().text;
+    app.pressToastUndo(); await pause(60); await app.settled();
+    return ratios() === '4:3,fit,fit,fit' ? null : ratios();
+  });
   await check('a deleted look comes back with its place and its photos', async () => {
     await four();
     for (const name of ['one', 'two', 'three']) { app.set('padding', 50 + name.length); await pause(20); app.saveLook(name); await pause(20); }
@@ -833,8 +930,54 @@ async function gestures() {
   await check('the caption height is there only where it does something', async () => {
     app.chooseFrame('gallery-white');
     const there = [];
-    for (const side of ['bottom', 'photo', 'top', 'left', 'right']) { app.captionAt(side); await pause(20); if (app.captionHeightShown()) there.push(side); }
-    return there.join() === 'bottom,top' ? null : there.join();
+    for (const ratio of ['9:16', 'fit']) {
+      app.ratio(ratio);
+      for (const side of ['bottom', 'photo', 'top', 'left', 'right']) { app.captionAt(side); await pause(20); if (app.captionHeightShown()) there.push(`${side} ${ratio}`); }
+    }
+    return there.join() === 'bottom 9:16,top 9:16' ? null : there.join();
+  });
+  await check('every value is a number on paper that follows the photo', async () => {
+    const wrong = [];
+    for (const frame of app.frames()) {
+      app.chooseFrame(frame); await pause(20);
+      const odd = Object.entries(app.controls()).filter(([, v]) => /NaN|undefined|Infinity/.test(v));
+      if (odd.length) wrong.push(`${frame}: ${odd.join(' ')}`);
+    }
+    return wrong.join(' | ');
+  });
+  await check('the position says when the caption gets small or goes onto the photo', async () => {
+    app.type(FIELDS.make, 'LEICA'); app.chooseFrame('gallery-white'); await pause(60); await app.settled();
+    const said = [];
+    for (const margin of [130, 90, 40]) { await drag('#padding-bottom', [margin]); await pause(200); await app.settled(); said.push(app.sideNote()); }
+    if (said.join('|') !== ['', app.text('caption.tight'), app.text('caption.noRoom.bottom', { where: app.text('caption.where.photo') })].join('|')) return said.join('|');
+    app.chooseFrame('instax'); app.chooseTemplate('slate'); await pause(20);
+    if (app.styleNote() === app.text('caption.compat.narrow')) return 'the style is called too tall';
+    app.ratio('9:16'); await pause(20);
+    return app.styleNote() === app.text('caption.compat.narrow') ? null : 'with a fixed ratio it is not';
+  });
+  await check('a margin set by hand is told apart from that of all sides', async () => {
+    app.chooseFrame('frosted-noir'); app.edits.resetOne(); await pause(20);
+    if (app.marginValue() !== '70px') return 'at first: ' + app.marginValue();
+    await drag('#padding-top', [40]);
+    if (app.marginValue() !== app.text('frame.marginMixed')) return 'then: ' + app.marginValue();
+    const wrong = await oneStep(() => app.edits.resetOne());
+    if (wrong) return wrong;
+    app.edits.resetOne(); await pause(20);
+    return (app.marginValue() === '70px' && app.cfg().paddingTop === null ? null : 'pressing it gives ' + app.marginValue());
+  });
+  await check('the line under the margins says what they mean', async () => {
+    app.type(FIELDS.make, 'LEICA'); app.chooseFrame('frosted-noir'); app.edits.resetOne(); await pause(20);
+    const said = [app.marginNote()];
+    const then = async (run) => { await run(); await pause(20); said.push(app.marginNote()); };
+    await then(() => drag(KNOBS.margin, [40]));
+    await then(() => app.captionAt('photo'));
+    await then(() => app.captionAt('left'));
+    await then(() => { app.toggleSides(); return drag('#padding-left', [30]); });
+    await then(() => app.ratio('3:4'));
+    await then(() => { app.chooseFrame('film-35'); return drag('#padding-top', [20]); });
+    await then(() => app.ratio('fit'));
+    const want = ',marginCaption,,marginCaption,,marginAtLeast,marginTight,marginTight';
+    return said.join() === want ? null : said.join();
   });
   await check('an unfinished collage is not exported without asking', async () => {
     const made = app.countExports();

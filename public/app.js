@@ -15,10 +15,12 @@ const DEFAULT_FRAME = 'frosted-noir';
 const PHONE_QUERY = '(max-width: 700px), (max-height: 500px) and (orientation: landscape)';
 const SIDE_DOCK = '(orientation: landscape) and (min-width: 560px)';
 
+// What a setting means that an old look or link does not carry. So these values
+// can never change; what a new photo starts with is startCfg().
 function defaultCfg() {
   const sd = R.FRAMES[DEFAULT_FRAME].shadowDefault;
   const base = {
-    aspect: '9:16',
+    aspect: '9:16',   // or 'fit': the paper follows the photo
     frame: DEFAULT_FRAME,
     template: 'minimal-text',
     padding: 70,
@@ -93,12 +95,27 @@ function cloneCfg(c) {
   };
 }
 
+// The ratio that later photos start with: the last one chosen in the panel.
+const RATIO_LS = 'phototools.ratio';
+function storedRatio() {
+  try {
+    const token = localStorage.getItem(RATIO_LS);
+    if (R.parseAspectRatio(token)) return token;
+  } catch (_) {}
+  return 'fit';
+}
+function rememberRatio(token) {
+  state.ratio = token;
+  try { localStorage.setItem(RATIO_LS, token); } catch (_) {}   // else for this visit only
+}
+
 const state = {
   files: [],            // { file, url, exif, normalized, cfg }
   activeIdx: -1,
   selected: new Set(),  // photos picked out in the roll, for its menu
   selecting: false,     // every press in the roll picks one, for fingers
-  draftCfg: defaultCfg(),  // referenced via activeCfg() when no files are loaded
+  ratio: storedRatio(),
+  draftCfg: null,       // what activeCfg() is while there is no photo
   draftLook: null,
   format: 'jpeg',
   quality: 'standard',
@@ -108,6 +125,7 @@ const state = {
   rendering: false,
   pendingRender: false
 };
+state.draftCfg = startCfg(DEFAULT_FRAME);
 
 // Which look a photo carries: { baseline, label, nameKey, isFactory, id, given }.
 // The name is `label`, or the text behind `nameKey` where the app gave it.
@@ -1044,7 +1062,7 @@ const TESTSTRIP = (() => {
       boards = [];
       for (const cfg of cfgs) {
         const cv = document.createElement('canvas');
-        await CR.renderPreview(cv, {
+        const at = await CR.renderPreview(cv, {
           file: active.file,
           partnerFiles: active.partnerFiles,
           cfg,
@@ -1054,7 +1072,7 @@ const TESTSTRIP = (() => {
           customScale: STRIP_SCALE
         });
         if (mine !== run) return;
-        boards.push(cv);
+        boards.push({ cv, at });
       }
     } catch (err) {
       if (mine !== run) return;
@@ -1065,15 +1083,27 @@ const TESTSTRIP = (() => {
       return;
     }
 
-    // Composite the bands onto the visible canvas.
+    // Composite the bands onto the visible canvas. On paper that follows the
+    // photo each value can give another size, so there the boards lie with
+    // their photos on top of each other.
     const c = els.canvas;
-    const W = boards[0].width, H = boards[0].height;
+    const most = (size) => Math.max(...boards.map(({ at }) => size(at)));
+    const fit = boards[0].at.fit;
+    const left = fit ? most((l) => l.fgLeft) : 0, top = fit ? most((l) => l.fgTop) : 0;
+    const W = fit ? left + most((l) => l.canvas.W - l.fgLeft) : boards[0].cv.width;
+    const H = fit ? top + most((l) => l.canvas.H - l.fgTop) : boards[0].cv.height;
     c.width = W; c.height = H;
+    c.style.setProperty('--ratio', W / H);
     const ctx = c.getContext('2d');
     const band = W / N;
-    for (let i = 0; i < N; i++) {
-      ctx.drawImage(boards[i], i * band, 0, band, H, i * band, 0, band, H);
-    }
+    boards.forEach(({ cv, at }, i) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(i * band, 0, band, H);
+      ctx.clip();
+      ctx.drawImage(cv, fit ? left - at.fgLeft : 0, fit ? top - at.fgTop : 0);
+      ctx.restore();
+    });
     ctx.save();
     ctx.fillStyle = 'rgba(212,165,116,0.85)';
     for (let i = 1; i < N; i++) ctx.fillRect(Math.round(i * band) - 0.5, 0, 1, H);
@@ -1436,10 +1466,19 @@ function removeFiles(list) {
   }
 }
 
-// Newly imported files inherit the active photo's full cfg (or the draft when
-// no photos exist yet) — so users configure look once, then drag in photos.
-// EXIF override is intentionally NOT inherited; each photo keeps its own
-// auto-parsed metadata + can be overridden individually.
+// What a new photo starts with: the settings of the shown one, or of the draft
+// while there is none, without what belongs to that one photo. Its ratio is the
+// one chosen last, which the shown photo need not have. A side of the margins
+// stays only if it came with a look.
+function cfgForNewPhoto() {
+  const f = state.files[state.activeIdx];
+  const cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: null, crop: null, rotation: 0, aspect: state.draftCfg.aspect };
+  if (f) for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
+    if (cfg[k] !== f.look.baseline?.[k]) cfg[k] = f.look.given[k];
+  }
+  return cfg;
+}
+
 const keyOf = (file) => file.name + ':' + file.size + ':' + file.lastModified;
 const inRoll = () => new Map(state.files.map((s) => [keyOf(s.heicSource || s.file), s]));
 async function mergeFiles(newFiles) {
@@ -1511,12 +1550,13 @@ async function mergeFiles(newFiles) {
   // and go while these decode, and a look or a sticker can be chosen.
   const there = inRoll();
   const arrived = added.filter((e) => !e._broken && !there.has(keyOf(e.heicSource || e.file)));
-  const look = { ...activeLook(), given: captureLookBaseline(activeCfg()) };
+  const cfg = cfgForNewPhoto();
+  const look = { ...activeLook(), given: captureLookBaseline(cfg) };
   // A collage belongs to one photo; a layout chosen before there was any waits
   // for the first.
   const waiting = state.files.length ? null : state.draftCfg.collage;
   arrived.forEach((entry, i) => {
-    entry.cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: i ? null : waiting };
+    entry.cfg = { ...cloneCfg(cfg), collage: i ? null : waiting };
     entry.partnerFiles.length = COLLAGE_PARTNERS[entry.cfg.collage?.layout] || 0;
     entry.look = look;
   });
@@ -1693,8 +1733,9 @@ async function paintTiles() {
 document.addEventListener('phototools:photo-switched', () => { hands.last = performance.now(); paintTiles(); });
 
 // ─── Paper ratio ────────────────────────────────────────────────────────
-// The last button opens fields for any other ratio, a "W:H" token like the
-// rest. The one last used is kept on this device.
+// The first button is no ratio: the paper follows the photo. The last one opens
+// fields for any other ratio, a "W:H" token like the rest. The one last used is
+// kept on this device.
 const ASPECT_CUSTOM_LS = 'phototools.aspectCustom';
 function ratioToken(w, h) {   // null unless between 1:10 and 10:1
   const token = [w, h].map((n) => Math.round(Number(n) * 100) / 100).join(':');
@@ -1720,14 +1761,35 @@ function markRatio(token) {
 function syncRatio(token) {
   markRatio(token);
   els.ratioCustom.hidden = !!R.BASE_PRESETS[token];
+  if (token === 'fit') return;   // the fields keep what is in them
   [els.ratioW.value, els.ratioH.value] = token.split(':');
 }
+// The only place that remembers a ratio for later photos. A look, a link or a
+// copy brings its own without being asked for one.
 function writeRatio(token) {
-  activeCfg().aspect = token;
+  const cfg = activeCfg();
+  cfg.aspect = state.draftCfg.aspect = token;
+  rememberRatio(token);
   if (!R.BASE_PRESETS[token]) saveRatio(token);
-  paintKnobs(activeCfg());   // some defaults follow the ratio
+  paintKnobs(cfg);   // some defaults follow the ratio
+  paintTemplates(cfg);
   requestRender();
   paintTiles();
+  if (state.files.some((f) => f.cfg.aspect !== token)) {
+    setStatus('status.ratioOnlyHere', null, null, { key: 'frame.ratioToAll', vars: { n: state.files.length }, run: () => ratioToAll(token) });
+  }
+}
+// To every photo, also to those edited on their own. It counts as given to all
+// of them together, so none leaves the group or joins it by this.
+function ratioToAll(token) {
+  for (const f of state.files) {
+    f.cfg.aspect = token;
+    f.look = { ...f.look, given: { ...f.look.given, aspect: token } };
+  }
+  syncControlsFromCfg(activeCfg());
+  requestRender();
+  paintTiles();
+  setStatus('status.ratioAll', null, { n: state.files.length });
 }
 els.aspectSeg.addEventListener('click', (e) => {
   const val = e.target.closest('button')?.dataset.val;
@@ -1761,6 +1823,7 @@ for (const field of [els.ratioW, els.ratioH]) {
 // `passport` can no longer be chosen; a photo that has it keeps it.
 const TEMPLATES = ['minimal-text', 'tech-stack', 'spec-grid', 'spec-rail', 'brand-logo', 'brand-right', 'wordmark', 'headline', 'date-lens', 'slate', 'passport'];
 // Said, not forbidden: these have more lines than fit below the photo there.
+// Only with a fixed ratio; paper that follows the photo makes room for them.
 const TIGHT_TEMPLATES = { instax: ['slate', 'tech-stack'], torn: ['slate', 'tech-stack'] };
 // Fills the gaps in a tile that would be empty with the info and fields as they are.
 const SAMPLE_INFO = {
@@ -1782,7 +1845,7 @@ let isEmpty = () => false;   // was this found to have nothing to show?
 function paintTemplates(cfg) {
   setSegActive(els.templateStrip, cfg.template);
   els.templateStrip.querySelector('[data-val="passport"]').hidden = cfg.template !== 'passport';
-  const tight = !!TIGHT_TEMPLATES[cfg.frame]?.includes(cfg.template);
+  const tight = cfg.aspect !== 'fit' && !!TIGHT_TEMPLATES[cfg.frame]?.includes(cfg.template);
   const text = isEmpty(cfg) ? T('caption.styleEmpty') : tight ? T('caption.compat.narrow') : '';
   els.templateHint.hidden = !text;
   els.templateHint.textContent = text;
@@ -1854,14 +1917,16 @@ els.topTemplateSeg.addEventListener('click', (e) => {
 // What the other of the two did, said below the control that was pressed.
 let gaveWay = null;
 const ONE_LINE = ['minimal-text', 'wordmark', 'date-lens'];
-// The caption goes elsewhere when the chosen side has too little room, and gets
-// close to the edge where it only just fits.
+// The caption goes elsewhere when the chosen side has too little room. Where it
+// only just fits it gets close to the edge, or smaller where the paper follows
+// the photo.
 function paintSideNote() {
   const cfg = activeCfg();
   const side = sideOf(cfg);
-  const { caption, scale } = pictureOf && pictureOf === state.files[state.activeIdx] && layoutShown || {};
-  const where = caption?.placement === 'overlay' ? 'photo' : caption?.placement;
-  const isTight = cfg.captionSide && caption?.height < (ONE_LINE.includes(cfg.template) ? 56 : 100) * scale;
+  const { caption, scale, fit } = pictureOf && pictureOf === state.files[state.activeIdx] && layoutShown || {};
+  const where = { overlay: 'photo', none: undefined }[caption?.placement] || caption?.placement;
+  const isTight = fit ? where !== 'photo' && caption.zoom < 0.8
+    : cfg.captionSide && caption?.height < (ONE_LINE.includes(cfg.template) ? 56 : 100) * scale;
   const gone = gaveWay?.cfg === cfg && gaveWay.what;
   const moved = where && where !== side ? T('caption.noRoom.' + side, { where: T('caption.where.' + where) })
     : isTight ? T('caption.tight')
@@ -2479,8 +2544,12 @@ function historyLabel({ added, removed, photos, keys }) {
   if (added.length) return added.length > 1 ? T('history.steps.importMany', { n: added.length }) : T('history.steps.import');
   if (removed.length > 1) return T('history.steps.removeMany', { n: removed.length });
   if (removed.length) return T('history.steps.remove', { name: removed[0].file.name });
-  const group = HISTORY_NAMES.find(([, fields]) => keys.every((k) => fields.includes(k)));
-  let name = keys.includes('look') ? 'look' : group ? group[0] : 'several';
+  // `given` alone: the photos were given a look, all with the same values. With
+  // the ratio it is that ratio, given to all.
+  const fields = keys.filter((k) => k !== 'given');
+  const group = HISTORY_NAMES.find(([, own]) => fields.every((k) => own.includes(k)));
+  const wasGiven = keys.includes('look') || keys.includes('given') && fields.join() !== 'aspect';
+  let name = wasGiven ? 'look' : group ? group[0] : 'several';
   // To a frame that makes its own picture the same key means the paper around it.
   if (name === 'noFrame' && R.FRAMES[(photos[0]?.cfg || activeCfg()).frame].fx) name = 'paperMargin';
   const label = T('history.steps.' + name);
@@ -2497,12 +2566,13 @@ function refreshHistoryButtons() {
 function travel(direction) {   // 'undo' | 'redo'
   if (stage.busy) return;
   endGestures();
-  const { customLogo, customBg } = state.draftCfg;
+  const { customLogo, customBg } = state.draftCfg, { ratio } = state;
   const before = state.files[state.activeIdx];
   const step = HISTORY[direction]();
   if (!step) return;
   if (state.draftCfg.customLogo !== customLogo) storeImage(SIGNATURE_STORAGE_KEY, state.draftCfg.customLogo);
   if (state.draftCfg.customBg !== customBg) storeImage(CUSTOMBG_STORAGE_KEY, state.draftCfg.customBg);
+  if (state.ratio !== ratio) rememberRatio(state.ratio);
   const f = step.show;
   if (!f) {
     clearActivePreview();
@@ -3387,6 +3457,12 @@ function lookDefaults(frameName) {
   return cfg;
 }
 
+// What a new photo starts with, and one that is reset. Not what a look without a
+// ratio means, see defaultCfg().
+function startCfg(frameName) {
+  return { ...lookDefaults(frameName), aspect: state.ratio };
+}
+
 // A look is applied onto its frame's defaults, never onto whatever the photo
 // had before: a field the preset doesn't carry (older share-codes, or knobs
 // added later) goes back to its default. So one look gives one result.
@@ -3551,14 +3627,14 @@ function applyPresetByName(preset, look) {
   return true;
 }
 
-// Put the active photo back to its frame's defaults: look, caption fields,
-// typed EXIF, crop, rotation and collage. The seal and the custom background
-// stay, because they belong to the whole roll.
+// Put the active photo back to what a new one starts with in its frame: look,
+// caption fields, typed EXIF, crop, rotation and collage. The seal and the
+// custom background stay, because they belong to the whole roll.
 function resetActivePhoto() {
   const cfg = activeCfg();
   const active = state.files[state.activeIdx];
   const { customLogo, customBg } = cfg;
-  Object.assign(cfg, lookDefaults(cfg.frame), { customLogo, customBg });
+  Object.assign(cfg, startCfg(cfg.frame), { customLogo, customBg });
   if (active) { active.partnerFiles = []; active.look = { given: captureLookBaseline(cfg) }; }
   else state.draftLook = null;
   frameMemory.delete(active || state);

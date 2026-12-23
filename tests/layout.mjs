@@ -151,6 +151,17 @@ async function lab({ P, HIDDEN, insets }) {
     },
     // Content wider than its place.
     wider: (sel) => [...document.querySelectorAll(sel)].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => `${name(e)} ${e.scrollWidth} > ${e.clientWidth}`).join(' | '),
+    // Rows of equal buttons that end where the row does, two of them.
+    rows(sel) {
+      const row = box($(sel)), rows = new Map();
+      for (const b of [...$(sel).children].map(box)) rows.set(Math.round(b.top), [...rows.get(Math.round(b.top)) || [], b]);
+      if (rows.size !== 2) return `${rows.size} rows`;
+      return [...rows.values()].filter((r) => r[0].left - row.left > 8 || row.right - r.at(-1).right > 8).map((r) => `from ${Math.round(r[0].left - row.left)} to ${Math.round(row.right - r.at(-1).right)} before the end`).join(', ');
+    },
+    lines(sel, most) {
+      const n = Math.round($(sel).clientHeight / parseFloat(getComputedStyle($(sel)).lineHeight));
+      return n <= most ? '' : `${n} lines`;
+    },
     // Nothing moves and nothing is being drawn.
     async rest() {
       await pause(30);
@@ -331,7 +342,23 @@ async function states(screen, controls, { page, check, tap }) {
   controls.set(label(screen), [...seen]);
 
   // What Edit shows only for a ratio of your own, or without a frame.
-  await page.eval(`__app.openPage('edit'); __app.panelHeight('high'); __app.ownRatio(); L.rest()`);
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('high'); L.rest()`);
+  for (const language of LANGUAGES) {
+    const row = await page.eval(`__app.language('${language}'); L.rest().then(() => L.rows('${P.ratioRow}') || L.wider('${P.ratioRow} button'))`);
+    check(`the ratios are two full rows in ${language}`, !row, row);
+    for (const [key, run] of [
+      ['marginAtLeast', `__app.ratio('3:4')`],
+      ['marginCaption', `__app.ratio('fit'); __app.input('${FIELDS.make}', 'LEICA'); __app.set('padding', 20)`],
+      ['marginTight', `__app.chooseFrame('slide-mount'); __app.hold('${KNOBS.margin}'); for (const side of ['top', 'right', 'bottom', 'left']) __app.input('#padding-' + side, 0); __app.release('${KNOBS.margin}')`]
+    ]) {
+      const before = await page.eval('JSON.stringify(__app.cfg())');
+      await page.eval(`${run}; L.rest()`);
+      const wrong = await page.eval(`(__app.marginNote() === '${key}' ? '' : 'it says ' + __app.marginNote()) || L.lines('${P.marginNote}', 3) || L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
+      check(`the note ${key} fits in ${language}`, !wrong, wrong);
+      await page.eval(`__app.setAll(${before}); __app.shows(0); L.rest()`);
+    }
+  }
+  await page.eval(`__app.ownRatio(); L.rest()`);
   const ratio = await page.eval(`L.unusable(${touch}, '${P.ratio}') || L.tooWide(${strict})`);
   check('the fields for another ratio can be used', !ratio && await page.eval(`L.box('${P.ratio}').height > 0`), ratio);
   for (const frame of ['halftone', 'none']) {
@@ -433,11 +460,12 @@ async function states(screen, controls, { page, check, tap }) {
   await page.eval(`__app.openPage('collage'); __app.say('caption.compat.narrow', 'long'); L.rest()`);
   const out = await page.eval(`L.onStage('${S.toast}')`);
   check('a long message stays on the stage', !out, out);
-  for (const aspect of ['1:1', '16:9', '9:16']) {
-    await page.eval(`__app.set('aspect', '${aspect}'); L.rest()`);
+  for (const [aspect, n, what] of [['1:1', 0, 'a 1:1'], ['16:9', 0, 'a 16:9'], ['9:16', 0, 'a 9:16'], ['fit', 0, 'the own wide'], ['fit', 1, 'the own tall']]) {
+    await page.eval(`__app.shows(${n}); __app.set('aspect', '${aspect}'); L.rest()`);
     const wrong = await page.eval('L.fills()');
-    check(`a ${aspect} picture fills the stage`, !wrong, wrong);
+    check(`${what} picture fills the stage`, !wrong, wrong);
   }
+  await page.eval(`__app.shows(0); L.rest()`);
 
   // Leaving a page gives back what was there before.
   const at = () => page.eval(`(() => [L.box('${P.stage}').height, document.querySelector('${P.body}').scrollTop, __app.pageOpen()].join())()`);

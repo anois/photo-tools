@@ -27,7 +27,7 @@
   // File objects have no own keys to compare, only identity.
   const sameFiles = (a, b) => a.length === b.length && a.every((f, i) => (f || null) === (b[i] || null));
 
-  // state:    { files, activeIdx, draftCfg, draftLook }, see app.js
+  // state:    { files, activeIdx, draftCfg, draftLook, ratio }, see app.js
   // paused(): true while cfg holds values that are only being tried out
   // forget(entry): the photo is gone from the roll and from every step
   // changed(): canUndo / canRedo may be different now
@@ -46,18 +46,21 @@
     function capture() {
       const old = present || { slots: new Map() };
       const slots = new Map(state.files.map((f) => [f, slot(f.cfg, f.look, f.partnerFiles || [], old.slots.get(f))]));
-      return { files: [...state.files], slots, draft: slot(state.draftCfg, state.draftLook, [], old.draft), active: activeEntry() };
+      return { files: [...state.files], slots, draft: slot(state.draftCfg, state.draftLook, [], old.draft), ratio: state.ratio, active: activeEntry() };
     }
 
     // What differs between two states: { added, removed, photos, keys, draft }.
-    // keys: changed cfg fields, plus 'look' and 'partners'. Contents count, not
-    // identity: a slider dragged back to its start leaves an equal, new slot.
+    // keys: changed cfg fields, plus 'look', 'partners', and 'given' where the
+    // look is the same and only what was given to the photo with it is not.
+    // Contents count, not identity: a slider dragged back to its start leaves an
+    // equal, new slot. The ratio for later photos goes along with a step, but
+    // is none.
     function diff(a, b) {
       const keys = new Set();
       const differ = (x, y) => {
         if (x === y) return false;
         const found = [...new Set([...Object.keys(x.cfg), ...Object.keys(y.cfg)])].filter((k) => !same(x.cfg[k], y.cfg[k]));
-        if (!same(x.look, y.look)) found.push('look');
+        if (!same(x.look, y.look)) found.push(same({ ...x.look, given: null }, { ...y.look, given: null }) ? 'given' : 'look');
         if (!sameFiles(x.partners, y.partners)) found.push('partners');
         found.forEach((k) => keys.add(k));
         return found.length > 0;
@@ -152,6 +155,7 @@
         state.draftCfg = cloneCfg(goal.draft.cfg);
         state.draftLook = goal.draft.look;
       }
+      if (goal.ratio !== origin.ratio) state.ratio = goal.ratio;
       const back = goal.files.filter((f) => !origin.slots.has(f));
       const { photos } = step.diff;
       // Show what changed: photos that came back, or the one photo edited.

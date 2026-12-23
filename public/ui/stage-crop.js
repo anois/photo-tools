@@ -338,13 +338,18 @@
 
     const isOwn = (token) => token !== 'free' && !chips.querySelector(`[data-val="${token}"]`);
     function paintControls() {
-      const own = isOwn(lock), { cfg } = entry;
+      const { cfg } = entry;
+      // Paper that follows the photo has no shape to offer. An undo can bring it
+      // back while this page is open.
+      const noFrame = cfg.frameless || cfg.aspect === 'fit';
+      if (noFrame && lock === 'frame') lock = 'free';
+      const own = isOwn(lock);
       for (const b of chips.children) {
         const on = b === customChip ? own : b.dataset.val === lock;
         b.classList.toggle('active', on);
         b.setAttribute('aria-checked', on);
       }
-      chips.querySelector('[data-val="frame"]').hidden = !!cfg.frameless;
+      chips.querySelector('[data-val="frame"]').hidden = noFrame;
       if (own) delete customChip.dataset.i18n;   // or a change of language takes the ratio off
       else customChip.dataset.i18n = 'frame.aspectCustom';
       customChip.textContent = own ? lock : T('frame.aspectCustom');

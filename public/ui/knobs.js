@@ -18,6 +18,7 @@
  *   id           element id, default the key in kebab-case
  *   flip         toggle that is on while cfg holds false
  *   shown        function of cfg: false hides the row
+ *   reads        function of cfg: i18n key of a value label in place of the number, or null
  */
 (function () {
   'use strict';
@@ -38,12 +39,14 @@
 
   const EDGES = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
   const MARGIN_END = 300;   // of the sliders, more where a margin is wider by itself
+  const setByHand = (cfg) => EDGES.filter((k) => cfg[k] != null);
   const edge = (side) => ({ kind: 'slider', min: 0, max: MARGIN_END, step: 1, format: 'px0', side });
   const SHARED_KNOBS = {
     // Only in the cards of frames that change the photo itself (`fx`): those
     // make a picture of their own without the paper around it.
     frameless:              { kind: 'toggle', id: 'paper-margin', label: 'frame.paperMargin', flip: true },
-    padding:                { kind: 'slider', min: 0, max: 200, step: 2, format: 'px0' },
+    padding:                { kind: 'slider', min: 0, max: 200, step: 2, format: 'px0',
+                              reads: (cfg) => setByHand(cfg).length ? 'frame.marginMixed' : null },
     paddingTop:             edge('top'),
     paddingRight:           edge('right'),
     paddingBottom:          edge('bottom'),
@@ -59,7 +62,8 @@
     captionHeight:          { kind: 'slider', min: 60, max: 360, step: 4, format: 'px0', id: 'caption-h', label: 'frame.captionH', emptyText: 'frame.captionAuto',
                               frameDefault: (frame, cfg) => R.resolveAspectPreset(cfg.aspect).bottomCaptionH + (frame.layout.extraBottom || 0),
                               // Makes room above or below the photo, not on it or beside it.
-                              shown: (cfg) => !cfg.captionForceOverlay && (!cfg.captionSide || cfg.captionSide === 'top') },
+                              // Where the paper follows the photo, that margin is the room.
+                              shown: (cfg) => cfg.aspect !== 'fit' && !cfg.captionForceOverlay && (!cfg.captionSide || cfg.captionSide === 'top') },
     // Only does something while the caption sits on the photo.
     captionOverlayTextLift: { kind: 'slider', min: 0, max: 120, step: 2, format: 'px0', id: 'caption-overlay-lift', label: 'frame.captionOverlayLift',
                               frameDefault: 0, shown: (cfg) => !!cfg.captionForceOverlay }
@@ -128,14 +132,25 @@
   }
   const optionLabel = (key, spec) => spec.optionLabel || 'frame.' + key + 'Opt.';
 
+  // Is there more room beside the photo than was asked for, because the caption
+  // stands there?
+  function captionNeedsMore(cfg, info) {
+    const side = cfg.padding < 70 && R.captionSide(cfg, info);
+    if (!side || cfg[EDGES.find((k) => SHARED_KNOBS[k].side === side)] != null) return false;
+    return autoMargins(cfg, info)[side] > cfg.padding + (R.FRAMES[cfg.frame].fit?.add?.[side] || 0);
+  }
+
   // Painting only reads cfg. A slider can't always stand on the stored value
   // (0.45 on a 0.02 grid), so its position must never be written back.
   function paintKnob(k, cfg, info) {
+    if (k.shown) {
+      k.row.hidden = !k.shown(cfg);
+      if (k.row.hidden) return;   // it may have no value there
+    }
     const margin = k.side && R.margins(cfg, info)[k.side];
     const own = k.flip ? !cfg[k.key] : k.side && cfg[k.key] != null ? margin : cfg[k.key];
     const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame], cfg) : k.frameDefault;
     const v = own ?? (k.side ? margin : rest);
-    if (k.shown) k.row.hidden = !k.shown(cfg);
     if (k.kind === 'slider') k.control.value = v;
     else if (k.kind === 'toggle') k.control.setAttribute('aria-checked', !!v);
     else {
@@ -150,7 +165,9 @@
     }
 
     if (!k.readout) return;
-    if (own == null) k.readout.textContent = T(k.emptyText || 'frame.defaultReadout');
+    const words = k.reads?.(cfg);
+    if (words) k.readout.textContent = T(words);
+    else if (own == null) k.readout.textContent = T(k.emptyText || 'frame.defaultReadout');
     else if (k.kind === 'slider') k.readout.textContent = FORMATS[k.format](Number(own));
     else if (k.kind === 'color') k.readout.textContent = own;
     else k.readout.textContent = T(optionLabel(k.key, k) + own);
@@ -248,7 +265,7 @@
     // For a cfg that was changed elsewhere, or of another photo.
     function paintKnobs(cfg) {
       apart = false;
-      if (EDGES.some((k) => cfg[k] != null)) eachSide.open = true;
+      if (setByHand(cfg).length) eachSide.open = true;
       setEnds(cfg);
       paint(cfg);
     }
@@ -274,8 +291,12 @@
       for (const k of knobs) if (k.side) paintKnob(k, cfg, info());
       togetherSwitch.setAttribute('aria-checked', sidesTogether());
       const tight = tightSides(cfg, defaults, info());
-      marginNote.hidden = !tight.length;
-      marginNote.textContent = T('frame.marginTight', { sides: tight.map(([key, needed]) => `${T('frame.' + key)} ${needed}px`).join(' · ') });
+      const text = tight.length ? T('frame.marginTight', { sides: tight.map(([key, needed]) => `${T('frame.' + key)} ${needed}px`).join(' · ') })
+        : cfg.aspect !== 'fit' ? T('frame.marginAtLeast')
+        : captionNeedsMore(cfg, info()) ? T('frame.marginCaption') : '';
+      marginNote.hidden = !text;
+      marginNote.classList.toggle('is-calm', !tight.length);   // says how it is, not that something is wrong
+      if (marginNote.textContent !== text) marginNote.textContent = text;   // or it is read out again
     }
     function paint(cfg) {
       const { cfg: schema } = R.FRAMES[cfg.frame];

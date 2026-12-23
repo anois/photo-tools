@@ -2678,6 +2678,7 @@
     parseAspectRatio: parseAspectRatio,
     resolveAspectPreset: resolveAspectPreset,
     computeLayout: computeLayout,
+    captionSide: function (cfg, exif) { return captionSideOf(cfg, captionSize(cfg, exif)); },
     margins: margins,
     badgeShows: badgeShows,
     computeCaptionZone: computeCaptionZone,

@@ -14,7 +14,7 @@
 
   const UNDOABLE = new Set([
     'status.appliedFrame', 'status.appliedFrameSome', 'status.appliedExif',
-    'status.presetApplied', 'status.presetAppliedAll', 'status.presetAppliedSome',
+    'status.ratioAll', 'status.presetApplied', 'status.presetAppliedAll', 'status.presetAppliedSome',
     'status.photoRemoved', 'status.photosRemoved', 'status.photoReset',
     'status.sealRemoved', 'status.customBgRemoved', 'status.collagePartnerRemoved'
   ]);
@@ -37,7 +37,7 @@
       el.classList.toggle('err', message.mode === 'err');
       button.hidden = !message.step;
       own.hidden = !message.action;
-      own.textContent = message.action ? T(message.action.key) : '';
+      own.textContent = message.action ? T(message.action.key, message.action.vars) : '';
     }
     function hide() {
       message = null;
@@ -65,7 +65,7 @@
     }
 
     // mode: 'busy' stays until the next message or settle(), 'err', 'long', or none.
-    // action: a button, { key, run }
+    // action: a button, { key, vars, run }
     function show(key, mode, vars, action = null) {
       const next = { key, vars, mode, action, step: null };
       if (mode === 'busy' && message?.mode !== 'busy') {

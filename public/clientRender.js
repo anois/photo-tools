@@ -700,7 +700,7 @@
     });
     const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
     // styles.css sizes the picture on the stage by its ratio.
-    if (args.room) canvas.style.setProperty('--ratio', built.layout.canvas.W / built.layout.canvas.H);
+    canvas.style.setProperty('--ratio', built.layout.canvas.W / built.layout.canvas.H);
     await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built }, pageIo);
     return built.layout;
   }

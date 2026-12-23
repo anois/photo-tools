@@ -15,6 +15,7 @@ export const SELECTORS = {
   template: (name) => `#template-strip [data-val="${name}"]`,
   lookTile: (n) => `#look-factory-grid > :nth-child(${n})`,
   undo: '[data-history="undo"]',
+  ratio: (token) => `#aspect-seg [data-val="${token}"]`,
   crop: '#crop-btn',
   cropDone: '#crop-done',
   ratioChip: (ratio) => `#crop-chips [data-val="${ratio}"]`,
@@ -35,7 +36,7 @@ export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-l
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button:not([hidden])',
-  ratio: '#ratio-custom', field: '.field-row', fieldReset: '.is-typed .field-reset',
+  ratioRow: '#aspect-seg', ratio: '#ratio-custom', marginNote: '[data-knobs="margins"] .field-note', field: '.field-row', fieldReset: '.is-typed .field-reset',
   cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
   sealGrip: { size: '#seal-box > :not([hidden], [data-grip=turn])', turn: '#seal-box > [data-grip=turn]' },
@@ -50,6 +51,7 @@ export const PLACES = {
 export const HIDDEN = [
   '#frame-knobs [hidden] *',                       // of the frames not in use
   '#caption-overlay-lift', '#caption-overlay-lift-val',   // only with the caption on the photo
+  '#caption-h', '#caption-h-val', '#crop-chips [data-val=frame]',   // only with a fixed ratio
   '#ratio-custom[hidden] *', '#crop-custom[hidden] *',   // only for a ratio of your own
   '.field-reset',                                  // only with a value of your own
   '#template-strip [data-val="passport"]',         // only on photos that have it from before 2.0
@@ -66,6 +68,7 @@ export const VENDOR = { piexif: 'vendor/piexif.js', exifr: 'vendor/exifr.umd.js'
 
 const PRESETS_LS = 'phototools.presets';
 const KEPT_LS = ['phototools.customLogo', 'phototools.customBg'];
+const RATIO_LS = 'phototools.ratio';
 
 export function adapt(win) {
   // Like a person at the controls, as far as the app can tell.
@@ -173,6 +176,7 @@ export function adapt(win) {
 
     // ── per-photo cfg and looks ──
     defaultCfg: () => app('defaultCfg()'),
+    startCfg: () => app('startCfg(DEFAULT_FRAME)'),   // of the first photo
     lookKeys: () => [...app('LOOK_KEYS')],
     photoCount: () => app('state.files.length'),
     cfg: () => app('activeCfg()'),   // of the active photo, else what the next import gets
@@ -201,6 +205,7 @@ export function adapt(win) {
         roll: files(s.files.map((f) => f.file)),
         photos: s.files.map((f) => ({ cfg: f.cfg, look: f.look || null, partners: files(f.partnerFiles) })),
         draft: s.files.length ? null : s.draftCfg,
+        ratio: [s.ratio, self.keptRatio()],
         kept: KEPT_LS.map((k) => win.localStorage.getItem(k))
       }));
     },
@@ -216,7 +221,7 @@ export function adapt(win) {
     edits: {
       frame: () => self.chooseFrame('torn'),
       template: () => press(SELECTORS.template('slate')),
-      aspect: () => press('#aspect-seg [data-val="1:1"]'),
+      aspect: () => self.ratio('1:1'),
       margins: () => drag(KNOBS.margin, [90, 100, 110]),
       radius: () => drag('#radius', [20, 10, 0]),
       shadow: () => drag('#shadow-blur', [20, 60]),
@@ -263,7 +268,13 @@ export function adapt(win) {
     // Does the frame draw the photo itself in another way?
     changesPhoto: () => !!R().FRAMES[self.cfg().frame].fx,
     paperMargin: () => press('#paper-margin'),
-    marginWarning: () => { const note = $('[data-knobs="margins"] .field-note'); return note.hidden ? '' : note.textContent; },
+    // The line under the margins: '' or the key of its text.
+    marginNote() {
+      const note = $(PLACES.marginNote), key = ['marginTight', 'marginAtLeast', 'marginCaption'].find((k) => note.textContent.startsWith(win.I18N.t('frame.' + k).split('{')[0]));
+      return note.hidden ? '' : key || note.textContent;
+    },
+    marginWarning: () => self.marginNote() === 'marginTight' ? $(PLACES.marginNote).textContent : '',
+    marginValue: () => $(KNOBS.margin + '-val').textContent,
     toggleSides: () => press('#sides-together'),
     sidesTogether: () => $('#sides-together').getAttribute('aria-checked') === 'true',
     // Do the sliders of the four sides stand where the margins are? '' or what is wrong.
@@ -273,7 +284,11 @@ export function adapt(win) {
         .map((side) => `${side} ${$('#padding-' + side).value}, not ${due[side]}`).join();
     },
     marginEnd: (side) => Number($('#padding-' + side).max),
-    ownRatio: () => press('#aspect-seg [data-val="custom"]'),
+    ratio: (token) => press(SELECTORS.ratio(token)),
+    // What the next visit starts with: 'fit' too when nothing was kept.
+    keptRatio: () => win.localStorage.getItem(RATIO_LS) || 'fit',
+    keepRatio: (text) => win.localStorage.setItem(RATIO_LS, text),
+    ownRatio: () => self.ratio('custom'),
     ratioFields: () => [$('#ratio-custom').hidden, $('#ratio-w').value, $('#ratio-h').value, $('#ratio-bad').hidden].join(),
 
     // ── the Caption page ──
@@ -336,6 +351,20 @@ export function adapt(win) {
       return layer.classList.contains('is-mid-x') && layer.classList.contains('is-mid-y') ? { x: b.left + parseFloat(x.left) + 0.5, y: b.top + parseFloat(y.top) + 0.5 } : null;
     },
     async tryValues() { press(PLACES.strip); await wait(self.stripOpen); },
+    // How much the photo in each of the four strips differs from the photo with
+    // the last value, there where the most room is around it: mean, 0 to 255.
+    async stripOff() {
+      const shown = $('#preview-canvas'), slider = $(KNOBS.margin);
+      const f = app('state').files[self.shown()], cfg = { ...app('snapshotCfgForRender')(f.cfg), padding: Number(slider.max) };
+      const c = win.document.createElement('canvas'), at = await self.renderPreview(c, { file: f.file, cfg, normExif: app('buildCurrentExif()'), partnerFiles: [] }, 0.25);
+      const band = shown.width / 4;
+      return [0, 1, 2, 3].map((n) => {
+        // Not the lines between the strips and not the round corners.
+        const left = Math.ceil(Math.max(n * band, at.fgLeft + 12)) + 3, right = Math.floor(Math.min((n + 1) * band, at.fgLeft + at.fgW - 12)) - 3;
+        const [a, b] = [shown, c].map((e) => e.getContext('2d').getImageData(left, at.fgTop + 12, right - left, at.fgH - 24).data);
+        return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+      });
+    },
     async takeValue(n) {
       const b = $('#preview-canvas').getBoundingClientRect(), at = { clientX: b.x + b.width * (n + 0.5) / 4, clientY: b.y + 50 };
       win.document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...at }));
@@ -354,6 +383,8 @@ export function adapt(win) {
     cropReady: () => self.pageOpen() === 'crop' && $('#stage-crop').matches('.is-ready'),
     async openCrop() { press(SELECTORS.crop); await wait(self.cropReady); },
     cropRatio: (ratio) => press(SELECTORS.ratioChip(ratio)),
+    cropRatioChosen: () => $('#crop-chips .active').dataset.val,
+    canCropAsFrame: () => !$(SELECTORS.ratioChip('frame')).hidden,
     turnRight: () => press('#crop-right'),
     cropReset: () => press('#crop-reset'),
     // How much the inside of the crop frame differs from the photo as it is
@@ -400,6 +431,17 @@ export function adapt(win) {
       return log;
     },
 
+    // The ratio of every picture on the stage from now on, tiles left out.
+    logPapers() {
+      const { renderPreview } = win.ClientRender, papers = [];
+      win.ClientRender.renderPreview = async (canvas, args) => {
+        const layout = await renderPreview(canvas, args);
+        if (canvas.id === 'preview-canvas') papers.push(+(layout.canvas.W / layout.canvas.H).toFixed(2));
+        return layout;
+      };
+      return papers;
+    },
+
     // Single gestures that were once recorded wrongly.
     type,
     hold: (sel) => fire(at(sel), 'PointerEvent', 'pointerdown'),
@@ -432,8 +474,17 @@ export function adapt(win) {
     beginStep: () => app('HISTORY').begin(),
     toast: () => ({ shown: !$(SELECTORS.toast).hidden, undo: !$(SELECTORS.toastUndo).hidden, action: !$(SELECTORS.toastAction).hidden, text: $(SELECTORS.toast).querySelector('.toast-text').textContent }),
     pressToastUndo: () => press(SELECTORS.toastUndo),
+    toastAction: () => $(SELECTORS.toastAction).textContent,
     pressToastAction: () => press(SELECTORS.toastAction),
     async fillSlot(f, n = 0) { pick(`${PLACES.slot(n + 1)} input`, [f]); await pause(200); },
+    // The link that the share button copies.
+    async shareLink() {
+      let link = '';
+      Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { link = text; } } });
+      press('#look-share-btn');
+      await wait(() => link);
+      return link;
+    },
     looksKept: () => Object.keys(app('loadPresets()')).join(),
     // Saves these looks without the app, as an older version left them.
     oldLooks(looks) { win.localStorage.setItem(PRESETS_LS, JSON.stringify(looks)); app('renderLookUserList()'); },
@@ -506,8 +557,10 @@ export function adapt(win) {
     typing: (...space) => app('panel').typing(...space),
     // Rows dimmed and the value shown on the photo, as during a drag.
     dimmed: () => 'benchLive' in win.document.body.dataset,
-    async settled() { while (app('state.rendering || state.pendingRender || renderRAF')) await pause(5); },
-    painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
+    // A photo is not drawn before its info was read.
+    busy: () => app('state.rendering || state.pendingRender || !!renderRAF || !!state.files[state.activeIdx] && !state.files[state.activeIdx].normalized'),
+    async settled() { while (self.busy()) await pause(5); },
+    painted: () => !self.busy() && $('#preview-canvas').width > 300 && $('#empty').hidden,
     showDialog: (on) => $('#changelog-modal')[on ? 'showModal' : 'close'](),
     shareSheetOpen: () => $('#share-modal').open,
     // Runs a step of the progress dialog.

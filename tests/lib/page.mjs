@@ -265,7 +265,7 @@ globalThis.T = {
     await load('head');
     await apps.head.importFiles([(await job(apps.head, { cfg: {} })).file]);
     while (!apps.head.painted()) await new Promise((r) => setTimeout(r, 50));
-    return { defaults: apps.head.defaultCfg(), keys: apps.head.lookKeys() };
+    return { defaults: apps.head.defaultCfg(), start: apps.head.startCfg(), keys: apps.head.lookKeys() };
   },
   // Applies one look to a photo whose cfg is defaults + edits, then renders it.
   async applyLook({ preset, code }, edits) {
@@ -277,6 +277,8 @@ globalThis.T = {
     const error = await app.renderActive(0.1).then(() => null, (e) => e.message);
     return { cfg, error };
   },
+  // What the share button makes of the photo as it is.
+  shareCode: () => apps.head.shareLink().then((link) => link.split('#p=')[1]),
   // Opens the app on a #p= link, as a recipient would: with nothing stored, for
   // example no sticker of an earlier case.
   async bootLink(code) {

@@ -96,6 +96,7 @@ export default async function e2e(ctx) {
       // ── import ──
       await page.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
       const chooser = page.once('Page.fileChooserOpened', 3000).catch(() => null);
+      await page.eval('window.__papers = __app.logPapers()');
       await press(S.importBtn);
       const opened = await chooser;
       check('import button opens the file dialog', !!opened);
@@ -104,6 +105,12 @@ export default async function e2e(ctx) {
       await page.waitFor(`__app.photoCount() === ${files.length} && __app.painted()`, 'the imported photos');
       await noOverflow('after import');
       for (const sel of [S.importBtn, S.lookBtn, S.exportBtn]) await usable(sel, `${sel} after import`);
+      // The photo info comes late and can make the paper larger.
+      const papers = await page.eval('__papers');
+      check('the first picture already has its final size', papers.length > 0 && new Set(papers).size === 1, papers.join());
+      const ratios = () => page.eval('__app.everything().photos.map((p) => p.cfg.aspect).join()');
+      const all = (token) => files.map(() => token).join();
+      check('the paper of new photos follows them', await ratios() === all('fit') && papers[0] < 0.9, `${await ratios()}, ${papers[0]}`);
 
       // ── messages ──
       await page.eval('__app.remove(0)');
@@ -122,6 +129,46 @@ export default async function e2e(ctx) {
       check('a message is visible above an open dialog', message[0] === message[1] && message[1] !== message[2],
         message[1] === message[2] ? 'nothing is drawn' : 'the dialog covers or dims it');
       await page.eval('__app.showDialog(false)');
+
+      // ── the ratio, for one photo and for all ──
+      const imported = await page.eval('JSON.stringify(__app.everything())');
+      await press(S.lookTile(3));
+      await page.waitFor(`__app.cfg().frame === 'film-35' && __app.painted()`, 'a look for all');
+      check('a look brings its own ratio', await ratios() === all('9:16'), await ratios());
+      await press(S.lookBtn);
+      await press(S.tab('edit'));
+      await press(S.ratio('fit'));
+      await page.waitFor(`__app.cfg().aspect === 'fit' && __app.painted()`, 'the ratio');
+      await press(S.toastAction);
+      await page.waitFor('__app.painted()');
+      check('one press gives the ratio to all photos', await ratios() === all('fit'), await ratios());
+      await press(S.lookBtn);
+      await press(S.lookTile(2));
+      await page.waitFor(`__app.cfg().frame === 'torn' && __app.painted()`, 'the next look');
+      const frames = await page.eval('__app.everything().photos.map((p) => p.cfg.frame).join()');
+      check('the next look still reaches all of them', frames === files.map(() => 'torn').join(), frames);
+      for (let n = 0; n < 4; n++) await page.eval(`__app.travel('undo'); __app.settled()`);
+      check('four undos take all of that back', await page.eval('JSON.stringify(__app.everything())') === imported);
+      // Crop has a ratio "as the frame", which this paper has not.
+      await page.eval(`__app.openPage('edit'); __app.openCrop()`);
+      const asFrame = [await page.eval('__app.canCropAsFrame()')];
+      await press(S.cropDone);
+      await press(S.ratio('4:3'));
+      await page.eval('__app.openCrop()');
+      asFrame.push(await page.eval('__app.canCropAsFrame()'));
+      await press(S.ratioChip('frame'));
+      asFrame.push(await page.eval('__app.cropRatioChosen()'));
+      for (let n = 0; n < 5 && await page.eval(`__app.cfg().aspect !== 'fit'`); n++) await page.eval(`__app.travel('undo'); __app.settled()`);
+      asFrame.push(await page.eval('__app.canCropAsFrame()'), await page.eval('__app.cropRatioChosen()'));
+      check('crop offers the ratio of the frame only where it has one', asFrame.join() === 'false,true,frame,false,free', asFrame.join());
+      await press(S.cropDone);
+      // Every strip has paper of another size, but the photo in one place.
+      await page.eval(`__app.hold('${KNOBS.margin}'); __app.release('${KNOBS.margin}'); new Promise((r) => setTimeout(r, 400)).then(() => __app.settled()).then(() => __app.tryValues())`);
+      const off = await page.eval('__app.stripOff()');
+      check('trying margins leaves the photo in its place', off.every((v) => v < 2), off.map((v) => v.toFixed(1)).join());
+      await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); __app.settled()`);
+      check('and nothing of all this is left', await page.eval('JSON.stringify(__app.everything())') === imported);
+      await page.eval(`__app.openPage('looks'); __app.settled()`);
 
       // ── a look, chosen on the page that an import opens ──
       const plain = await page.eval('JSON.stringify(__app.everything())');
