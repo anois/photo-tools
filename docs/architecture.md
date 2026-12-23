@@ -25,6 +25,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> ui/panel.js        (pages, menus, keys, Back)         │
 │             → <script> ui/stage-crop.js   (crop and rotation on the stage)   │
 │             → <script> ui/stage-seal.js   (the sticker on the stage)         │
+│             → <script> ui/stage-margins.js (margins pulled on the stage)     │
 │             → <script> ui/stage-parts.js  (what a press on it has hit)       │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │

@@ -1003,7 +1003,7 @@ async function gestures() {
     await then(() => app.ratio('3:4'));
     await then(() => { app.chooseFrame('film-35'); return drag('#padding-top', [20]); });
     await then(() => app.ratio('fit'));
-    const want = ',marginCaption,,marginCaption,,marginAtLeast,marginTight,marginTight';
+    const want = 'marginPull,marginCaption,marginPull,marginCaption,marginPull,marginAtLeast,marginTight,marginTight';
     return said.join() === want ? null : said.join();
   });
   await check('an unfinished collage is not exported without asking', async () => {

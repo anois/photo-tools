@@ -25,6 +25,7 @@
 
   const R = window.PhotoRender;
   const T = (key, vars) => window.I18N.t(key, vars);
+  const coarse = matchMedia('(pointer: coarse)');
 
   const FORMATS = {
     px0: (v) => Math.round(v) + 'px',
@@ -307,11 +308,14 @@
     // move under the finger that holds one of them.
     let endsFor = '';   // the margins without those set by hand, at that time
     function setEnds(cfg) {
-      const auto = autoMargins(cfg, info()), now = R.margins(cfg, info());
-      endsFor = JSON.stringify(auto);
-      for (const { side, control } of knobs) {
-        if (side) control.max = cfg.aspect === 'fit' ? Math.max(MARGIN_END, auto[side], now[side]) : MARGIN_END;
-      }
+      endsFor = JSON.stringify(autoMargins(cfg, info()));
+      for (const { key, side, control } of knobs) if (side) control.max = marginRange(key).end;
+    }
+    // rest: what a side has while it is not set by hand. end: the most it can
+    // be set to, on the stage too.
+    function marginRange(key) {
+      const cfg = activeCfg(), { side } = SHARED_KNOBS[key], rest = autoMargins(cfg, info())[side];
+      return { rest, end: cfg.aspect === 'fit' ? Math.max(MARGIN_END, rest, R.margins(cfg, info())[side]) : MARGIN_END };
     }
     // After anything that may have changed the margins without touching them:
     // the caption, its fields, the badge, the photo info, which comes late.
@@ -327,8 +331,8 @@
       const tight = tightSides(cfg, defaults, info());
       const text = tight.length ? T('frame.marginTight', { sides: tight.map(([key, needed]) => `${T('frame.' + key)} ${needed}px`).join(' · ') })
         : cfg.aspect !== 'fit' ? T('frame.marginAtLeast')
-        : captionNeedsMore(cfg, info()) ? T('frame.marginCaption') : '';
-      marginNote.hidden = !text;
+        : captionNeedsMore(cfg, info()) ? T('frame.marginCaption')
+        : T(coarse.matches ? 'frame.marginPullTouch' : 'frame.marginPull');
       marginNote.classList.toggle('is-calm', !tight.length);   // says how it is, not that something is wrong
       if (marginNote.textContent !== text) marginNote.textContent = text;   // or it is read out again
     }
@@ -338,6 +342,12 @@
       for (const k of knobs) if (!k.side) paintKnob(k, cfg);
       paintMargins(cfg);
       paintOthers(cfg);
+    }
+
+    // The slider of a side that was set on the stage. Another page stays open.
+    function showSide(key) {
+      eachSide.open = true;
+      knobs.find((k) => k.key === key).row.scrollIntoView({ block: 'nearest' });
     }
 
     function addKnob(key, spec) {
@@ -392,7 +402,7 @@
     document.getElementById('frame-knobs').append(...cards.map((c) => c.card));
     guardSliders(document.getElementById('panel'), hold, release);
 
-    return { writeKnobs: write, paintKnobs, refreshKnobs };
+    return { writeKnobs: write, paintKnobs, refreshKnobs, sidesTogether, marginRange, showSide };
   }
 
   window.createKnobs = createKnobs;

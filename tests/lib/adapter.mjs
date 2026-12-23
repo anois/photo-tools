@@ -303,7 +303,7 @@ export function adapt(win) {
     paperMargin: () => press('#paper-margin'),
     // The line under the margins: '' or the key of its text.
     marginNote() {
-      const note = $(PLACES.marginNote), key = ['marginTight', 'marginAtLeast', 'marginCaption'].find((k) => note.textContent.startsWith(win.I18N.t('frame.' + k).split('{')[0]));
+      const note = $(PLACES.marginNote), key = ['marginTight', 'marginAtLeast', 'marginCaption', 'marginPullTouch', 'marginPull'].find((k) => note.textContent.startsWith(win.I18N.t('frame.' + k).split('{')[0]));
       return note.hidden ? '' : key || note.textContent;
     },
     marginWarning: () => self.marginNote() === 'marginTight' ? $(PLACES.marginNote).textContent : '',
@@ -452,6 +452,26 @@ export function adapt(win) {
     litTitle: () => [...win.document.querySelectorAll(PLACES.lit)].filter((e) => e.offsetParent).map((e) => e.textContent).join(),
     pointsAtPart: () => $('#canvas-pane').matches('.on-part'),
     newestStep: () => app('HISTORY').top(),
+
+    // ── pulling the margins ──
+    // The bars that can be pulled: the area of each on the screen, the middle
+    // of what is seen of it (x, y), and whether it is seen.
+    bars: () => [...win.document.querySelectorAll('#stage-margins > *')].filter((e) => e.offsetWidth).map((e) => {
+      const { left, top, right, bottom } = e.getBoundingClientRect(), bar = win.getComputedStyle(e, '::before');
+      return { side: e.dataset.side, left, top, right, bottom, seen: bar.opacity > 0.5, amber: bar.backgroundColor !== 'rgb(255, 255, 255)',
+        x: left + parseFloat(bar.left) + parseFloat(bar.width) / 2, y: top + parseFloat(bar.top) + parseFloat(bar.height) / 2 };
+    }),
+    barsShown: () => self.bars().filter((b) => b.seen).map((b) => b.side).join(''),
+    barAt: (x, y) => win.document.elementFromPoint(x, y)?.closest('#stage-margins > *')?.dataset.side || '',
+    // Of the photo on the picture that is shown: the place of its edges.
+    photoEdges() {
+      const l = app('layoutShown'), b = $('#preview-canvas').getBoundingClientRect(), k = b.width / l.canvas.W;
+      return { l: b.x + l.fgLeft * k, r: b.x + (l.fgLeft + l.fgW) * k, t: b.y + l.fgTop * k, b: b.y + (l.fgTop + l.fgH) * k };
+    },
+    stageLabel: () => $(PLACES.label).matches('.is-on') ? $(PLACES.label).innerText.replace(/\s+/g, ' ').trim() : '',
+    sideRow: (side) => `#padding-${side}`,
+    sideValue: (side) => $(`#padding-${side}-val`).textContent,
+    marginRange: (key) => app('marginRange')(key),
     zoomedIn: () => app('__isZoomed()'),
 
     // A sticker with text in it, as a drawing program saves it.

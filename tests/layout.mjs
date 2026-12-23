@@ -75,6 +75,10 @@ export default async function layout(ctx) {
   await Promise.all([wide, SCREENS[1], phone, SCREENS[4]].map((screen) => session(`presses at ${label(screen)}`, screen, (t) => presses(t, screen))));
   await Promise.all([['what a press hits', partsOnNumbers], ['presses with a mouse', pressesMouse], ['crop by key and double click', cropKeys]]
     .map(([name, run]) => session(name, wide, run)));
+  await Promise.all([['low', phone], ['high', phone], ['', SCREENS[1]], ['', SCREENS[4]]].map(([height, screen]) =>
+    session(`margins at ${label(screen)}${height && ', ' + height}`, screen, (t) => margins(t, height))));
+  await Promise.all([['bars', phone, bars], ['bars and swipes', phone, barSwipes], ['margins with a mouse', wide, marginsMouse]]
+    .map(([name, screen, run]) => session(name, screen, run)));
   await session('back', phone, back);
   await session('several photos', wide, severalMouse, 5);
   await session('several photos by touch', phone, severalTouch, 5);
@@ -358,6 +362,7 @@ async function states(screen, controls, { page, check, tap }) {
     check(`the ratios are two full rows in ${language}`, !row, row);
     for (const [key, run] of [
       ['marginAtLeast', `__app.ratio('3:4')`],
+      [touch ? 'marginPullTouch' : 'marginPull', `__app.ratio('fit')`],
       ['marginCaption', `__app.ratio('fit'); __app.input('${FIELDS.make}', 'LEICA'); __app.set('padding', 20)`],
       ['marginTight', `__app.chooseFrame('slide-mount'); __app.hold('${KNOBS.margin}'); for (const side of ['top', 'right', 'bottom', 'left']) __app.input('#padding-' + side, 0); __app.release('${KNOBS.margin}')`]
     ]) {
@@ -1212,14 +1217,16 @@ function pressing(page, touch) {
   const look = () => page.eval(`[__app.pageOpen(), document.querySelector('${P.body}').scrollTop, L.box('${P.panel}').height].join()`);
   const remember = () => page.eval(`window.before = JSON.stringify(__app.everything()); window.step = __app.newestStep(); 0`);
   const untouched = () => page.eval(`JSON.stringify(__app.everything()) === before && __app.newestStep() === step`);
+  // Returns how many ms were between the two for the app.
   async function twice({ x, y }, gap) {
     if (touch) {
+      await page.eval(`window.taken = 0; addEventListener('touchend', ({ timeStamp }) => addEventListener('touchstart', (e) => { taken = e.timeStamp - timeStamp; }, { capture: true, once: true }), { capture: true, once: true }); 0`);
       // From the end of the first: a page that is busy answers late.
       const finger = (type, touchPoints) => page.cdp('Input.dispatchTouchEvent', { type, touchPoints });
       await finger('touchStart', [{ x, y }]);
       await Promise.all([finger('touchEnd', []), sleep(gap)]);
       await page.tap(x, y);
-      return;
+      return page.eval('taken');
     }
     for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
   }
@@ -1280,12 +1287,21 @@ async function presses({ page, check }, screen) {
     }
     if (!touch) continue;
     for (const part of ['photo', 'caption']) for (const gap of [150, 280]) {
-      await twice(await at(part), gap);
-      await settle();
+      // On a busy machine 280 ms can become 300, and then it is right that they
+      // are two single taps: put back what those did, and try again.
+      const both = async (where) => {
+        for (let tries = 5; tries; tries--) {
+          const taken = await twice(await at(where), gap);
+          await settle();
+          if (taken < 300) return;
+          await page.eval(`__app.openPage('${from}'); document.querySelector('${P.body}').scrollTop = 40; L.rest()`);
+        }
+      };
+      await both(part);
       const zoomed = await page.eval('__app.zoomedIn()');
       check(`${from}: two taps on the ${part}, ${gap} ms apart, leave the page`, await look() === before && await untouched(), `${before} → ${await look()}`);
       check(`${from}: and ${from === 'stickers' ? 'do not zoom' : 'zoom'} (${part}, ${gap} ms)`, zoomed === (from !== 'stickers'));
-      if (zoomed) { await twice(await at('photo'), gap); await settle(); }
+      if (zoomed) await both('photo');
       check(`${from}: and back (${part}, ${gap} ms)`, !await page.eval('__app.zoomedIn()') && await look() === before);
     }
   }
@@ -1376,6 +1392,392 @@ async function pressesMouse({ page, check }) {
   await page.tap(last.x, last.y);
   await settle();
   check('a press that closes a menu does only that', !await page.eval('__app.menuShown()') && await page.eval('__app.pageOpen()') === 'edit', await look());
+}
+
+// A finger or the mouse, step by step.
+function hand(page, touch) {
+  let at = null;
+  const send = async (type, p, buttons = 1) => {
+    if (touch) await page.cdp('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+    else await page.cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+    await sleep(16);
+  };
+  return {
+    async down(x, y) { at = { x, y }; if (!touch) await send('mouseMoved', at, 0); await send(touch ? 'touchStart' : 'mousePressed', at); },
+    async move(dx, dy = 0) { at = { x: at.x + dx, y: at.y + dy }; await send(touch ? 'touchMove' : 'mouseMoved', at); },
+    up: () => send(touch ? 'touchEnd' : 'mouseReleased', null, 0)
+  };
+}
+const SIDE_OF = { l: 'left', r: 'right', t: 'top', b: 'bottom' };
+const INWARD = { l: [1, 0], r: [-1, 0], t: [0, 1], b: [0, -1] };
+
+function pulling(page, touch) {
+  const { down, move, up } = hand(page, touch);
+  const all = () => page.eval('__app.bars()');
+  return {
+    down, move, up, all,
+    edges: () => page.eval('__app.photoEdges()'),
+    side: (key) => page.eval(`__app.cfg().padding${key}`),
+    sides: () => page.eval(`['Top', 'Right', 'Bottom', 'Left'].map((s) => __app.cfg()['padding' + s])`),
+    // With a finger they have to be asked for, by a tap on the photo.
+    async show() {
+      if (!touch) return;
+      if (await page.eval('__app.barsShown()')) return;
+      const { x, y } = await page.eval(`__app.partPoint('photo')`);
+      await page.tap(x, y);
+      await sleep(350);   // or the next touch is the second of two taps
+    },
+    // Where the bars should be: on the edges of the photo, clear of the edges of
+    // the screen, large enough and with nothing before them. Empty when they are.
+    async wrong(phone) {
+      const [bars, e, screen, front] = await page.eval('[__app.bars(), __app.photoEdges(), [innerWidth, innerHeight], __app.bars().map((b) => __app.barAt(b.x, b.y))]');
+      if (!bars.length) return 'no bars';
+      const clear = (v, max) => touch ? Math.min(max - 34, Math.max(34, v)) : v, out = [];
+      for (const [i, b] of bars.entries()) {
+        const sideways = b.side === 'l' || b.side === 'r', long = sideways ? e.b - e.t : e.r - e.l;
+        const x = clear(sideways ? e[b.side] : (e.l + e.r) / 2, screen[0]), y = clear(sideways ? (e.t + e.b) / 2 : e[b.side], screen[1]);
+        const w = b.right - b.left, h = b.bottom - b.top, [across, along] = sideways ? [w, h] : [h, w];
+        const want = touch ? Math.min(sideways && phone ? 60 : 120, Math.max(44, long * 0.4)) : long - 24;
+        const bad = Math.hypot(b.x - x, b.y - y) > 1 ? `is at ${b.x},${b.y}, not ${x},${y}`
+          : Math.abs(across - (touch ? 44 : 16)) > 0.1 || Math.abs(along - want) > 1 ? `is ${w}x${h}`
+          : touch && (b.left < 23.9 || b.top < 23.9 || b.right > screen[0] - 23.9 || b.bottom > screen[1] - 23.9) ? `is near the edge: ${b.left} to ${b.right}, ${b.top} to ${b.bottom}`
+          : b.x < b.left + 2 || b.x > b.right - 2 || b.y < b.top + 2 || b.y > b.bottom - 2 ? 'is outside its area'
+          : front[i] !== b.side ? `is behind ${front[i] || 'something'}` : '';
+        if (bad) out.push(`${b.side} ${bad}`);
+      }
+      return out.join(' | ');
+    }
+  };
+}
+
+// Every side of a landscape and a portrait photo, on paper that follows it and
+// on 9:16. The edge of the photo goes with the finger.
+async function margins({ page, check }, height) {
+  const { down, move, up, all, edges, sides, show, wrong } = pulling(page, true);
+  const phone = (await page.eval('Math.min(innerWidth, innerHeight)')) < 500;
+  await page.eval(`__app.openPage('edit'); if ('${height}') __app.panelHeight('${height}'); __app.toggleSides(); L.rest()`);
+  for (const photo of [0, 1]) for (const ratio of ['fit', '9:16']) {
+    const name = `${photo ? 'portrait' : 'landscape'} photo, ${ratio}`;
+    await page.eval(`__app.shows(${photo}).then(() => { __app.ratio('${ratio}'); return L.rest(); })`);
+    await sleep(700);
+    await show();
+    const bad = await wrong(phone);
+    check(`${name}: the bars are on the edges`, !bad && (await all()).length === 4, bad || JSON.stringify(await all()));
+    for (const side of 'lrtb') {
+      if (await page.eval('__app.sidesTogether()')) await page.eval('__app.toggleSides()');
+      await show();
+      const before = JSON.stringify(await sides()), bar = (await all()).find((b) => b.side === side), [x, y] = INWARD[side], off = [];
+      // Not on what is seen of it, but 21 px beside.
+      await down(bar.x + 21 * Math.abs(y), bar.y + 21 * Math.abs(x));
+      const from = (await edges())[side];
+      let gone = 0;
+      for (const px of [6, 12, 15, 11, 7]) {
+        while (gone !== px) { const by = Math.sign(px - gone); gone += by; await move(by * x, by * y); }
+        await page.eval('L.rest()');
+        const now = (await edges())[side] - from - px * (x + y);
+        // On small paper 15 px are a lot of margin; the most there is ends it.
+        const end = now * (x + y) < 0 && await page.eval(`__app.cfg().padding${SIDE_OF[side].replace(/^./, (c) => c.toUpperCase())} === __app.marginEnd('${SIDE_OF[side]}')`);
+        if (Math.abs(now) > 2 && !end) off.push(`${px}: ${now.toFixed(1)}`);
+      }
+      const label = await page.eval('__app.stageLabel()'), seen = await page.eval('__app.barsShown()');
+      await up();
+      await page.eval('L.rest()');
+      check(`${name}, ${side}: the edge stays under the finger`, !off.length, off.join(', '));
+      check(`${name}, ${side}: only its bar is there meanwhile`, seen === side, seen);
+      const said = await page.eval(`[__app.sideValue('${SIDE_OF[side]}'), __app.marginValue(), __app.text('frame.marginMixed'), document.querySelector('${P.body}').scrollTop, L.offScreen(__app.sideRow('${SIDE_OF[side]}')), __app.marginsWrong()]`);
+      check(`${name}, ${side}: the panel says the same as the stage`, label.endsWith(' ' + said[0]) && said[1] === said[2] && !said[4] && !said[5], [label, ...said].join(' | '));
+      const wrongNow = await page.eval('L.photo() || L.fills()');
+      check(`${name}, ${side}: afterwards it is in the middle and all there`, !wrongNow, wrongNow);
+      const after = await sides(), changed = after.filter((v, i) => v !== JSON.parse(before)[i]).length;
+      await page.eval(`__app.travel('undo'); L.rest()`);
+      check(`${name}, ${side}: one side, one step`, changed === 1 && JSON.stringify(await sides()) === before, `${before} → ${JSON.stringify(after)} → ${JSON.stringify(await sides())}`);
+    }
+  }
+}
+
+// When the bars are there and where.
+async function bars({ page, check, key }) {
+  const { down, move, up, all, edges, sides, show, wrong } = pulling(page, true);
+  const shown = () => page.eval('__app.barsShown()');
+  const at = (part) => page.eval(`__app.partPoint('${part}')`);
+  const tap = async (part) => { const { x, y } = await at(part); await page.tap(x, y); await sleep(400); await page.eval('L.rest()'); };
+  await page.eval(`__app.openPage('looks'); __app.panelHeight('low'); __app.sticker(120, 80).then(() => { __app.setAll({ customLogo: { ...__app.cfg().customLogo, cx: 0.8, cy: 0.2, scale: 0.05 } }); __app.type('${FIELDS.make}', 'LEICA'); return L.rest(); })`);
+  check('none before a tap', !await shown());
+  await tap('photo');
+  check('a tap on the photo shows all four, also among the looks', await shown() === 'tblr' && await page.eval('__app.pageOpen()') === 'looks', await shown());
+  await tap('photo');
+  check('another one hides them', !await shown());
+  await tap('paper');
+  check('one on the paper shows them too', await shown() === 'tblr', await shown());
+  await key('Escape');
+  await page.eval('L.rest()');
+  check('Esc hides them and nothing else', !await shown() && await page.eval('__app.pageOpen()') === 'looks');
+  await show();
+  await sleep(1500);
+  const still = await shown();
+  await sleep(1700);
+  check('they go by themselves', still === 'tblr' && !await shown(), `${still}, ${await shown()}`);
+
+  // A pull takes as long as it takes.
+  await show();
+  const [{ x, y }] = await all();
+  await down(x, y);
+  for (let i = 0; i < 8; i++) await move(0, 1);
+  await sleep(3500);
+  const during = await shown();
+  await move(0, 2);
+  await up();
+  await page.eval('L.rest()');
+  check('not during a pull, and not right after it', during === 't' && await shown() === 'tblr', `${during}, ${await shown()}`);
+  check('another page stays open', await page.eval('__app.pageOpen()') === 'looks');
+  await page.eval(`__app.travel('undo'); L.rest()`);
+  check('an undo hides them', !await shown());
+
+  // What takes the picture away from them.
+  for (const [what, run, back] of [
+    ['another page', `__app.openPage('caption')`, `__app.openPage('looks')`],
+    ['another photo', `__app.shows(1)`, `__app.shows(0)`],
+    ['a slider in hand', `__app.openPage('edit'); __app.hold('${KNOBS.margin}')`, `__app.release('${KNOBS.margin}'); __app.openPage('looks')`],
+    ['the picture from before', `__app.hold('${P.before}')`, `__app.release('${P.before}')`]
+  ]) {
+    await show();
+    const first = await shown();
+    await page.eval(`${run}; L.rest()`);
+    check(`${what} hides them`, first && !await shown(), `${first}, ${await shown()}`);
+    await page.eval(`${back}; L.rest()`);
+    await sleep(700);
+  }
+  await page.eval(`__app.openPage('edit'); __app.edits.margins(); __app.travel('undo'); L.rest().then(() => __app.tryValues())`);
+  await page.eval(`__app.openPage('looks'); L.rest()`);
+  for (const [what, run, back] of [
+    ['on the export page', `__app.openPage('export')`, `__app.openPage('looks')`],
+    ['with the sticker in hand', `__app.openPage('stickers')`, `__app.openPage('looks')`],
+    ['without a frame', `__app.chooseFrame('none')`, `__app.travel('undo')`]
+  ]) {
+    await page.eval(`${run}; L.rest()`);
+    await tap('photo');
+    check(`none ${what}`, !await shown(), await shown());
+    await page.eval(`${back}; L.rest()`);
+  }
+  const middle = await at('photo');
+  await page.tap(middle.x, middle.y);
+  await sleep(100);
+  await page.tap(middle.x, middle.y);
+  await sleep(400);
+  const zoomed = await page.eval('__app.zoomedIn()');
+  await tap('photo');
+  check('none on the enlarged picture', zoomed && !await shown(), await shown());
+  await page.tap(middle.x, middle.y);
+  await sleep(100);
+  await page.tap(middle.x, middle.y);
+  await sleep(700);
+
+  // Held still a bar is the photo.
+  await show();
+  const [top] = await all();
+  await down(top.x, top.y);
+  await sleep(700);
+  const original = await page.eval('__app.originalShown()');
+  for (let i = 0; i < 8; i++) await move(0, 1);
+  await up();
+  await page.eval('L.rest()');
+  check('held still, a bar shows the original like the photo', original && !await page.eval('__app.originalShown()') && (await sides()).every((v) => v === null));
+
+  // The caption's area and that of the lower bar overlap.
+  await sleep(400);
+  await show();
+  const low = (await all()).find((b) => b.side === 'b'), y2 = (await edges()).b + 19;
+  check('the lower bar and the caption overlap', y2 < low.bottom && await page.eval(`__app.barAt(${low.x}, ${y2})`) === 'b', `${y2}, ${low.bottom}`);
+  await page.tap(low.x, y2);
+  await sleep(400);
+  check('a tap there opens the caption', await page.eval('__app.pageOpen()') === 'caption');
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+
+  // Two fingers of which one is on a bar: a pinch.
+  await show();
+  const left = (await all()).find((b) => b.side === 'l');
+  await page.pinch([0, 1, 2, 3, 4, 5].map((i) => ({ x: left.x - 2 * i, y: left.y })), [0, 1, 2, 3, 4, 5].map((i) => ({ x: left.x + 100 + 12 * i, y: left.y })));
+  await page.eval('L.rest()');
+  check('two fingers zoom, also when one is on a bar', await page.eval('__app.zoomedIn()') && (await sides()).every((v) => v === null), JSON.stringify(await sides()));
+  await page.eval(`__app.shows(1).then(() => __app.shows(0)).then(() => L.rest())`);
+
+  // The stage has another size without a new picture.
+  const size = (width, height) => page.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  const where = async (what, run) => {
+    await sleep(350);
+    await show();
+    await run();
+    await sleep(100);
+    await page.eval('L.rest()');
+    const bad = await wrong(true);
+    check(`they stay on the edges when ${what}`, await shown() && !bad, bad);
+  };
+  await where('the panel goes up', () => page.eval(`__app.panelHeight('high')`));
+  await where('the panel goes down', () => page.eval(`__app.panelHeight('low')`));
+  await where('the window gets lower', () => size(390, 700));
+  await where('the phone is turned', () => size(844, 390));
+  await size(390, 844);
+  await page.eval('L.rest()');
+
+  // Other shapes, and no margin at all.
+  await page.eval(`Promise.all([[500, 500], [900, 300], [260, 563]].map(async ([w, h]) => {
+    const c = new OffscreenCanvas(w, h);
+    c.getContext('2d').fillRect(0, 0, w, h);
+    return new File([await c.convertToBlob({ type: 'image/jpeg' })], w + 'x' + h + '.jpg', { type: 'image/jpeg' });
+  })).then((files) => __app.importFiles(files))`);
+  await page.waitFor('__app.photoCount() === 5');
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  for (const n of [0, 1, 2, 3, 4]) for (const padding of [70, 0]) {
+    await page.eval(`__app.shows(${n}).then(() => { __app.setAll({ padding: ${padding} }); return L.rest(); })`);
+    await sleep(400);
+    await show();
+    const bad = await wrong(true);
+    check(`photo ${n + 1} with a margin of ${padding}: they are on the edges`, !bad && await shown() === 'tblr', bad || await shown());
+  }
+
+  // Where the paper has a ratio of its own, a margin may move nothing.
+  for (const [photo, ratio, want] of [[1, '3:4', 'tb'], [0, '3:4', 'tblr'], [1, '1:1', 'tb'], [0, '4:3', 'tlr'], [0, '16:9', 'tb'], [1, '9:16', 'tblr']]) {
+    await page.eval(`__app.shows(${photo}).then(() => { __app.setAll({ padding: 70, aspect: '${ratio}' }); return L.rest(); })`);
+    await sleep(400);
+    await show();
+    check(`${photo ? 'portrait' : 'landscape'} photo on ${ratio}: only sides that move something`, await shown() === want, `${await shown()}, not ${want}`);
+  }
+}
+
+// On a phone the bars lie where swipes begin.
+async function barSwipes({ page, check }) {
+  const { down, move, up, all, edges, sides, show } = pulling(page, true);
+  await page.eval(`__app.openPage('edit'); __app.panelHeight('low'); L.rest()`);
+  await page.eval(`window.before = JSON.stringify(__app.everything()); window.step = __app.newestStep(); 0`);
+  for (const bars of [false, true]) for (const x of [195, 330, 340, 362]) {
+    await page.eval(`__app.shows(0).then(() => L.rest())`);
+    await sleep(350);
+    if (bars) await show();
+    const { r, t, b } = await edges(), y = (t + b) / 2 + 10;
+    await page.drag([0, 30, 60, 90, 120].map((dx) => ({ x: x - dx, y })));
+    await page.eval('L.rest()');
+    check(`a swipe from ${x}${bars ? ', with bars' : ''} shows the next photo`, await page.eval('__app.shown()') === 1, `${r}`);
+    check(`and sets nothing (${x}${bars ? ', with bars' : ''})`, await page.eval(`JSON.stringify(__app.everything()) === before && __app.newestStep() === step`) && (await page.eval(`(L.photo() || L.fills())`)) === '', JSON.stringify(await sides()));
+  }
+
+  // The last values of a finger that goes back and forth over the default.
+  for (const photo of [0, 1]) {
+    await page.eval(`__app.shows(${photo}).then(() => L.rest())`);
+    await sleep(350);
+    await show();
+    const bar = (await all()).find((b) => b.side === 'l'), got = [];
+    await down(bar.x, bar.y);
+    for (const by of [...Array(9).fill(1), ...Array(16).fill(-1)]) { await move(by); got.push(await page.eval('__app.cfg().paddingLeft')); }
+    const between = (a, b) => got.some((v) => v !== null && v >= a && v <= b);
+    check(`photo ${photo + 1}: values on both sides of the default can be had`, between(50, 65) && between(75, 90) && got.slice(9).includes(null), got.join());
+    // Back onto the default, there the bar is amber.
+    let amber = false;
+    for (let i = 0; i < 9 && !amber; i++) { await move(1); await sleep(130); amber = (await page.eval('__app.bars()')).some((b) => b.seen && b.amber) && (await page.eval('__app.cfg().paddingLeft')) === null; }
+    check(`photo ${photo + 1}: the bar is amber on it`, amber);
+    const label = await page.eval('__app.stageLabel()');
+    await up();
+    await page.eval('L.rest()');
+    check(`photo ${photo + 1}: which is the frame's own margin, for both sides`, (await sides()).every((v) => v === null) && label.endsWith(' 70px'), `${label}, ${JSON.stringify(await sides())}`);
+    // From a margin that no whole px on the screen leads back from.
+    await page.eval(`__app.setAll({ paddingLeft: 92, paddingRight: 92 }); L.rest()`);
+    await sleep(350);
+    await show();
+    const start = (await all()).find((b) => b.side === 'l'), back = [];
+    await down(start.x, start.y);
+    for (let i = 0; i < 10; i++) { await move(-1); back.push(await page.eval('__app.cfg().paddingLeft')); }
+    await up();
+    await page.eval('L.rest()');
+    check(`photo ${photo + 1}: near the default a pull stops on it`, back.includes(null), back.join());
+  }
+}
+
+async function marginsMouse({ page, check, key }) {
+  const { down, move, up, all, edges, sides, wrong } = pulling(page, false);
+  const shown = () => page.eval('__app.barsShown()');
+  const over = async (x, y) => { await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 }); await sleep(200); return shown(); };
+  await page.eval(`__app.openPage('looks'); __app.type('${FIELDS.make}', 'LEICA'); L.rest()`);
+  const bad = await wrong();
+  check('the edges can be taken without a click before', !bad, bad);
+  const by = Object.fromEntries((await all()).map((b) => [b.side, b])), seen = [];
+  for (const side of 'tblr') seen.push(await over(by[side].x, by[side].y));
+  const photo = await page.eval(`__app.partPoint('photo')`);
+  check('a bar is seen under the mouse, no other', seen.join() === 't,b,l,r' && await over(photo.x, photo.y) === '', seen.join());
+
+  // Both sides, as the switch in the panel says; the caption never blinks.
+  const before = await sides(), from = await edges(), first = await page.eval(`L.box('${P.photo}')`);
+  await page.eval(`window.__caption = __app.watchCaption(); 0`);
+  await down(by.l.x, by.l.y - 60);
+  for (let i = 0; i < 30; i++) await move(2);
+  await page.eval('L.rest()');
+  const now = await edges(), paper = await page.eval(`L.box('${P.photo}')`), label = await page.eval('__app.stageLabel()');
+  check('the edge follows the mouse', Math.abs(now.l - from.l - 60) <= 2, String(now.l - from.l));
+  check('the paper stands still there', Math.abs(paper.x - first.x) < 0.6, `${first.x} → ${paper.x}`);
+  const { frames, without } = await page.eval('__caption()');
+  check('the caption is there in every frame', frames > 20 && !without, `missing in ${without} of ${frames}`);
+  await up();
+  await page.eval('L.rest()');
+  const [top, right, bottom, left] = await sides();
+  check('left and right go together', left > 150 && left === right && top === null && bottom === null && label === `${await page.eval(`__app.text('stage.margin.lr')`)} ${left}px`, `${label}, ${[top, right, bottom, left]}`);
+  const off = await page.eval('L.photo() || L.fills()');
+  check('afterwards the picture is in the middle', !off, off);
+  await page.eval(`__app.travel('undo'); L.rest()`);
+  check('it was one step', (await sides()).join() === before.join());
+
+  // A pull that is as short as can be is no press.
+  await page.eval(`__app.setAll({ paddingBottom: 100 }); L.rest()`);
+  const low = (await all()).find((b) => b.side === 'b'), at = { x: (await page.eval(`__app.partPoint('caption')`)).x, y: low.bottom - 1 };
+  await down(at.x, at.y);
+  await move(0, -2);
+  await up();
+  await page.eval('L.rest()');
+  check('the shortest pull is no press', await page.eval('__app.pageOpen()') === 'looks' && (await sides())[2] > 100 && (await sides())[2] < 110, JSON.stringify(await sides()));
+  await down(at.x, at.y);
+  await up();
+  await page.eval('L.rest()');
+  check('a press there is one', await page.eval('__app.pageOpen()') === 'caption');
+  await page.eval(`__app.travel('undo'); __app.travel('undo'); __app.openPage('looks'); L.rest()`);
+
+  // Another page while it is held: the value stays, the picture is as always.
+  await down(by.t.x, by.t.y);
+  for (let i = 0; i < 10; i++) await move(0, 2);
+  await key('2');
+  await move(0, 20);
+  await up();
+  await page.eval('L.rest()');
+  const kept = await sides(), away = await page.eval('L.photo() || L.fills()');
+  check('a page that opens meanwhile ends it', kept[0] > 100 && kept[0] < 140 && await page.eval('__app.pageOpen()') === 'caption' && !away, `${kept}, ${away}`);
+  await page.eval(`__app.travel('undo'); __app.openPage('edit'); L.rest()`);
+  check('also as one step', (await sides()).join() === before.join());
+
+  // To the very ends.
+  await down(by.t.x, by.t.y);
+  for (let i = 0; i < 12; i++) await move(0, 50);
+  const most = await sides();
+  for (let i = 0; i < 24; i++) await move(0, -50);
+  const least = await sides();
+  await up();
+  await page.eval('L.rest()');
+  check('it ends where the slider does', most[0] === await page.eval(`__app.marginEnd('top')`) && least[0] === 0, `${most[0]}, ${least[0]}`);
+
+  // A tall caption takes more than 300 by itself, and after a change to a lower
+  // one a margin set by hand may still be wider than that.
+  await page.eval(`__app.chooseFrame('film-35'); __app.setAll({ template: 'brand-logo', showFields: {}, padding: 200, paddingTop: null }); L.rest()`);
+  const wide = await page.eval(`__app.marginRange('paddingBottom')`);
+  for (const [what, set, value] of [['a margin that is wide by itself', '{}', wide.rest], ['one of 420 set by hand', `{ template: 'minimal-text', padding: 70, paddingBottom: 420 }`, 420]]) {
+    await page.eval(`__app.setAll(${set}); L.rest()`);
+    const bar = (await all()).find((b) => b.side === 'b'), start = (await edges()).b;
+    await down(bar.x, bar.y);
+    await move(0, 3);
+    await page.eval('L.rest()');
+    const jump = (await edges()).b - start - 3;
+    await move(0, 7);
+    await page.eval('L.rest()');
+    const then = (await edges()).b - start - 10, set2 = (await sides())[2];
+    await up();
+    await page.eval('L.rest()');
+    check(`${what} does not jump`, value > 300 && Math.abs(jump) <= 2 && Math.abs(then) <= 2 && set2 < value && set2 > value - 60, `${value}: ${jump.toFixed(1)}, ${then.toFixed(1)}, ${set2}`);
+    await page.eval(`__app.travel('undo'); L.rest()`);
+  }
 }
 
 async function cropKeys({ page, check, key, tap }) {

@@ -87,6 +87,8 @@
   <section class="pane pane-canvas" id="canvas-pane" data-i18n-aria-label="canvas.pane">
     <div class="canvas-stage" id="canvas-stage">
       <canvas id="preview-canvas" data-i18n-aria-label="canvas.emptyTitle"></canvas>
+      <!-- What can be pulled at the edges of the photo (ui/stage-margins.js) -->
+      <div class="stage-margins" id="stage-margins" aria-hidden="true"><i data-side="t" hidden></i><i data-side="b" hidden></i><i data-side="l" hidden></i><i data-side="r" hidden></i></div>
       <!-- In place of the picture while the crop page is open: the photo behind
            a crop frame (ui/stage-crop.js). -->
       <div class="stage-crop" id="stage-crop">
@@ -510,6 +512,7 @@
       <dt><kbd>Ctrl O</kbd></dt><dd data-i18n="more.keys.import">Import photos</dd>
       <dt><kbd>J</kbd><kbd>K</kbd></dt><dd data-i18n="more.keys.photos">Next and previous photo (arrow keys work too)</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd data-i18n="more.keys.tabs">The four tabs</dd>
+      <dt><kbd data-i18n="more.keys.dragKey">Drag</kbd></dt><dd data-i18n="more.keys.margin">Drag the photo's edge to change its margin</dd>
       <dt><kbd data-i18n="more.keys.clickKey">Click</kbd></dt><dd data-i18n="more.keys.press">Click the caption, a sticker or a collage photo to open its settings</dd>
       <dt><kbd>C</kbd></dt><dd data-i18n="more.keys.crop">Crop (or double-click the photo); Enter when done</dd>
       <dt><kbd data-i18n="more.keys.wheelKey">Wheel</kbd></dt><dd data-i18n="more.keys.wheel">Zoom the photo, then drag it; double-click for all of it</dd>
@@ -746,6 +749,7 @@
 <script src="ui/panel.js?v=2.2.0"></script>
 <script src="ui/stage-crop.js?v=2.2.0"></script>
 <script src="ui/stage-seal.js?v=2.2.0"></script>
+<script src="ui/stage-margins.js?v=2.2.0"></script>
 <script src="ui/stage-parts.js?v=2.2.0"></script>
 <script src="app.js?v=2.2.0"></script>
 

@@ -55,6 +55,7 @@ const VERSIONED = [
   'ui/panel.js',
   'ui/stage-crop.js',
   'ui/stage-seal.js',
+  'ui/stage-margins.js',
   'ui/stage-parts.js',
   'app.js',
   'worker.js',

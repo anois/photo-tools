@@ -91,6 +91,8 @@
           import: '导入照片',
           photos: '下一张、上一张（方向键也可以）',
           tabs: '四个标签页',
+          dragKey: '拖动',
+          margin: '拖照片的边，改边距',
           clickKey: '点击',
           press: '点照片里的水印、贴纸或拼贴格，打开它的设置',
           crop: '裁剪（双击照片也可以），回车完成',
@@ -133,6 +135,8 @@
         marginTight: '边距太小，会挤到这个相框的图案。建议至少：{sides}',
         marginAtLeast: '比例固定时，边距是最少留多少；选「跟随照片」，拖多少就是多少',
         marginCaption: '有水印的一边会留出水印的位置；想更窄，单独调这一边',
+        marginPull: '也可以直接拖照片的边',
+        marginPullTouch: '也可以在照片上改：点一下照片，拖边上的白色短线',
         marginMixed: '各边不同',
         paddingTop: '上',
         paddingRight: '右',
@@ -372,6 +376,9 @@
         emptySub: '点这里选择照片',
         emptySubDrop: '点这里选择，或把照片拖进来',
         rendering: '处理中'
+      },
+      stage: {
+        margin: { l: '左边距', r: '右边距', t: '上边距', b: '下边距', lr: '左右边距' }
       },
       rail: {
         more: '更多操作',
@@ -615,6 +622,8 @@
           import: 'Import photos',
           photos: 'Next and previous photo (arrow keys work too)',
           tabs: 'The four tabs',
+          dragKey: 'Drag',
+          margin: 'Drag the photo\'s edge to change its margin',
           clickKey: 'Click',
           press: 'Click the caption, a sticker or a collage photo to open its settings',
           crop: 'Crop (or double-click the photo); Enter when done',
@@ -657,6 +666,8 @@
         marginTight: 'Too narrow for the pattern of this frame. Better at least: {sides}',
         marginAtLeast: 'With a fixed ratio, margins are the least there is. With “Match photo” they are exactly what you set.',
         marginCaption: 'The side with the caption keeps room for it. To go narrower, set that side on its own.',
+        marginPull: 'Or drag the photo\'s edge.',
+        marginPullTouch: 'Or on the photo: tap it, then drag a white bar.',
         marginMixed: 'Mixed',
         paddingTop: 'Top',
         paddingRight: 'Right',
@@ -896,6 +907,9 @@
         emptySub: 'Tap here to choose',
         emptySubDrop: 'Click to choose, or drop them here',
         rendering: 'Working'
+      },
+      stage: {
+        margin: { l: 'Left margin', r: 'Right margin', t: 'Top margin', b: 'Bottom margin', lr: 'Left and right' }
       },
       rail: {
         more: 'More actions',
