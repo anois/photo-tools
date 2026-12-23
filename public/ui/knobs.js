@@ -13,7 +13,7 @@
  *   label        i18n key, default 'frame.<key>'
  *   optionLabel  i18n prefix of the option names, default 'frame.<key>Opt.'
  *   optionColors { option: color } of swatches
- *   emptyText    value label for null, default 'frame.defaultReadout'
+ *   emptyText    value label for null (toggles and steppers have none), default 'frame.defaultReadout'
  *   id           element id, default the key in kebab-case
  *   flip         toggle that is on while cfg holds false
  *   shown        function of cfg: false hides the row
@@ -59,7 +59,9 @@
     shadowOpacity:          { kind: 'slider', min: 0, max: 0.8, step: 0.02, format: 'fixed2',
                               frameDefault: (frame) => frame.shadowDefault.opacity },
     captionHeight:          { kind: 'slider', min: 60, max: 360, step: 4, format: 'px0', id: 'caption-h', label: 'frame.captionH', emptyText: 'frame.captionAuto',
-                              frameDefault: (frame, cfg) => R.resolveAspectPreset(cfg.aspect).bottomCaptionH + (frame.layout.extraBottom || 0) },
+                              frameDefault: (frame, cfg) => R.resolveAspectPreset(cfg.aspect).bottomCaptionH + (frame.layout.extraBottom || 0),
+                              // Makes room above or below the photo, not on it or beside it.
+                              shown: (cfg) => !cfg.captionForceOverlay && (!cfg.captionSide || cfg.captionSide === 'top') },
     // Only does something while the caption sits on the photo.
     captionOverlayTextLift: { kind: 'slider', min: 0, max: 120, step: 2, format: 'px0', id: 'caption-overlay-lift', label: 'frame.captionOverlayLift',
                               frameDefault: 0, shown: (cfg) => !!cfg.captionForceOverlay }
@@ -115,9 +117,12 @@
         ...spec.swatches.map((v) => option(v, { class: 'knob-swatch', style: '--c:' + v, 'aria-label': v })),
         el('label', { class: 'knob-swatch knob-swatch--free' }, picker));
     }
-    const readout = el('button', { type: 'button', id: id + '-val', class: 'knob-value', 'data-i18n-title': 'frame.resetDefault' });
     const row = el('div', { class: `knob knob--${spec.kind}`, 'data-key': key },
-      el('span', { id: id + '-label', class: 'knob-label', 'data-i18n': spec.label || 'frame.' + key }), control, readout);
+      el('span', { id: id + '-label', class: 'knob-label', 'data-i18n': spec.label || 'frame.' + key }), control);
+    // A switch and written options say their value themselves.
+    const readout = spec.kind === 'toggle' || spec.kind === 'stepper' ? null
+      : el('button', { type: 'button', id: id + '-val', class: 'knob-value', 'data-i18n-title': 'frame.resetDefault' });
+    if (readout) row.append(readout);
     return { ...spec, key, row, control, readout, picker };
   }
   const optionLabel = (key, spec) => spec.optionLabel || 'frame.' + key + 'Opt.';
@@ -142,9 +147,9 @@
       k.picker.parentElement.classList.toggle('active', !k.swatches.includes(v));
     }
 
+    if (!k.readout) return;
     if (own == null) k.readout.textContent = T(k.emptyText || 'frame.defaultReadout');
     else if (k.kind === 'slider') k.readout.textContent = FORMATS[k.format](Number(own));
-    else if (k.kind === 'toggle') k.readout.textContent = T(own ? 'frame.toggleOn' : 'frame.toggleOff');
     else if (k.kind === 'color') k.readout.textContent = own;
     else k.readout.textContent = T(optionLabel(k.key, k) + own);
   }
@@ -257,7 +262,7 @@
         if (btn) setKnob(key, btn.dataset.val);
       });
       if (picker) picker.addEventListener('input', () => setKnob(key, picker.value));
-      readout.addEventListener('click', () => resetKnobs([key]));
+      readout?.addEventListener('click', () => resetKnobs([key]));
       knobs.push(k);
       return k.row;
     }
@@ -298,7 +303,7 @@
     document.getElementById('frame-knobs').append(...cards.map((c) => c.card));
     guardSliders(document.getElementById('panel'), hold);
 
-    return { setKnob, writeKnobs: write, paintKnobs };
+    return { writeKnobs: write, paintKnobs };
   }
 
   window.createKnobs = createKnobs;

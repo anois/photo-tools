@@ -82,7 +82,8 @@ export default async function e2e(ctx) {
           const cached = (await cache.keys()).map((r) => r.url);
           const loaded = [...document.querySelectorAll('script[src], link[rel=stylesheet]')].map((e) => e.src || e.href)
             .filter((u) => u.startsWith(location.origin));
-          return [...loaded.filter((u) => !u.endsWith('?v=${version}') || !cached.includes(u)), ...loaded.length ? [] : ['nothing loaded']];
+          return [...loaded.filter((u) => !u.endsWith('?v=${version}') || !cached.includes(u)), ...loaded.length ? [] : ['nothing loaded'],
+            ...cached.filter((u) => /CHANGELOG/.test(u) && !u.endsWith('?v=${version}'))];
         })()`);
         check('the service worker keeps every file of this release', !bad.length, bad.join(', '));
       }
@@ -237,6 +238,12 @@ export default async function e2e(ctx) {
         await press(S.exportSelected);
         check('one selected photo is one file', /IMG_0001_framed\.png$/.test(await saved(/\.(zip|png)$/, 'export of one selected photo')));
       }
+
+      // HEIC becomes JPEG on import and keeps its location, which must be said.
+      await page.waitFor('!__app.exportBusy()', 'the export buttons');
+      await page.eval(`__app.exportOption('jpeg'); __app.shows(3)`);
+      await press(S.exportOne);
+      check('exporting an iPhone photo says that the file holds its location', await page.waitFor('__app.saysLocation()', 'the notice', 20000).then(() => true, () => false));
 
       // Where the centre of a control is, and whether a click there reaches it.
       function spot(sel) {

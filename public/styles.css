@@ -757,7 +757,6 @@ body[data-nav="keys"] .seal-box:focus::before { border-color: var(--wk-amber); b
   cursor: pointer;
 }
 .empty[hidden] { display: none; }
-.empty:hover .empty-title { color: var(--text); }
 .empty:focus-visible { outline: 1px solid var(--accent-line); outline-offset: -12px; }
 .empty-sub-touch { display: none; }
 @media (hover: none) {
@@ -776,21 +775,18 @@ body[data-nav="keys"] .seal-box:focus::before { border-color: var(--wk-amber); b
   50%      { transform: rotate(22.5deg) scale(1.04); opacity: 0.72; }
 }
 .empty-title {
-  font: 400 22px/1.1 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  font-style: italic;
-  letter-spacing: -0.012em;
-  color: var(--text-muted);
-  margin: 0;
+  padding: 13px 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  font: 600 16px/1.2 var(--f-ui);
+  color: var(--text);
 }
 .empty-sub {
-  font: 400 12px/1.5 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  font-style: italic;
-  color: var(--text-dim);
-  letter-spacing: -0.005em;
-  margin: 0;
+  font: 400 14px/1.5 var(--f-ui);
+  color: var(--text-muted);
 }
+@media (hover: hover) { .empty:hover .empty-title { border-color: var(--wk-amber); } }
 
 /* Drop hint — shown on dragover */
 .canvas-drop-hint {
@@ -1147,6 +1143,7 @@ input[type="range"]::-moz-range-thumb {
   padding: 0;
   transition: color 120ms, border-color 120ms, background 120ms, transform 120ms;
 }
+.modal-x[hidden] { display: none; }
 .modal-x:hover { color: var(--text); border-color: var(--accent-line); background: var(--accent-wash); }
 .modal-x:active { transform: scale(0.92); }
 .modal-x:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 2px; }
@@ -1187,7 +1184,8 @@ input[type="range"]::-moz-range-thumb {
 .knob--swatches > [role="radiogroup"],
 .knob--color > [role="radiogroup"],
 .knob--stepper > [role="radiogroup"] { grid-area: 2 / 1 / auto / -1; }
-.knob--toggle .knob-switch { justify-self: end; }
+.knob--stepper > .knob-label { padding: 10px 0 8px; }
+.knob--toggle .knob-switch { grid-column: 2 / -1; justify-self: end; }
 
 /* Too narrow for a slider between the two: it goes below its name. */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -1609,12 +1607,13 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
   padding: 0;
   width: min(420px, 90vw);
+  outline: none;   /* it has the focus itself while there is nothing to press */
   box-shadow: 0 20px 60px rgba(0,0,0,0.6);
 }
 .export-location { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--text-muted); }
 .export-modal::backdrop { background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); }
 .export-modal-inner { padding: 22px 22px 18px; }
-.export-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.export-modal-head { display: flex; justify-content: space-between; align-items: center; min-height: 28px; margin-bottom: 14px; }
 .export-modal-head h3 { font: 500 14px/1 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text); margin: 0; }
 .export-modal-body { display: flex; flex-direction: column; gap: 10px; }
 .export-stage { font: 500 11px/1 var(--f-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
@@ -1679,14 +1678,9 @@ input[type="range"]::-moz-range-thumb {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
 }
-.s3-modal-head h3 {
-  margin: 0;
-  font: 400 18px/1 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  flex: 1 1 auto;
-}
+.s3-modal-head h3 { margin: 0; font: 600 16px/1.3 var(--f-ui); }
+.s3-intro { margin: 0; font: 400 13px/1.6 var(--f-ui); color: var(--text-muted); }
 .s3-pane {
   display: flex;
   flex-direction: column;
@@ -1703,10 +1697,8 @@ input[type="range"]::-moz-range-thumb {
 .s3-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .s3-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .s3-field-label {
-  font: 500 10px/1 var(--f-mono);
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-  text-transform: uppercase;
+  font: 500 13px/1.3 var(--f-ui);
+  color: var(--text-muted);
 }
 .s3-field input[type="text"],
 .s3-field input[type="password"] {
@@ -1743,10 +1735,9 @@ input[type="range"]::-moz-range-thumb {
 .s3-provider-seg button {
   background: transparent;
   border: 0;
-  color: var(--text-dim);
-  font: 500 11px/1 var(--f-mono);
-  letter-spacing: 0.06em;
-  padding: 8px 12px;
+  color: var(--text-muted);
+  font: 500 13px/1.2 var(--f-ui);
+  padding: 9px 12px;
   cursor: pointer;
   transition: background 120ms, color 120ms;
 }
@@ -1756,36 +1747,27 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 .s3-error {
-  font: 500 12px/1.4 var(--f-mono);
+  font: 500 13px/1.5 var(--f-ui);
   color: #ff8a7a;
-  padding: 6px 0;
 }
 .s3-error[hidden] { display: none; }
-.s3-guide { color: var(--text-dim); }
 .s3-guide summary {
   cursor: pointer;
-  font: 500 11px/1 var(--f-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 8px 0;
-  color: var(--text);
+  font: 600 13px/1.3 var(--f-ui);
+  color: var(--wk-amber);
 }
-.s3-guide[open] summary { padding-bottom: 4px; }
 .s3-guide-body {
   font: 400 12.5px/1.55 var(--f-ui);
   color: var(--text);
   background: var(--bg-base);
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
+  margin-top: 10px;
   padding: 12px 14px;
-  max-height: 340px;
-  overflow-y: auto;
 }
 .s3-guide-body h4 {
-  font: 500 11px/1.3 var(--f-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
+  font: 600 13px/1.3 var(--f-ui);
+  color: var(--text);
   margin: 14px 0 6px;
 }
 .s3-guide-body h4:first-child { margin-top: 0; }
@@ -1813,7 +1795,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 6px 0 10px;
 }
 .s3-guide-body a {
-  color: var(--accent);
+  color: var(--wk-amber);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1822,7 +1804,6 @@ input[type="range"]::-moz-range-thumb {
   display: flex; align-items: center; justify-content: flex-end; gap: 10px;
   padding: 12px 18px;
   border-top: 1px solid var(--line);
-  background: linear-gradient(0deg, rgba(255,255,255,0.02), transparent);
   flex: 0 0 auto;
 }
 .s3-pane-foot .btn { padding: 9px 16px; font-size: 12px; min-width: 76px; }
@@ -1961,6 +1942,7 @@ input[type="range"]::-moz-range-thumb {
 .field-value :is(input, select) { width: 100%; height: 34px; min-height: 0; text-overflow: ellipsis; }
 /* What the file says reads like a value, what was typed stands out. */
 .field-value :is(input, select) { color: var(--wk-mute); }
+.field-value :disabled { opacity: 0.45; cursor: default; }
 .field-value input::placeholder { color: var(--wk-mute); font-style: normal; }
 .is-typed .field-value :is(input, select) { color: var(--wk-amber-hi); padding-right: 40px; }
 .is-typed .field-value select { background-image: none; }
@@ -2316,7 +2298,6 @@ body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: min
 .tile-pic .tile-shot { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Stands in until there is a picture. */
 .tile-shot.is-painted + .tile-sign { display: none; }
-.tile-emoji { font-size: 24px; line-height: 1; }
 .tile-frame { width: 27px; height: 36px; padding: 4px 4px 9px; background: var(--c); border-radius: 2px; }
 .tile-frame::before { content: ""; display: block; height: 100%; background: #77736a; }
 .tile-frame.is-none { padding: 0; border: 1px dashed var(--wk-mute); background: none; }
@@ -2629,7 +2610,7 @@ body[data-nav="keys"] .file-drop:has(:focus-visible) {   /* its input cannot be 
   .toast button { min-height: 44px; }
 
   .s3-provider-seg button { min-height: 44px; }
-  .s3-guide summary { padding: 17px 0; }
+  .s3-guide summary { padding: 14px 0; margin: -14px 0; }
   .s3-secret-wrap input[type] { padding-right: 44px; }
   .s3-secret-toggle { right: 0; width: 44px; height: 44px; }
 

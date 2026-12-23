@@ -18,11 +18,12 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 │             → <script> exporter.js        (single + batch + ZIP + download)  │
 │             → <script> cloudS3.js         (lazy aws4fetch shim — S3 gallery) │
 │             → <script> progressModal.js   (<dialog> controller)              │
+│             → <script> shareSheet.js      (phone: share / save to Photos)    │
 │             → <script> history.js         (undo / redo)                      │
-│             → <script> ui/knobs.js        (panel rows built from schemas)   │
-│             → <script> ui/toast.js        (messages on the photo)           │
-│             → <script> ui/panel.js        (pages, menus, keys, Back)        │
-│             → <script> ui/stage-crop.js   (crop and rotation on the stage)  │
+│             → <script> ui/knobs.js        (panel rows built from schemas)    │
+│             → <script> ui/toast.js        (messages on the photo)            │
+│             → <script> ui/panel.js        (pages, menus, keys, Back)         │
+│             → <script> ui/stage-crop.js   (crop and rotation on the stage)   │
 │             → <script> ui/stage-seal.js   (the sticker on the stage)         │
 │             → <script> app.js             (UI wiring + per-photo cfg state)  │
 │                                                                              │
@@ -42,7 +43,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`, more on a large stage) | live UI preview while the user adjusts sliders |
 | `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-resolution export, returns a Blob |
 
-Batch export (all photos, or those selected in the roll) goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG stickers. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
+Batch export (all photos, or those selected in the roll) goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = two or three workers (`max(2, min(3, hardwareConcurrency - 1))`), never more than there are photos. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG stickers. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
 
 Browser GPU does the heavy lifting:
 
@@ -69,7 +70,7 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 
 Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionSide · captionForceOverlay · captionOverlayTextLift · topTemplate · the knobs of every frame · frameless · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
-Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. The roll menu copies the look or the typed photo info to the selected photos or to all others. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
+Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. The roll menu copies the look or the typed photo info to the selected photos or to all others; of the photo info only the fields that were typed, so the others keep theirs. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), without its collage and with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
 
 ### Crop and rotation
 
@@ -244,7 +245,7 @@ Storage layout in the bucket:
 <prefix>/_thumbs/<filename>.jpg      ← 480px JPEG q=0.7 thumbnail
 ```
 
-The cloud gallery is a dialog that works like a file picker. It lists `<prefix>/` and shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. A press selects a photo. "Import selected" GETs each original, wraps in a fresh `File` (with `lastModified` stamped to `Date.now()` so a re-load doesn't dedup against a same-name local file), and imports them; "Download original" saves a single one as it was uploaded.
+The cloud gallery is a dialog that works like a file picker. It lists `<prefix>/` and shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. A press selects a photo. "Import selected" GETs each original, wraps in a fresh `File` (with `lastModified` stamped to `Date.now()` so a re-load doesn't dedup against a same-name local file), and imports them. An upload never replaces another photo: it is stored as `name_2.jpg` when a file of another size has its name already. "Download original" saves a single one as it was uploaded.
 
 Share URL semantics — `#s3=<base64url(JSON)>` bundles the full config object including read/write credentials. The app says so when the link is copied. Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash → opens the gallery.
 

@@ -282,8 +282,7 @@
     return {
       show, close, setHeight, raise, typing, openMenu, closeMenu, toggleMenu, guard,
       menuOpen: () => !!menu,
-      page: () => page,
-      isTab: () => TABS.includes(page)
+      page: () => page
     };
   }
 

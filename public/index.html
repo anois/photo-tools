@@ -607,6 +607,12 @@
 
     <div class="s3-pane">
       <div class="s3-pane-body">
+        <p class="s3-intro" data-i18n="s3.intro">Keeps your original photos in cloud storage of your own, so that you can open them on another device. This page has no storage itself: you need an account with one of the services below.</p>
+        <details class="s3-guide" id="s3-guide">
+          <summary data-i18n="s3.guideHeader">How to set it up</summary>
+          <div class="s3-guide-body" id="s3-guide-body"></div>
+        </details>
+
         <div class="s3-field">
           <label class="s3-field-label" data-i18n="s3.provider">Provider</label>
           <div class="s3-provider-seg" id="s3-provider-seg" role="radiogroup">
@@ -657,11 +663,6 @@
         </div>
 
         <div id="s3-config-error" class="s3-error" hidden></div>
-
-        <details class="s3-guide" id="s3-guide">
-          <summary data-i18n="s3.guideHeader">How to set it up</summary>
-          <div class="s3-guide-body" id="s3-guide-body"></div>
-        </details>
       </div>
 
       <div class="s3-pane-foot">
@@ -690,7 +691,7 @@
   <button type="button" data-action="look-selected" role="menuitem"></button>
   <button type="button" data-action="look" role="menuitem" data-i18n="rail.applyFrameFromHere">Copy this look to all other photos</button>
   <button type="button" data-action="exif-selected" role="menuitem"></button>
-  <button type="button" data-action="exif" role="menuitem" data-i18n="rail.applyExifFromHere">Copy this photo info to all other photos</button>
+  <button type="button" data-action="exif" role="menuitem" data-i18n="rail.applyExifFromHere">Copy the info typed here to all other photos</button>
   <hr>
   <button type="button" data-action="select" role="menuitem" data-i18n="rail.select">Select several</button>
   <button type="button" class="is-danger" data-action="remove" role="menuitem"></button>

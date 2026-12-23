@@ -102,6 +102,6 @@ For Aliyun OSS: bind a custom domain in the bucket → **Domain Names** panel, t
 npm run dev    # → http://localhost:3000
 ```
 
-The dev server is just `serve public/` — what you see locally is what gets served in production. There are no environment-conditional code paths.
+The dev server is just `serve public/`, the same files as in production. The one difference is the service worker: on `localhost` it asks the server first, so that edits show up on reload.
 
-For a closer-to-production sanity check (precached service worker, fresh install state), open in an incognito window — the first load hits the network, the second load comes from the SW shell.
+To see it behave as in production, open `http://app.localhost:3000` in an incognito window (Chrome and Firefox): the first load hits the network, the second comes from the service worker's cache.

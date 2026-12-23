@@ -500,7 +500,7 @@ Schema:
 
 **Opening a link**: `applyHashPresetIfPresent()` runs once after `loadBundle()`, applies `#p=…` to the draft and takes the hash out of the address, so that a reload does not apply it again.
 
-**Factory looks** (`FACTORY_PRESETS` in `public/app.js`): `{ id, nameKey, iconEmoji, preset }`, read-only, the tiles in `#look-factory-grid`. They and the saved ones go through the same `applyPresetByName(preset, look)`.
+**Factory looks** (`FACTORY_PRESETS` in `public/app.js`): `{ id, nameKey, preset }`, read-only, the tiles in `#look-factory-grid`. They and the saved ones go through the same `applyPresetByName(preset, look)`.
 
 To add or change one:
 1. Edit `FACTORY_PRESETS`. Pick a frame and caption style that work together (look at it in the app) and set every LOOK_KEYS field.
@@ -583,9 +583,9 @@ UI: the Collage tab. `#collage-layout` holds six tiles, all visible at the low h
 
 HEIC partner files are transcoded via `HeicTools.transcode` at upload time (in `fillCollageSlot`), same as primaries, so `entry.partnerFiles[i]` is always JPEG/PNG by the time it reaches the worker.
 
-Layout switch resets `partnerFiles.length` to the new requirement: shrinking drops trailing entries, growing leaves new slots empty for the user to fill.
+Layout switch resets `partnerFiles.length` to the new requirement: shrinking drops trailing entries, growing leaves new slots empty for the user to fill. An empty place leaves a gap in the picture; `markEmptyPlaces()` draws a dashed frame into it, on the stage only, and exporting asks first (`status.collageMissing`, "Export anyway").
 
-Layout and partners belong to one photo: neither a look nor copying one takes them along.
+Layout and partners belong to one photo: neither a look, nor copying one, nor an import takes them along. A layout chosen without a photo waits for the first one.
 
 ### Layout and panel (2.0)
 
@@ -623,7 +623,7 @@ One sentence: **amber = the user's hand** — machine defaults are neutral graph
 - **All frame cards look alike** and are generated from `frame.cfg`: the title is the frame's name, its mark a 2px accent bar (`--fa`, set by `.knob-card[data-frame="…"]`). No themes per frame: the photo is the only thing that should stand out.
 - **Typography**: Hanken (titles 600 / labels 400) + JetBrains Mono (eyebrows, readouts, tags — `tabular-nums`). Fraunces italic is banned inside the panel. In the photo info fields, detected values are grey placeholders and typed ones amber.
 - **Readouts** show `—` (`frame.defaultReadout`) while a knob follows the frame. Not done yet: showing them dim until they are touched (a class set in `paintKnob`, ui/knobs.js).
-- **A value label is a button** that puts this one knob back to the frame's default; **Reset** in a group's head does it for that group's knobs only.
+- **A value label is a button** that puts this one knob back to the frame's default (sliders and colors; a switch or a stepper shows its value itself); **Reset** in a group's head does it for that group's knobs only.
 - What does nothing without a frame, or with a frame that has no caption, is hidden and replaced by one line (`paintSwitches()`; `data-with-margin` / `#frameless-note`, `data-with-caption` / `#caption-none-note`).
 
 ### Live feedback while adjusting (1.13.0+)
@@ -684,7 +684,7 @@ A field that does nothing usually misses one of #5 to #7, or #8 if its control i
 
 - Switching the active photo re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`.
 - Changing a control writes to `activeCfg()` only. The sticker and the background image are the exceptions: they are the same everywhere.
-- Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` when no photo is loaded), but `exifOverride` is reset to `{}` so each photo gets its own auto-parsed metadata.
+- Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` when no photo is loaded), but without its collage, and with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
 
 **The roll (2.0).** `state.selected` is a Set of entries (not in the history, pruned by `renderRail`), `state.selecting` makes every press select, for fingers. `aria-selected` means selected, `aria-current` (class `active`) shown. `paintSelection()` only changes classes and texts; `renderRail()` builds the items anew. The roll menu has a `source` ("this photo") and a `list` (what it acts on): with ⋯ the shown photo and the selection; on a pressed photo that photo, and the selection only if it belongs to it. Its head says which. `removeFiles(list)`, `applyFrameToAll(src, targets)` and `applyExifToAll(src, targets)` take lists of entries and write everything in one go, so each is one undo step.
 
@@ -695,7 +695,7 @@ Two commands copy the settings of one photo to all others, from the panel or the
 | Command | Location | Copies | Excludes |
 |---|---|---|---|
 | **Look to all others** | the looks page (`#look-to-others`), the roll menu | every `LOOK_KEYS` field (canonical look whitelist, frame.cfg keys auto-harnessed) + `showFields` | `exifOverride`, `rotation`, `crop`, `collage` (per-photo); the sticker and the background image are the same everywhere already |
-| **Photo info to all others** | below the photo info in the Caption tab (`#exif-to-others`), the roll menu | `exifOverride` (raw form strings) | everything else |
+| **Photo info to all others** | below the photo info in the Caption tab (`#exif-to-others`), the roll menu | the typed fields of `exifOverride` (raw form strings); what the others typed elsewhere stays | everything else; not possible while nothing is typed |
 
 Two commands and not one, because the photos of a batch usually share a look but not their info.
 
@@ -710,7 +710,7 @@ Two commands and not one, because the photos of a batch usually share a look but
 
 **Worker pool.** Each worker imports `piexif.js`, `shared/render.js`, the frames, `clientRender.js` and `exifio.js`, so a batch is drawn by the same `compose()` as the preview. On init the main thread sends the `logos`+`fontFaceCss` bundle (one-shot per session). For each job the worker receives `{ file, cfg, normExif, partnerFiles }`, decodes, draws, encodes via `OffscreenCanvas.convertToBlob` and puts the EXIF back. Images reach `compose()` through `io` = `{ svg, seal, bg, done }`: the page version caches and leaves broken images out, the worker version closes each image after drawing and lets a broken caption fail the job, which is then redone on the main thread. Files loaded here must not touch `window` or `document` at load time; `npm run test:parity` fails if a photo did not come from a worker.
 
-Pool size = `min(3, hardwareConcurrency - 1)`. If `new Worker()` throws (file:// protocol, restrictive CSP, very old browser) `exportBatch` falls back to the main-thread path.
+Pool size = `max(2, min(3, hardwareConcurrency - 1))`, never more than there are photos. If `new Worker()` throws (file:// protocol, restrictive CSP, very old browser) `exportBatch` falls back to the main-thread path.
 
 **Main-thread fallback** mirrors `exportSingle` looped over `entries`. It still reports progress to the modal but blocks UI during render.
 
@@ -720,11 +720,11 @@ Errors don't abort either path — they collect into `_errors.txt` inside the ZI
 
 **Phone share sheet (`public/shareSheet.js`, 1.17.0).** On touch devices whose `navigator.canShare({files})` accepts the result, both exports end in `<dialog id="share-modal">` instead of a download. iOS opens its share menu only straight from a tap, and a render outlives the tap, so sharing always needs its own button. Batch shares the files themselves; the ZIP is built only if the user asks for a download. `exportSingle` / `exportBatch` resolve to `{ errors, sheet }`. Chromium rejects more than 10 files or 50 MB per share and `canShare` doesn't say so, hence the parts in shareSheet.js.
 
-**Photo info in the file (`state.metadata`, 1.17.0).** `'keep' | 'noGps' | 'none'`, remembered in `localStorage['phototools.metadata']`, passed to `reattachExif` as `cfg.metadata`. Global like format / quality, not part of a look. The default stays `keep`, so the app must say so when a location goes out: `exportsLocation(f)` drives the desktop status and the share-sheet line. HEIC sources lose their location at import; if that is ever changed, update `exportsLocation` too, or locations would go out unannounced.
+**Photo info in the file (`state.metadata`, 1.17.0).** `'keep' | 'noGps' | 'none'`, remembered in `localStorage['phototools.metadata']`, passed to `reattachExif` as `cfg.metadata`. Global like format / quality, not part of a look. The default stays `keep`, so the app must say so when a location goes out: `exportsLocation(f)` drives the desktop status and the share-sheet line. HEIC files keep their location too (`injectExifFromHeic`). Whatever adds another way for a location to reach the file must be known to `exportsLocation`, or it goes out unannounced.
 
 ### Progress modal (`public/progressModal.js` + `<dialog id="export-modal">`)
 
-`open(total)` → `render(done, name)` → `pack()` → `done(errors)`, called only by `exporter.js`, which looks `window.ProgressModal` up when it needs it, because it is loaded before it. The dialog remembers its stage, so a change of language repaints it.
+`open(total)` → `render(done, name)` → `pack()` → `done(errors)`, called only by `exporter.js`, which looks `window.ProgressModal` up when it needs it, because it is loaded before it. The dialog remembers its stage, so a change of language repaints it. It cannot be closed before `done()`: Esc and Back would leave no sign of the work. So every path that opens it must end in `done()` or `close()`, errors included.
 
 ### Internationalization (`public/i18n.js`)
 
@@ -796,7 +796,7 @@ localStorage key: `phototools.s3Config`. Persisted on Save / Test-success / Shar
 <prefix>/_thumbs/<filename>.jpg      ← 480px JPEG q=0.7 thumbnail
 ```
 
-The gallery lists `<prefix>/`, shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. "Import selected" GETs each original, wraps in `new File([blob], name, { type, lastModified: Date.now() })`, and feeds the array to `importFiles()`. mergeFiles' dedup key uses `name + size + lastModified`; from-cloud loads stamp `lastModified` with `Date.now()` so a re-load of the same name doesn't silently dedup.
+The gallery lists `<prefix>/`, shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. "Import selected" GETs each original, wraps in `new File([blob], name, { type, lastModified: Date.now() })`, and feeds the array to `importFiles()`. mergeFiles' dedup key uses `name + size + lastModified`; from-cloud loads stamp `lastModified` with `Date.now()` so a re-load of the same name doesn't silently dedup. An upload lists the bucket first and takes a free name (`Exporter.freeName`) if a file of another size has the name already; a bucket shared by two phones would lose photos otherwise.
 
 **Share URL semantics** (`#s3=<base64url(JSON)>`):
 - Bundles the full config object including read/write credentials. The app says so when the link is copied (`s3.shareWarning`).
@@ -820,7 +820,7 @@ The gallery lists `<prefix>/`, shows the originals that have a thumbnail — thu
 The app is a PWA — it can be installed to the home screen and runs offline after the first visit. Two pieces:
 
 - `manifest.json` declares the app metadata (name, icons, theme color, standalone display) so install prompts work in Chrome/Edge/Safari (iOS 16.4+). The file uses the `.json` extension (not `.webmanifest`) deliberately: Aliyun OSS's default MIME map doesn't include `.webmanifest` and falls back to `application/octet-stream`, which browsers reject. `.json` resolves to `application/json` everywhere, which the manifest spec accepts.
-- `service-worker.js` keeps the app available offline: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog. `vendor/libheif-bundle.js` (~1.2MB) and aws4fetch are cached on first use instead.
+- `service-worker.js` keeps the app available offline: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog (with `?v=`, or the dialog would show the one before). `vendor/libheif-bundle.js` (~1.2MB) and aws4fetch are cached on first use instead.
 
 ### Releases and caches (1.18.0)
 

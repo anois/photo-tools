@@ -96,6 +96,12 @@
     return {
       show,
       repaint,
+      // The undo keys mean the message on screen, when it has an undo of its own.
+      pressUndo() {
+        if (message?.action?.key !== 'history.undo') return false;
+        own.click();
+        return true;
+      },
       settle() { drop(); if (message?.mode === 'busy') hide(); },
       // With another step on top, the buttons would act on something else.
       stepsChanged() {

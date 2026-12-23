@@ -29,7 +29,7 @@ export const SELECTORS = {
 
 // Controls the suites use by hand, by meaning.
 export const KNOBS = { margin: '#padding', blur: '#shadow-blur', angle: '#crop-angle', sealSize: '#seal-size' };
-export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-lensModel', date: '#exif-dateTimeOriginal', place: '#exif-gps' };
+export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-lensModel', date: '#exif-dateTimeOriginal', author: '#exif-author', place: '#exif-gps' };
 
 // Where things are, for the layout suite.
 export const PLACES = {
@@ -198,7 +198,7 @@ export function adapt(win) {
       edge: () => drag('#padding-top', [40, 20]),
       resetGroup: () => press('[data-knobs="shadow"] .knob-reset'),
       exif: () => type(FIELDS.make, 'LEICA'),
-      exifToAll: () => press('#exif-to-others'),
+      exifToAll: async () => { await self.shows(app('state').files.findIndex((f) => f.cfg.exifOverride.make)); press('#exif-to-others'); },
       look: () => press('#look-factory-grid > :nth-child(3)'),
       seal: () => pick('#signature-input', [file('seal.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><path d="M0 0h9v9z"/></svg>')]),
       sealOpacity: () => drag('#signature-opacity', [0.8, 0.5]),
@@ -233,6 +233,7 @@ export function adapt(win) {
     chosenFrame: () => $(SELECTORS.frames + ' .active').dataset.val,
     // Does the frame draw the photo itself in another way?
     changesPhoto: () => !!R().FRAMES[self.cfg().frame].fx,
+    paperMargin: () => press('#paper-margin'),
     marginWarning: () => { const note = $('[data-knobs="margins"] .field-note'); return note.hidden ? '' : note.textContent; },
     toggleSides: () => press('#sides-together'),
     ownRatio: () => press('#aspect-seg [data-val="custom"]'),
@@ -240,6 +241,7 @@ export function adapt(win) {
 
     // ── the Caption page ──
     captionAt: (side) => press(`#caption-side [data-val="${side}"]`),
+    captionHeightShown: () => !$('#caption-h').parentElement.hidden,
     captionChosen: () => $('#caption-side .active').dataset.val,
     sideNote: () => { const note = $('#caption-side-note'); return note.hidden ? '' : note.textContent; },
     badgeNote: () => { const note = $('#top-template-note'); return note.hidden ? '' : note.textContent; },
@@ -295,6 +297,14 @@ export function adapt(win) {
       win.document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...at }));
     },
     originalShown: () => 'held' in $('#canvas-pane').dataset,
+
+    // A sticker with text in it, as a drawing program saves it.
+    async textSticker(text) {
+      const before = self.cfg().customLogo?.data;
+      pick('#signature-input', [file('text.svg', 'image/svg+xml', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><text y="20">${text}</text></svg>`)]);
+      await wait(() => self.cfg().customLogo?.data !== before);
+      return win.fetch(self.cfg().customLogo.data).then((r) => r.text());
+    },
 
     // ── the crop page ──
     cropReady: () => self.pageOpen() === 'crop' && $('#stage-crop').matches('.is-ready'),
@@ -367,6 +377,10 @@ export function adapt(win) {
     exportOption: (value) => press(`#page-export [data-val="${value}"]`),
     menuText: () => $('#roll-menu').innerText,
     menuPress: (action) => { const b = $(`#roll-menu [data-action="${action}"]`); if (b.hidden || b.disabled) throw new Error(`no ${action} in the menu`); b.click(); },
+    menuCan: (action) => { const b = $(PLACES.menuItem(action)); return !b.hidden && !b.disabled; },
+    // The line that says which photo "this" is.
+    menuSource: () => { const line = $('#roll-menu-source'); return line.hidden ? '' : line.textContent; },
+    canCopyInfo: () => !$('#exif-to-others').disabled,
     moreMenu: () => press(PLACES.rollMore),
     onlyThis: (on) => { const box = $(PLACES.onlyThis); if (box.checked !== on) box.click(); },
     look: (n) => press(SELECTORS.lookTile(n)),
@@ -376,12 +390,16 @@ export function adapt(win) {
     pressToastAction: () => press(SELECTORS.toastAction),
     async fillSlot(f, n = 0) { pick(`${PLACES.slot(n + 1)} input`, [f]); await pause(200); },
     looksKept: () => Object.keys(app('loadPresets()')).join(),
+    // Saves these looks without the app, as an older version left them.
+    oldLooks(looks) { win.localStorage.setItem(PRESETS_LS, JSON.stringify(looks)); app('renderLookUserList()'); },
+    looksSay: () => [...win.document.querySelectorAll('.look-user-row-meta')].map((e) => e.textContent),
     say: (key, mode) => app('setStatus')(key, mode),
     text: (key, vars) => win.I18N.t(key, vars),
     workOver: () => app('TOAST').settle(),
     openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
     menuShown: () => !$('#roll-menu').hidden,
-    undoKey: () => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })),
+    key: (key, more = {}) => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })),
+    undoKey: () => self.key('z', { ctrlKey: true }),
     menuRemove: () => $('#roll-menu [data-action=remove]').click(),
     emptyShown: () => !$('#empty').hidden,
     canvasBlank() { const c = $('#preview-canvas'); return !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); },
@@ -401,18 +419,29 @@ export function adapt(win) {
     builtTexts: () => ['#look-btn', '#collage-slots', SELECTORS.toast].map((sel) => $(sel).innerText).join(' '),
 
     // ── the cloud gallery, with a store that has these files in it ──
-    async openCloud(files = []) {
+    // slow: how long it takes to get an original
+    async openCloud(files = [], slow = 0) {
       const store = new Map(files.flatMap((f) => [[f.name, f], [`_thumbs/${f.name}.jpg`, f]]));
       Object.assign(win.CloudS3, {
         ensureLoaded: async () => {}, buildClient: () => ({}),
         listObjects: async () => [...store].map(([key, f]) => ({ key, size: f.size })),
-        getObject: async (client, endpoint, key) => ({ blob: store.get(key), contentType: 'image/jpeg' })
+        getObject: async (client, endpoint, key) => { if (!key.startsWith('_thumbs/')) await pause(slow); return { blob: store.get(key), contentType: 'image/jpeg' }; },
+        putObject: async (client, endpoint, key, blob) => { store.set(key, blob); }
       });
       win.localStorage.setItem('phototools.s3Config', JSON.stringify({ v: 1, provider: 'aws', endpoint: 'https://example.invalid', region: 'r', bucket: 'b', prefix: '', accessKeyId: 'k', secretAccessKey: 's' }));
       press('#s3-trigger');
       await wait(() => win.document.querySelectorAll('#gallery-grid img[src]').length === files.length);
     },
     cloudOpen: () => $('#cloud-dialog').open,
+    async upload(files) {
+      pick('#gallery-local-input', files);
+      await wait(() => self.progress().closable);
+      press(SELECTORS.modalClose);
+      await pause(100);
+    },
+    pickCloud: (n) => $(PLACES.cloudCell(n)).click(),
+    getOriginal: () => press(PLACES.cloudOriginal),
+    oldCloudAddress: (endpoint) => win.CloudS3.normalizeConfig({ provider: 'aliyun', endpoint }).endpoint,
     closeCloud: () => press('#cloud-dialog form button'),
     cloudCan: () => ({ original: !$(PLACES.cloudOriginal).disabled, load: !$(PLACES.cloudImport).disabled }),
     cloudNames: () => [...win.document.querySelectorAll('.gallery-cell-name')].map((e) => e.textContent),
@@ -436,6 +465,22 @@ export function adapt(win) {
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     showDialog: (on) => $('#changelog-modal')[on ? 'showModal' : 'close'](),
     shareSheetOpen: () => $('#share-modal').open,
+    // Runs a step of the progress dialog.
+    progress(step, ...args) {
+      if (step) win.ProgressModal[step](...args);
+      return { open: $('#export-modal').open, closable: !!$(SELECTORS.modalClose).offsetWidth };
+    },
+    // Counts the exports instead of making them.
+    countExports() {
+      const made = [];
+      win.Exporter.exportSingle = async () => { made.push(1); return { errors: [], sheet: false }; };
+      win.Exporter.exportBatch = async (jobs) => { made.push(jobs.length); return { errors: [], sheet: false }; };
+      return made;
+    },
+    exportAll: () => press(SELECTORS.exportAll),
+    exportOne: () => press(SELECTORS.exportOne),
+    // Does the app say that the exported files hold the location?
+    saysLocation: () => [...win.document.querySelectorAll('#export-location, #share-location')].some((e) => e.offsetWidth) || self.toast().shown && self.toast().text === win.I18N.t('status.exportedLocation'),
     exportBusy: () => [SELECTORS.exportOne, SELECTORS.exportAll, SELECTORS.exportSelected].some((sel) => $(sel).disabled)
   };
   return self;

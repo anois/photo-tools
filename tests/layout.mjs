@@ -558,6 +558,15 @@ async function keys({ page, check, tap, key }) {
   check('keys do nothing behind the cloud gallery', await shown() === behind && await page.eval('__app.pageOpen()') === 'looks');
   await key('Escape');
   check('Esc closes the cloud gallery and leaves the page open', !await page.eval('__app.cloudOpen()') && await page.eval('__app.pageOpen()') === 'looks');
+
+  await page.eval(`__app.progress('open', 3)`);
+  for (let n = 0; n < 3; n++) await key('Escape');   // browsers let a second one through
+  const working = await page.eval('__app.progress()');
+  check('Esc does not hide an export that is still running', working.open && !working.closable, JSON.stringify(working));
+  await page.eval(`__app.progress('done', [], false)`);
+  const ready = await page.eval('__app.progress()');
+  await key('Escape');
+  check('and closes it when it is done', ready.open && ready.closable && !(await page.eval('__app.progress()')).open, JSON.stringify(ready));
 }
 
 async function cloud({ page, check, tap }) {

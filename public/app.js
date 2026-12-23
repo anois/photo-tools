@@ -232,7 +232,7 @@ const panel = window.createPanel({
   leaving: () => endGestures(),
   back: () => endSelection(),
   shown() {
-    if (benchStrip.active) TESTSTRIP.exit();
+    TESTSTRIP.exit();
     if (benchLive.isOn()) benchLive.exit();
     refreshTool();
     TESTSTRIP.refresh();
@@ -356,7 +356,7 @@ function renderRail() {
   if (!n || had && !state.selected.size) state.selecting = false;
   paintSelection();
   panel.guard();
-  refreshCropButton();
+  refreshPhotoControls();
 }
 
 // ── Several photos at once ──
@@ -450,6 +450,34 @@ function endHeld() {
   if (state.activeIdx >= 0) requestRender();
 }
 
+// The empty places of a collage: only on the stage, never in a file.
+function markEmptyPlaces(f) {
+  const cells = R.collageCellRects(f.cfg.collage, layoutShown);
+  if (!cells || held) return;
+  const g = els.canvas.getContext('2d'), { scale } = layoutShown;
+  g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 3 * scale;
+  for (const n of missingPartners(f)) {
+    const { x, y, w, h } = cells[n - 1];
+    g.fillStyle = '#2b2824';
+    g.fillRect(x, y, w, h);
+    g.strokeStyle = g.fillStyle = '#d4a574';
+    const cx = x + w / 2, cy = y + h / 2, r = Math.min(70 * scale, w / 5, h / 5);
+    g.setLineDash([14 * scale, 10 * scale]);
+    g.strokeRect(x + 12 * scale, y + 12 * scale, w - 24 * scale, h - 24 * scale);
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(cx - r, cy - r / 2); g.lineTo(cx + r, cy - r / 2);
+    g.moveTo(cx, cy - 1.5 * r); g.lineTo(cx, cy + r / 2);
+    g.stroke();
+    g.font = `600 ${r}px system-ui, sans-serif`;
+    g.fillText(n, cx, cy + 1.4 * r);
+  }
+  g.restore();
+}
+
 let pictureOf = null;   // the photo of the last render
 let layoutShown = null; // and where everything is on it
 async function doRender() {
@@ -458,7 +486,7 @@ async function doRender() {
   if (state.rendering) { state.pendingRender = true; return; }
   // Any external render repaints the canvas and destroys the strip pixels —
   // the strip state self-heals by exiting silently before the paint.
-  if (benchStrip.active && !benchStrip.rendering && benchStrip.exitSilent) benchStrip.exitSilent();
+  if (benchStrip.active) TESTSTRIP.exit(true);
   state.rendering = true;
   // Suppress the rendering dot during bench drags — low-res frames land in
   // ~10ms and the indicator would just flicker as noise at 60fps.
@@ -475,6 +503,7 @@ async function doRender() {
       // except during a mid-drag hold (pause-to-crisp renders full-res).
       ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() })
     });
+    markEmptyPlaces(active);
     // The last photo can be gone by the time its picture is ready.
     if (state.activeIdx < 0) clearActivePreview();
     else els.empty.hidden = true;
@@ -498,9 +527,13 @@ async function doRender() {
   }
 }
 
-function refreshCropButton() {
-  const { crop, rotation } = activeCfg();
-  els.cropBtn.disabled = state.activeIdx < 0;
+// What needs a photo, or something typed on it.
+const typedInfo = (f) => !!f && Object.keys(f.cfg.exifOverride).length > 0;
+function refreshPhotoControls() {
+  const { crop, rotation } = activeCfg(), f = state.files[state.activeIdx];
+  els.cropBtn.disabled = els.lookToOthersBtn.disabled = !f;
+  els.exifToOthersBtn.disabled = els.clearExifBtn.disabled = !typedInfo(f);
+  for (const { field } of INFO_FIELDS) field.disabled = !f;   // the next import would not keep the text
   els.cropBtn.classList.toggle('is-set', !!rotation || !!crop && (crop.w < 0.999 || crop.h < 0.999));
 }
 
@@ -514,7 +547,7 @@ function requestRender() {
   // Every change of cfg ends here, also before the first photo, so this is
   // where the look button learns that the look was changed.
   syncLookValueDisplay();
-  refreshCropButton();
+  refreshPhotoControls();
   HISTORY.noteSoon();
   refreshTool();
   if (state.activeIdx < 0 || !state.logos) return;
@@ -631,14 +664,14 @@ const benchDrag = { live: false, settleTimer: 0, pauseTimer: 0, crisp: false, la
 
 // The test strip's flags, up here because doRender and the code above need them.
 // busy: it is driving the slider itself, which must not turn the lights down.
-// active: the strip is what the canvas shows. exitSilent is set by TESTSTRIP.
-const benchStrip = { busy: false, active: false, rendering: false, exitSilent: null };
+// active: the strip is what the canvas shows.
+const benchStrip = { busy: false, active: false };
 
 function benchBeginDrag(input) {
   if (onCropPage(input)) { crop.holdSlider(); return; }
   // Grabbing a knob while a test strip is up dissolves the strip first
   // (the drag's own renders will repaint the canvas anyway).
-  if (benchStrip.active && benchStrip.exitSilent) benchStrip.exitSilent();
+  TESTSTRIP.exit(true);
   benchDrag.lastInput = input;
   if (benchDrag.live) return;
   benchDrag.live = true;
@@ -863,6 +896,7 @@ const benchProof = (() => {
 
   function drop() {
     hide();
+    bitmap?.close();
     bitmap = null;
     due = false;
     btn.disabled = true;
@@ -872,7 +906,7 @@ const benchProof = (() => {
     const f = state.files[state.activeIdx], answer = asked;
     asked = false;
     const taken = await createImageBitmap(els.canvas);
-    if (f !== state.files[state.activeIdx] || due) return;
+    if (f !== state.files[state.activeIdx] || due) { taken.close(); return; }
     bitmap = taken;
     btn.disabled = false;
     if (answer) setStatus('status.proofRepinned');
@@ -927,6 +961,7 @@ const TESTSTRIP = (() => {
   let labels = [];
   let input = null;
   let origIdx = 0;
+  let run = 0;   // changes when a strip that is being made is no longer wanted
 
   // Only for a slider that can be seen: nobody should sweep one of another
   // page or of another frame.
@@ -938,7 +973,7 @@ const TESTSTRIP = (() => {
     document.getElementById('panel-body').addEventListener(type, () => setTimeout(refresh, 0), true);
   }
   document.addEventListener('phototools:photo-switched', () => {
-    if (benchStrip.active) exit(false);
+    exit(false);
     refresh();
   });
 
@@ -991,6 +1026,8 @@ const TESTSTRIP = (() => {
 
     // Render the 4 variants off-screen, sequentially (shares the preview
     // bitmap caches; ~4 × low-res renders ≈ one at-rest render).
+    const mine = ++run;
+    const normExif = buildCurrentExif();
     benchStrip.busy = true;
     btn.classList.add('is-active');
     let boards;
@@ -1002,14 +1039,16 @@ const TESTSTRIP = (() => {
           file: active.file,
           partnerFiles: active.partnerFiles,
           cfg,
-          normExif: buildCurrentExif(),
+          normExif,
           logos: state.logos,
           fontFaceCss: state.fontFaceCss,
           customScale: STRIP_SCALE
         });
+        if (mine !== run) return;
         boards.push(cv);
       }
     } catch (err) {
+      if (mine !== run) return;
       console.error('[teststrip]', err);
       btn.classList.remove('is-active');
       benchStrip.busy = false;
@@ -1055,14 +1094,14 @@ const TESTSTRIP = (() => {
 
   // silent = a repaint is already on its way; don't request another.
   function exit(silent) {
-    if (!benchStrip.active) return;
-    benchStrip.active = false;
+    if (!benchStrip.active && !benchStrip.busy) return;
+    run++;
+    benchStrip.active = benchStrip.busy = false;
     delete document.body.dataset.benchStrip;
     btn.classList.remove('is-active');
     benchLive.exit();
     if (!silent && state.activeIdx >= 0) requestRender();
   }
-  benchStrip.exitSilent = () => exit(true);
 
   btn.addEventListener('click', () => {
     if (benchStrip.active) { exit(false); return; }
@@ -1093,7 +1132,7 @@ const TESTSTRIP = (() => {
 
 // ─── Panel controls ──────────────────────────────────────────────────────
 // The rows with a value label come from ui/knobs.js.
-const { setKnob, writeKnobs, paintKnobs } = window.createKnobs({
+const { writeKnobs, paintKnobs } = window.createKnobs({
   activeCfg,
   defaults: lookDefaults,
   paintOthers: paintSwitches,
@@ -1351,6 +1390,7 @@ function clearActivePreview() {
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
   benchProof.drop();
   exitPeek();
+  TESTSTRIP.exit();
   TESTSTRIP.refresh();
   refreshTool();
   paintTiles();
@@ -1390,22 +1430,18 @@ function removeFiles(list) {
 // no photos exist yet) — so users configure look once, then drag in photos.
 // EXIF override is intentionally NOT inherited; each photo keeps its own
 // auto-parsed metadata + can be overridden individually.
+const keyOf = (file) => file.name + ':' + file.size + ':' + file.lastModified;
+const inRoll = () => new Map(state.files.map((s) => [keyOf(s.heicSource || s.file), s]));
 async function mergeFiles(newFiles) {
-  const keyOf = (file) => file.name + ':' + file.size + ':' + file.lastModified;
-  const inRoll = () => new Set(state.files.map((s) => keyOf(s.heicSource || s.file)));
-  const seen = inRoll();
-  const seedCfg = activeCfg();
-  const look = { ...activeLook(), given: captureLookBaseline(seedCfg) };
+  const seen = new Set(inRoll().keys());
   const added = [];
   for (const file of newFiles) {
     if (seen.has(keyOf(file))) continue;
     seen.add(keyOf(file));
-    const cfg = cloneCfg(seedCfg);
-    cfg.exifOverride = {};
     // entry.heicSource (if set) keeps the original HEIC file around for
     // exifr — exifr can parse HEIC EXIF directly, but the bitmap pipeline
     // works on the transcoded JPEG (entry.file).
-    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, look, heicSource: null, partnerFiles: [] };
+    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg: null, look: null, heicSource: null, partnerFiles: [] };
     added.push(entry);
   }
 
@@ -1461,9 +1497,19 @@ async function mergeFiles(newFiles) {
     }
   }));
 
-  // Added to the roll as it is now: photos can come and go while these decode.
+  // Added to the roll as it is now, with the look as it is now: photos can come
+  // and go while these decode, and a look or a sticker can be chosen.
   const there = inRoll();
   const arrived = added.filter((e) => !e._broken && !there.has(keyOf(e.heicSource || e.file)));
+  const look = { ...activeLook(), given: captureLookBaseline(activeCfg()) };
+  // A collage belongs to one photo; a layout chosen before there was any waits
+  // for the first.
+  const waiting = state.files.length ? null : state.draftCfg.collage;
+  arrived.forEach((entry, i) => {
+    entry.cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: i ? null : waiting };
+    entry.partnerFiles.length = COLLAGE_PARTNERS[entry.cfg.collage?.layout] || 0;
+    entry.look = look;
+  });
   state.files = [...state.files, ...arrived];
 
   // Resolves with the error, if there was one.
@@ -1491,7 +1537,15 @@ async function importFiles(files) {
   const wasEmpty = !state.files.length;
   const arrived = await mergeFiles(files);
   renderRail();
-  if (!arrived.length) return 0;
+  if (!arrived.length) {
+    // Another reason than being there already was said by mergeFiles.
+    const there = inRoll(), again = files.map((file) => there.get(keyOf(file)));
+    if (again.length && again.every(Boolean)) {
+      await selectFile(state.files.indexOf(again[0]));
+      setStatus('status.alreadyThere');
+    }
+    return 0;
+  }
   // A look is the first thing to choose for new photos.
   if (wasEmpty) panel.show('looks');
   await selectFile(state.files.indexOf(arrived[0]));
@@ -1661,6 +1715,7 @@ function syncRatio(token) {
 function writeRatio(token) {
   activeCfg().aspect = token;
   if (!R.BASE_PRESETS[token]) saveRatio(token);
+  paintKnobs(activeCfg());   // some defaults follow the ratio
   requestRender();
   paintTiles();
 }
@@ -1728,7 +1783,9 @@ const captionIn = (template) => async (canvas, f) => {
   const opts = { template, textStyle, logos: state.logos, fontFaceCss: state.fontFaceCss };
   const info = buildExifForFile(f);
   const known = Object.fromEntries(Object.entries(info).filter(([, value]) => value));
-  const draw = (target, showFields) => hasMeaningfulExif(info) && CR.renderCaption(target, { ...opts, normExif: info, showFields });
+  // Some styles draw their lines also around nothing.
+  const hasInfo = hasMeaningfulExif(info) || !!info.author || !!info.gps;
+  const draw = (target, showFields) => hasInfo && CR.renderCaption(target, { ...opts, normExif: info, showFields });
   if (f && template === cfg.template) {
     const drawsNow = await draw(document.createElement('canvas'), cfg.showFields);
     isEmpty = (c) => !drawsNow && c === cfg && c.template === template;
@@ -1853,13 +1910,16 @@ function chooseFrame(name) {
   }
   showChosen();
 }
-els.frameStrip.append(...[NO_FRAME, ...FRAME_TILES].map((name) => {
+// A small photo on the paper of a frame, until there is a real picture.
+function frameSign(name) {
   const { bg } = R.FRAMES[name] || {};
   const sign = document.createElement('span');
   if (bg) sign.style.setProperty('--c', bg.color || 'linear-gradient(135deg, #3d4a52, #17191c)');
+  return { sign, signClass: bg ? 'tile-frame' : 'tile-frame is-none' };
+}
+els.frameStrip.append(...[NO_FRAME, ...FRAME_TILES].map((name) => {
   const tile = buildTile({
-    sign, signClass: bg ? 'tile-frame' : 'tile-frame is-none',
-    label: bg ? 'frame.styles.' + name : 'frame.noFrame',
+    ...frameSign(name), label: name === NO_FRAME ? 'frame.noFrame' : 'frame.styles.' + name,
     draw: photoWearing((cfg) => Object.assign(cfg, cfgForFrame(name)), 0.1)
   });
   tile.dataset.val = name;
@@ -1986,7 +2046,7 @@ function paintDetected() {
     const empty = info ? T('exif.notFound') : '';
     if (row.key === 'flash') {
       const [auto, fired, off] = row.field.options;
-      auto.textContent = row.detected || !info ? T('exif.flashAuto', { value: row.detected }) : empty;
+      auto.textContent = row.detected ? T('exif.flashAuto', { value: row.detected }) : empty || '—';
       fired.textContent = T('exif.flashFired');
       off.textContent = T('exif.flashOff');
     } else row.field.placeholder = row.detected || empty;
@@ -2034,13 +2094,12 @@ try {
 } catch (_) {}
 syncMetadata();
 
-// Will this photo's export say where it was taken? HEIC sources lose their
-// location on import, so for those only typed coordinates count.
+// Will this photo's export say where it was taken?
 function exportsLocation(f) {
   if (state.metadata !== 'keep' || state.format !== 'jpeg') return false;
   const typed = f.cfg.exifOverride || {};
   if (typed.latitude && typed.longitude) return true;
-  return !f.heicSource && !!f.normalized && f.normalized.latitude != null;
+  return f.normalized?.latitude != null;
 }
 
 // ─── Sticker ────────────────────────────────────────────────────────────
@@ -2072,7 +2131,9 @@ function ensureSvgDimensions(dataURL) {
   const body = dataURL.slice(comma + 1);
   let svgText;
   try {
-    svgText = /;base64/i.test(meta) ? atob(body) : decodeURIComponent(body);
+    svgText = /;base64/i.test(meta)
+      ? new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)))
+      : decodeURIComponent(body);
   } catch (_) { return dataURL; }
   let doc;
   try { doc = new DOMParser().parseFromString(svgText, 'image/svg+xml'); }
@@ -2356,11 +2417,11 @@ function lookToOthers(src) {
 }
 els.lookToOthersBtn.addEventListener('click', () => lookToOthers(state.files[state.activeIdx]));
 
-// Copies the photo info that was typed. What a file says itself stays, in every
-// field that `src` has no text for.
+// Copies the photo info that was typed. A field that is empty here keeps what
+// the other photo has.
 function applyExifToAll(src, targets) {
   if (!targets.length) { setStatus('status.onlyOne', 'err'); return; }
-  for (const f of targets) f.cfg.exifOverride = { ...src.cfg.exifOverride };
+  for (const f of targets) Object.assign(f.cfg.exifOverride, src.cfg.exifOverride);
   if (targets.includes(state.files[state.activeIdx])) {
     paintInfo(activeCfg());
     paintTiles();
@@ -2377,7 +2438,7 @@ els.exifToOthersBtn.addEventListener('click', () => {
 els.railRemove.addEventListener('click', () => removeFiles(chosenPhotos()));
 
 function moveSelection(delta) {
-  if (!state.files.length || stage.busy) return;
+  if (!state.files.length || benchDrag.live) return;   // with something in hand
   const next = (state.activeIdx + delta + state.files.length) % state.files.length;
   selectFile(next);
 }
@@ -2405,11 +2466,13 @@ const HISTORY_NAMES = [
     'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'captionSide', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']]
 ];
 function historyLabel({ added, removed, photos, keys }) {
-  if (added.length) return T('history.steps.import', { n: added.length });
+  if (added.length) return added.length > 1 ? T('history.steps.importMany', { n: added.length }) : T('history.steps.import');
   if (removed.length > 1) return T('history.steps.removeMany', { n: removed.length });
   if (removed.length) return T('history.steps.remove', { name: removed[0].file.name });
   const group = HISTORY_NAMES.find(([, fields]) => keys.every((k) => fields.includes(k)));
-  const name = keys.includes('look') ? 'look' : group ? group[0] : 'several';
+  let name = keys.includes('look') ? 'look' : group ? group[0] : 'several';
+  // To a frame that makes its own picture the same key means the paper around it.
+  if (name === 'noFrame' && R.FRAMES[(photos[0]?.cfg || activeCfg()).frame].fx) name = 'paperMargin';
   const label = T('history.steps.' + name);
   return photos.length > 1 ? T('history.steps.many', { what: label, n: photos.length }) : label;
 }
@@ -2457,7 +2520,8 @@ document.addEventListener('keydown', (e) => {
   // Text fields have their own undo, and an open dialog its own Cancel.
   if (isTextField(e.target) || dialogOpen()) return;
   e.preventDefault();
-  if (!benchDrag.live) travel(direction);
+  if (benchDrag.live || direction === 'undo' && TOAST.pressUndo()) return;
+  travel(direction);
 });
 
 document.addEventListener('keydown', (e) => {
@@ -2903,9 +2967,21 @@ function refreshExportButtons() {
   for (const b of [els.exportOneBtn, els.exportSelectedBtn, els.exportAllBtn]) b.disabled = exporting || none;
 }
 
-async function runExport(active = state.files[state.activeIdx]) {
+// The numbers of the collage photos that were not chosen yet.
+function missingPartners(f) {
+  const count = COLLAGE_PARTNERS[f.cfg.collage?.layout] || 0;
+  return Array.from({ length: count }, (_, i) => i + 2).filter((n) => !f.partnerFiles[n - 2]);
+}
+
+// anyway: also with empty places in a collage
+async function runExport(active = state.files[state.activeIdx], anyway = false) {
   endGestures();
   if (!active || exporting) return;
+  const missing = missingPartners(active);
+  if (missing.length && !anyway) {
+    setStatus('status.collageMissing', 'err', { list: missing.join(', ') }, { key: 'export.anyway', run: () => runExport(active, true) });
+    return;
+  }
   exporting = true;
   refreshExportButtons();
   setStatus('status.exporting', 'busy');
@@ -2916,7 +2992,7 @@ async function runExport(active = state.files[state.activeIdx]) {
     const { sheet } = await window.Exporter.exportSingle(
       { file: active.file, normExif: buildExifForFile(active), partnerFiles: active.partnerFiles, hasLocation },
       cfg, assets(),
-      () => { setMetadata('noGps'); runExport(active); }
+      () => { setMetadata('noGps'); runExport(active, true); }
     );
     if (sheet) { TOAST.settle(); return; }
     if (hasLocation) setStatus('status.exportedLocation', 'long');
@@ -2932,9 +3008,14 @@ async function runExport(active = state.files[state.activeIdx]) {
 els.exportBtn.addEventListener('click', () => panel.show('export'));
 els.exportOneBtn.addEventListener('click', () => runExport());
 
-async function runBatch(photos = state.files) {
+async function runBatch(photos = state.files, anyway = false) {
   endGestures();
   if (!photos.length || exporting) return;
+  const unfinished = photos.filter((f) => missingPartners(f).length).length;
+  if (unfinished && !anyway) {
+    setStatus('status.collagesMissing', 'err', { n: unfinished }, { key: 'export.anyway', run: () => runBatch(photos, true) });
+    return;
+  }
   exporting = true;
   refreshExportButtons();
   try {
@@ -2951,13 +3032,14 @@ async function runBatch(photos = state.files) {
     // reported here.
     const { errors, sheet } = await window.Exporter.exportBatch(entries, assets(), () => {
       setMetadata('noGps');
-      runBatch(photos);
+      runBatch(photos, true);
     });
     if (sheet) return;
     if (errors.length) setStatus('status.batchDone', 'err', { n: errors.length });
     else setStatus('status.exported');
   } catch (err) {
     console.error('[batch]', err);
+    window.ProgressModal.close();
     setStatus('status.exportFail', 'err', { msg: err.message });
   } finally {
     exporting = false;
@@ -2991,13 +3073,15 @@ els.exportSelectedBtn.addEventListener('click', () => {
     const many = list.length > 1, n = selected().length;
     const $ = (sel) => menu.querySelector(sel);
     $('#roll-menu-head').textContent = many ? T('rail.photos', { n: list.length }) : list[0].file.name;
-    $('#roll-menu-source').hidden = !many;
+    $('#roll-menu-source').hidden = !many && list[0] === source;
     $('#roll-menu-source').textContent = T('rail.thisPhoto', { name: source.file.name });
     for (const [action, text] of [['look-selected', 'rail.lookToSelected'], ['exif-selected', 'rail.infoToSelected']]) {
       $(`[data-action="${action}"]`).hidden = !n;
       $(`[data-action="${action}"]`).textContent = T(text, { n });
     }
-    for (const b of menu.querySelectorAll('[data-action=look], [data-action=exif]')) b.disabled = state.files.length < 2;
+    $('[data-action=look]').disabled = state.files.length < 2;
+    $('[data-action=exif]').disabled = state.files.length < 2 || !typedInfo(source);
+    $('[data-action="exif-selected"]').disabled = !typedInfo(source);
     $('[data-action=select]').hidden = state.selecting;
     $('[data-action=remove]').textContent = many ? T('rail.removeMany', { n: list.length }) : T('rail.removeOne');
     panel.openMenu(menu, at, from);
@@ -3179,7 +3263,7 @@ function snapshotCfgForRender(c) {
 const FACTORY_PRESETS = [
   // Frosted noir · tech-stack — dark blurred-self-bg with a moody
   // depth pop. Showcases bg dim + heavy floating shadow + bumped radius.
-  { id: 'frosted-noir-stack', nameKey: 'preset.factory.frostedNoirStack', iconEmoji: '✨',
+  { id: 'frosted-noir-stack', nameKey: 'preset.factory.frostedNoirStack',
     preset: { v: 1, frame: 'frosted-noir', template: 'tech-stack',
               aspect: '3:4', padding: 70, captionHeight: 252,
               bgBlur: 72, bgBrightness: 0.98, bgSaturation: 1.32,
@@ -3193,7 +3277,7 @@ const FACTORY_PRESETS = [
               showFields: { brand: true, model: true, focal: true, aperture: true, shutter: true, iso: true, lens: false, date: true, gps: false, author: true, flash: false } } },
   // Torn paper · date-lens + top brand-model — handmade scrapbook feel.
   // Brand and model stand above the photo.
-  { id: 'torn-paper-stack',   nameKey: 'preset.factory.tornPaperStack',   iconEmoji: '📜',
+  { id: 'torn-paper-stack',   nameKey: 'preset.factory.tornPaperStack',
     preset: { v: 1, frame: 'torn', template: 'date-lens',
               aspect: '9:16', padding: 32, captionHeight: 360,
               bgBlur: null, bgBrightness: null, bgSaturation: null,
@@ -3207,7 +3291,7 @@ const FACTORY_PRESETS = [
               showFields: { brand: true, model: true, focal: true, aperture: true, shutter: true, iso: true, lens: false, date: true, gps: false, author: true, flash: false } } },
   // Film 35mm · tech-stack + overlay watermark — caption stamped onto the
   // negative, lifted 32px from the bottom edge for breathing room.
-  { id: 'film-35-stack',      nameKey: 'preset.factory.film35Stack',      iconEmoji: '🎞',
+  { id: 'film-35-stack',      nameKey: 'preset.factory.film35Stack',
     preset: { v: 1, frame: 'film-35', template: 'tech-stack',
               aspect: '9:16', padding: 60, captionHeight: 228,
               bgBlur: null, bgBrightness: null, bgSaturation: null,
@@ -3222,7 +3306,7 @@ const FACTORY_PRESETS = [
   // Medium format · slate — gelatin silver darkroom print with the
   // monospace slate template carrying full spec + lens. The hand-written
   // library notation comes from the frame's decorate hook.
-  { id: 'film-mf-print',      nameKey: 'preset.factory.filmMfPrint',      iconEmoji: '📽',
+  { id: 'film-mf-print',      nameKey: 'preset.factory.filmMfPrint',
     preset: { v: 1, frame: 'film-mf', template: 'slate',
               aspect: '9:16', padding: 60, captionHeight: 360,
               bgBlur: null, bgBrightness: null, bgSaturation: null,
@@ -3238,7 +3322,7 @@ const FACTORY_PRESETS = [
   // EXIF-stamps (BRAND / TRANSPARENCY / PROCESSED BY BRAND, bottom
   // mirrored 180°) carry the brand identity, so the inner caption stays
   // minimal: just date + lens for the per-shot stamp.
-  { id: 'slide-mount-print',  nameKey: 'preset.factory.slideMountPrint',  iconEmoji: '🎞',
+  { id: 'slide-mount-print',  nameKey: 'preset.factory.slideMountPrint',
     preset: { v: 1, frame: 'slide-mount', template: 'date-lens',
               aspect: '4:3', padding: 70, captionHeight: null,
               bgBlur: null, bgBrightness: null, bgSaturation: null,
@@ -3255,7 +3339,7 @@ const FACTORY_PRESETS = [
   // other seed explicitly sets frameless: false so applying one exits the
   // mode. Caption fields are inert (frame.noCaption) but showFields kept
   // uniform for a clean fork-and-save.
-  { id: 'riso-halftone',      nameKey: 'preset.factory.risoHalftone',     iconEmoji: '🖨',
+  { id: 'riso-halftone',      nameKey: 'preset.factory.risoHalftone',
     preset: { v: 1, frame: 'halftone', template: 'minimal-text',
               aspect: '3:4', padding: 70, captionHeight: null,
               bgBlur: null, bgBrightness: null, bgSaturation: null,
@@ -3482,9 +3566,7 @@ function renderLookFactoryGrid() {
   if (!root) return;
   root.innerHTML = '';
   for (const f of FACTORY_PRESETS) {
-    const sign = document.createElement('span');
-    sign.textContent = f.iconEmoji;
-    const btn = buildTile({ sign, signClass: 'tile-emoji', label: f.nameKey, draw: lookPicture(f.preset) });
+    const btn = buildTile({ ...frameSign(f.preset.frame), label: f.nameKey, draw: lookPicture(f.preset) });
     btn.dataset.id = f.id;
     btn.setAttribute('role', 'listitem');
     btn.addEventListener('click', () => {
@@ -3521,9 +3603,11 @@ function renderLookUserList() {
     nameEl.textContent = name;
     const metaEl = document.createElement('span');
     metaEl.className = 'look-user-row-meta';
-    const frameLabel = preset.frame ? T('frame.styles.' + preset.frame) : '—';
-    const tmplLabel = preset.template ? T('caption.templates.' + preset.template) : '—';
-    metaEl.textContent = frameLabel + ' · ' + tmplLabel;
+    // An old look can name a frame or a style that is gone; it gets the same
+    // stand-ins as in applyPresetToCfg and the renderer.
+    const frame = tileOfFrame(R.FRAME_ALIASES[preset.frame] || preset.frame) || DEFAULT_FRAME;
+    const style = TEMPLATES.includes(preset.template) ? preset.template : TEMPLATES[0];
+    metaEl.textContent = T('frame.styles.' + frame) + ' · ' + T('caption.templates.' + style);
     text.appendChild(nameEl);
     text.appendChild(metaEl);
 
@@ -3746,7 +3830,7 @@ function changelogLatestVersion(md) {
 
 async function fetchChangelog() {
   if (changelogCachedMd != null) return changelogCachedMd;
-  changelogCachedMd = await fetch('CHANGELOG.md').then((r) => r.text());
+  changelogCachedMd = await fetch('CHANGELOG.md' + CR.VERSION_QUERY).then((r) => r.text());
   return changelogCachedMd;
 }
 
@@ -4060,7 +4144,7 @@ function showUpdateBanner(waitingSw) {
     el.endpoint.value = cfg.endpoint || '';
     el.accessKey.value = cfg.accessKeyId || '';
     el.secretKey.value = cfg.secretAccessKey || '';
-    endpointDirty = !!cfg.endpoint;
+    endpointDirty = !!cfg.endpoint && cfg.endpoint !== CS.resolveEndpoint(cfg.provider, cfg.region, cfg.bucket, cfg.accountId);
   }
 
   function showConfigError(msg) {
@@ -4143,7 +4227,7 @@ function showUpdateBanner(waitingSw) {
   trigger.addEventListener('click', openCloud);
   el.settings.addEventListener('click', openConfigModal);
   cloud.addEventListener('click', (e) => { if (e.target === cloud) cloud.close(); });
-  cloud.addEventListener('close', () => { visit++; });
+  cloud.addEventListener('close', () => { visit++; setBusy(false); });
   modal.addEventListener('close', () => { if (cloud.open && liveCfg !== listedCfg) openCloud(); });
 
   // ── Save / Test / Share ─────────────────────────────────────────────────
@@ -4234,8 +4318,13 @@ function showUpdateBanner(waitingSw) {
       const cfg = liveCfg;
       const client = await connect();
       const basePrefix = cfg.prefix ? cfg.prefix + '/' : '';
+      // Another photo of the same name must not take the place of one that is
+      // there, but the same one again, told by its size, may.
+      const there = new Map((await CS.listObjects(client, cfg.endpoint, basePrefix, { maxKeys: 1000 }))
+        .map((it) => [it.key.slice(basePrefix.length), it.size]));
       for (const file of files) {
-        const name = file.name || ('photo-' + Date.now() + '.jpg');
+        const name = window.Exporter.freeName(file.name || ('photo-' + Date.now() + '.jpg'),
+          (n) => there.has(n) && there.get(n) !== file.size);
         PM.render(done, name);
         try {
           // Thumbnail first — if the source can't be decoded we fail before
@@ -4244,6 +4333,7 @@ function showUpdateBanner(waitingSw) {
           const thumb = await makeThumbForUpload(file).catch((err) => { throw new Error(humanizeDecodeError(err, file)); });
           await CS.putObject(client, cfg.endpoint, basePrefix + name, file);
           await CS.putObject(client, cfg.endpoint, basePrefix + THUMB_PREFIX + name + '.jpg', thumb);
+          there.set(name, null);
           sent++;
         } catch (err) {
           console.warn('[s3] upload failed for', name, err);
@@ -4364,17 +4454,18 @@ function showUpdateBanner(waitingSw) {
   el.refresh.addEventListener('click', refreshGallery);
 
   el.download.addEventListener('click', async () => {
-    const item = gallery.find((g) => g.selected);
+    const item = gallery.find((g) => g.selected), here = visit;
     setBusy(true);
     tell('s3.downloading', { name: item.name });
     try {
       const got = await CS.getObject(await connect(), liveCfg.endpoint, item.origKey);
       window.Exporter.downloadBlob(got.blob, item.name);
-      tell('s3.downloaded', { name: item.name });
+      if (here === visit) tell('s3.downloaded', { name: item.name });
     } catch (err) {
-      tell('s3.downloadFail', { msg: CS.describeError(err) }, true);
+      if (here === visit) tell('s3.downloadFail', { msg: CS.describeError(err) }, true);
+      else setStatus('s3.downloadFail', 'err', { msg: CS.describeError(err) });
     } finally {
-      setBusy(false);
+      if (here === visit) setBusy(false);
     }
   });
 
@@ -4391,6 +4482,7 @@ function showUpdateBanner(waitingSw) {
     try {
       const client = await connect();
       for (const [i, { origKey, name }] of picks.entries()) {
+        if (here !== visit) return;   // closing the dialog cancels
         tell('s3.loading', { done: i + 1, total: picks.length });
         try {
           const got = await CS.getObject(client, liveCfg.endpoint, origKey);
@@ -4398,13 +4490,13 @@ function showUpdateBanner(waitingSw) {
         } catch (err) {
           errors.push(name + ': ' + CS.describeError(err));
         }
-        if (here !== visit) return;   // closing the dialog cancels
       }
     } catch (err) {
       errors.push(CS.describeError(err));
     } finally {
-      setBusy(false);
+      if (here === visit) setBusy(false);
     }
+    if (here !== visit) return;
     if (!files.length) {
       tell('s3.loadFail', { msg: errors[0] }, true);
       return;

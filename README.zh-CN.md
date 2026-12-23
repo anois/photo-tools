@@ -154,7 +154,7 @@ npm run dev         # → http://localhost:3000
 
 - **理论上不接受人类发起的 PR。** 请不要开 —— 它不会被合并。本仓库唯一的提交者身份就是 Claude Code 维护流水线
 - **输入通道 = [GitHub Issue](https://github.com/anois/photo-tools/issues/new)。** 中文也行，几句话描述你想要什么。合理的 Issue 会被定时捞起来，交给一次 Claude Code session 实现 + 自测 + 写 CHANGELOG + 开 PR + （维护者本地验收之后）合并 + 自动部署
-- **可审计**：每一条上线的改动都记到 [`public/CHANGELOG.md`](public/CHANGELOG.md)，应用里从 ⋯ 菜单的「更新日志」打开；commit 历史是审计追溯线，PR 描述是 why-it-shipped 的记录
+- **可审计**：每一条上线的改动都记到 [`public/CHANGELOG.md`](public/CHANGELOG.md)，应用里从 ⋯ 菜单的「更新日志」打开，有你还没看过的版本时会有一个小圆点；commit 历史是审计追溯线，PR 描述是 why-it-shipped 的记录
 
 ## License
 

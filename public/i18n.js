@@ -20,12 +20,14 @@
         undoTitle: '撤销（⌘Z）',
         redoTitle: '重做（⇧⌘Z）',
         steps: {
-          import: '导入 {n} 张照片',
+          import: '导入一张照片',
+          importMany: '导入 {n} 张照片',
           remove: '移除「{name}」',
           removeMany: '移除 {n} 张照片',
           look: '风格',
           frame: '相框',
           noFrame: '无边框',
+          paperMargin: '纸边',
           exif: '拍摄信息',
           seal: '贴纸',
           background: '背景',
@@ -79,7 +81,7 @@
         beforeHelp: '按住看修改前，双击把现在的样子记为修改前',
         tryValues: '试几档',
         tryHelp: '把刚调过的滑块分成 4 档，并排比较',
-        tryHint: '点一条采用，再按「试几档」退出',
+        tryHint: '点一条就采用它；不想改就再按「试几档」',
         leaving: '再按一次返回会离开，照片不会保留'
       },
       more: {
@@ -176,8 +178,6 @@
         noFrame: '无边框',
         noFrameNote: '无边框时只导出照片，比例、边距、圆角、阴影和水印不起作用',
         paperMargin: '带纸边',
-        toggleOn: '开',
-        toggleOff: '关',
         defaultReadout: '—',
         resetDefault: '恢复默认',
         radius: '圆角',
@@ -269,7 +269,7 @@
         flashOff: '未闪光',
         resetAuto: '全部改回照片里的',
         toOthers: '复制到其他照片',
-        toOthersTitle: '把自己填写的拍摄信息复制到其他全部照片',
+        toOthersTitle: '把你填写的拍摄信息复制到其他全部照片，没填的项不变',
         copyRaw: '复制原始拍摄信息',
         copyRawTitle: '把文件里关于这张照片的全部信息复制到剪贴板'
       },
@@ -303,6 +303,7 @@
         clear: '移除'
       },
       export: {
+        anyway: '仍然导出',
         quality: '质量',
         format: '格式',
         qualities: {
@@ -312,7 +313,7 @@
         },
         qualityHelp: {
           standard: '发给朋友、发社交平台。文件最小，导出最快。',
-          high: '打印或在大屏幕上看。文件约大 3 倍。',
+          high: '打印或在大屏幕上看。文件约大 3–6 倍。',
           original: '和原片一样大，最慢。iPhone 上可能会小一些。'
         },
         one: '导出这张',
@@ -374,9 +375,9 @@
         endSelection: '取消选择',
         select: '选择多张',
         lookToSelected: '把这张的风格复制到选中的 {n} 张',
-        infoToSelected: '把这张的拍摄信息复制到选中的 {n} 张',
+        infoToSelected: '把这张填写的拍摄信息复制到选中的 {n} 张',
         applyFrameFromHere: '把这张的风格复制到其他全部照片',
-        applyExifFromHere: '把这张的拍摄信息复制到其他全部照片',
+        applyExifFromHere: '把这张填写的拍摄信息复制到其他全部照片',
         removeOne: '移除',
         removeMany: '移除这 {n} 张'
       },
@@ -398,6 +399,9 @@
         copiedRaw: '原始拍摄信息已复制，共 {n} 项',
         copyFail: '复制失败，浏览器不允许使用剪贴板',
         onlyOne: '只有一张照片',
+        alreadyThere: '已经导入过了',
+        collageMissing: '拼贴还缺照片 {list}',
+        collagesMissing: '{n} 张照片的拼贴还有空位',
         appliedFrame: '风格已复制到 {n} 张照片',
         appliedFrameSome: '复制到 {n} 张，跳过 {skipped} 张单独改过的',
         appliedFrameNone: '没有复制：其他 {skipped} 张都单独改过',
@@ -493,6 +497,7 @@
           currentEmpty: '—',
           currentDone: '已上传到云相册'
         },
+        intro: '把照片原图存到你自己的云存储里，换一台设备也能打开。这个网页本身不提供空间，需要先在下面任意一家开通。',
         guideHeader: '怎么设置',
         guide: {
           aws: '<h4>① 建 S3 Bucket</h4><ol><li>登录 <a href="https://s3.console.aws.amazon.com" target="_blank" rel="noopener">AWS S3 控制台</a> → <b>Create bucket</b></li><li>命名 + 选 <b>Region</b>（如 <code>us-east-1</code>、<code>ap-southeast-1</code>）。下面的「Region」就填它</li><li>「Block all public access」<b>保持勾选</b>：照片用你的密钥读取，不需要公开</li></ol><h4>② 取得密钥（Access Key）</h4><ol><li>进 <a href="https://console.aws.amazon.com/iam" target="_blank" rel="noopener">IAM 控制台</a> → <b>Users</b> → <b>Create user</b></li><li>跳过 console access；下一步 <b>Attach policies directly</b> → 勾选 <code>AmazonS3FullAccess</code>（更安全的做法是只授权这一个 bucket）</li><li>用户创建完 → 进入用户详情 → <b>Security credentials</b> → <b>Create access key</b> → 用途选「Application running outside AWS」→ 保存出现的 <b>Access key ID</b> 和 <b>Secret access key</b>（关掉就再也看不到了）</li></ol><h4>③ 允许这个网页访问（CORS）</h4><ol><li>回到刚才的 bucket → <b>Permissions</b> tab → 下拉到 <b>Cross-origin resource sharing (CORS)</b> → <b>Edit</b></li><li>粘贴：</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>④ 填写设置</h4><ul><li><b>Region</b> → 步骤①里选的 region（如 <code>us-east-1</code>）</li><li><b>Bucket</b> → 步骤①里起的 bucket 名</li><li><b>文件夹</b> → 想放的子目录（如 <code>trips/2026</code>，可留空）</li><li><b>Access Key ID / Secret</b> → 步骤②里复制下来的两段</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/</code></li></ul>',
@@ -529,12 +534,14 @@
         undoTitle: 'Undo (⌘Z)',
         redoTitle: 'Redo (⇧⌘Z)',
         steps: {
-          import: 'import ({n} photos)',
+          import: 'import of a photo',
+          importMany: 'import of {n} photos',
           remove: 'removal of “{name}”',
           removeMany: 'removal of {n} photos',
           look: 'look',
           frame: 'frame',
           noFrame: 'no frame',
+          paperMargin: 'paper margin',
           exif: 'photo info',
           seal: 'sticker',
           background: 'background',
@@ -588,7 +595,7 @@
         beforeHelp: 'Hold to see it before your changes; double-click to make this the new “before”',
         tryValues: 'Try values',
         tryHelp: 'Shows four values of the slider you just used, side by side',
-        tryHint: 'Press a stripe to take it, “Try values” to leave',
+        tryHint: 'Press a stripe to use it. “Try values” again changes nothing',
         leaving: 'Press back again to leave; the photos are not kept'
       },
       more: {
@@ -685,8 +692,6 @@
         noFrame: 'No frame',
         noFrameNote: 'Without a frame only the photo is exported; ratio, margins, corners, shadow and caption have no effect',
         paperMargin: 'Paper margin',
-        toggleOn: 'On',
-        toggleOff: 'Off',
         defaultReadout: '—',
         resetDefault: 'Reset',
         radius: 'Corners',
@@ -778,7 +783,7 @@
         flashOff: 'Not fired',
         resetAuto: 'Clear what you typed',
         toOthers: 'Copy to other photos',
-        toOthersTitle: 'Copies the photo info you typed to all other photos',
+        toOthersTitle: 'Copies the photo info you typed to all other photos; fields you left empty stay as they are there',
         copyRaw: 'Copy raw photo info',
         copyRawTitle: 'Copies everything the file says about this photo to the clipboard'
       },
@@ -812,6 +817,7 @@
         clear: 'Remove'
       },
       export: {
+        anyway: 'Export anyway',
         quality: 'Quality',
         format: 'Format',
         qualities: {
@@ -821,7 +827,7 @@
         },
         qualityHelp: {
           standard: 'For messages and social media. Small and fast.',
-          high: 'For prints and large screens. About 3× the size.',
+          high: 'For prints and large screens. 3 to 6 times the size.',
           original: 'As large as the photo. Slow, smaller on iPhones.'
         },
         one: 'Export this photo',
@@ -883,9 +889,9 @@
         endSelection: 'end the selection',
         select: 'Select several',
         lookToSelected: 'Copy this look to the {n} selected',
-        infoToSelected: 'Copy this photo info to the {n} selected',
+        infoToSelected: 'Copy the info typed here to the {n} selected',
         applyFrameFromHere: 'Copy this look to all other photos',
-        applyExifFromHere: 'Copy this photo info to all other photos',
+        applyExifFromHere: 'Copy the info typed here to all other photos',
         removeOne: 'Remove',
         removeMany: 'Remove these {n}'
       },
@@ -907,6 +913,9 @@
         copiedRaw: 'Raw photo info copied, {n} entries',
         copyFail: 'Not copied: the browser does not allow the clipboard',
         onlyOne: 'There is only one photo',
+        alreadyThere: 'Already imported',
+        collageMissing: 'Collage photos missing: {list}',
+        collagesMissing: 'Collages with empty places: {n}',
         appliedFrame: 'Look copied. Photos: {n}',
         appliedFrameSome: 'Copied to {n}, skipped {skipped} edited on their own',
         appliedFrameNone: 'Nothing copied: the other {skipped} were edited on their own',
@@ -1002,6 +1011,7 @@
           currentEmpty: '—',
           currentDone: 'They are in the cloud gallery'
         },
+        intro: 'Keeps your original photos in cloud storage of your own, so that you can open them on another device. This page has no storage itself: you need an account with one of the services below.',
         guideHeader: 'How to set it up',
         guide: {
           aws: '<h4>① Create the S3 bucket</h4><ol><li>Sign in to the <a href="https://s3.console.aws.amazon.com" target="_blank" rel="noopener">AWS S3 console</a> → <b>Create bucket</b></li><li>Pick a name + a <b>Region</b> (e.g. <code>us-east-1</code>, <code>ap-southeast-1</code>). It goes into the "Region" field below</li><li>Keep <b>Block all public access</b> <b>checked</b>: the photos are read with your keys and need not be public</li></ol><h4>② Create an access key</h4><ol><li>Open the <a href="https://console.aws.amazon.com/iam" target="_blank" rel="noopener">IAM console</a> → <b>Users</b> → <b>Create user</b></li><li>Skip console access; on the next step <b>Attach policies directly</b> → tick <code>AmazonS3FullAccess</code> (safer: a policy for this one bucket only)</li><li>After the user is created → <b>Security credentials</b> tab → <b>Create access key</b> → choose "Application running outside AWS" → save the <b>Access key ID</b> and <b>Secret access key</b> right away (the secret is shown once only)</li></ol><h4>③ Allow this page to connect (CORS)</h4><ol><li>Back to your bucket → <b>Permissions</b> tab → scroll to <b>Cross-origin resource sharing (CORS)</b> → <b>Edit</b></li><li>Paste:</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>④ Fill these fields</h4><ul><li><b>Region</b> → the region from step ①</li><li><b>Bucket</b> → the bucket name from step ①</li><li><b>Folder</b> → any subdirectory (e.g. <code>trips/2026</code>; may be empty)</li><li><b>Access Key ID / Secret</b> → from step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/</code></li></ul>',

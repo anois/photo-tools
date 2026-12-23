@@ -5,7 +5,7 @@
 export default async function undo(ctx) {
   const page = await ctx.browser.newPage();
   await page.goto(`${await ctx.serve()}/head/index.html`);
-  const { steps, back, forth, left, after } = await page.eval(`(async () => {
+  const { steps, stale, back, forth, left, after } = await page.eval(`(async () => {
     const { adapt } = await import('/t/adapter.mjs');
     const app = await adapt(window).ready();
     const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 200 });
@@ -21,7 +21,7 @@ export default async function undo(ctx) {
       return true;
     }
     const seen = [now()];
-    const steps = [];
+    const steps = [], stale = [];
     async function edit(name, run) {
       const from = now();
       let error = null;
@@ -29,6 +29,15 @@ export default async function undo(ctx) {
       catch (err) { error = err.message; }
       if (!error) seen.push(now());
       steps.push({ name, error });
+      const old = await oldControls();
+      if (old) stale.push(name + ': ' + old);
+    }
+    // The panels must show the photo as if it had just been opened.
+    async function oldControls() {
+      const panel = app.controls();
+      if (app.photoCount()) await app.shows(app.shown());
+      const fresh = app.controls();
+      return [...new Set([...Object.keys(panel), ...Object.keys(fresh)])].filter((k) => panel[k] !== fresh[k]).map((k) => k + ' ' + panel[k] + '≠' + fresh[k]).join(', ');
     }
     const photos = [1, 2, 3].map((n) => new File([blob], n + '.jpg', { type: 'image/jpeg', lastModified: n }));
     await edit('import one', () => app.importFiles(photos.slice(0, 1)));
@@ -54,12 +63,8 @@ export default async function undo(ctx) {
           const cfg = b.photos.flatMap((p, i) => Object.keys(p.cfg).filter((k) => JSON.stringify(a.photos[i]?.cfg[k]) !== JSON.stringify(p.cfg[k])));
           wrong.push(done[n] + ': ' + [...where, ...new Set(cfg)].join(' '));
         }
-        // The panels must show the photo as if it had just been opened.
-        const panel = app.controls();
-        if (app.photoCount()) await app.shows(app.shown());
-        const fresh = app.controls();
-        const stale = [...new Set([...Object.keys(panel), ...Object.keys(fresh)])].filter((k) => panel[k] !== fresh[k]);
-        if (stale.length) wrong.push(done[n] + ' panel: ' + stale.map((k) => k + ' ' + panel[k] + '≠' + fresh[k]).join(', '));
+        const old = await oldControls();
+        if (old) wrong.push(done[n] + ' panel: ' + old);
       }
       return wrong;
     }
@@ -70,9 +75,10 @@ export default async function undo(ctx) {
     // A new edit after an undo leaves nothing to redo.
     app.travel('undo'); await pause(100);
     await app.edits.aspect(); await pause(100);
-    return { steps, back, forth, left, after: app.canTravel('redo') };
+    return { steps, stale, back, forth, left, after: app.canTravel('redo') };
   })()`, 120000);
   for (const s of steps) ctx.check(`edit: ${s.name}`, !s.error, s.error || '');
+  ctx.check('the panel is up to date after every edit', !stale.length, stale.join(' | '));
   ctx.check('undoing everything passes every earlier state', !back.length, back.join(' | '));
   ctx.check('nothing is left to undo', !left);
   ctx.check('redoing everything passes every later state', !forth.length, forth.join(' | '));
@@ -587,6 +593,27 @@ async function gestures() {
     const makes = photos().map((p) => p.cfg.exifOverride.make || '').join();
     return makes === 'Leica,Leica,,Leica' ? null : 'photo info: ' + makes;
   });
+  await check('copying photo info takes nothing away from the others', async () => {
+    await four();
+    app.type(FIELDS.make, 'Leica'); app.type(FIELDS.model, 'M6'); await pause(20);
+    await app.shows(1); await pause(20);
+    if (app.canCopyInfo()) return 'an empty form can be copied';
+    app.openMenu(1); if (app.menuCan('exif')) return 'the menu copies an empty form';
+    app.closeMenu();
+    app.type(FIELDS.model, 'M3');
+    if (!app.canCopyInfo()) return 'the button does not notice the typing';
+    app.openMenu(1); app.menuPress('exif'); await pause(60);
+    const info = photos().map((p) => [p.cfg.exifOverride.make, p.cfg.exifOverride.model].join(' ')).join();
+    return info === 'Leica M3, M3, M3, M3' ? null : info;
+  });
+  await check('the thumbnail menu says which photo it copies from', async () => {
+    await four();
+    app.openMenu(2); if (app.menuSource()) return 'twice for a photo on its own';
+    app.closeMenu();
+    app.pressPhoto(2, { ctrlKey: true }); await pause(20);   // shown: the first, selected: the third
+    app.moreMenu();
+    return app.menuSource().includes('small.jpg') ? null : 'it says "' + app.menuSource() + '"';
+  });
   await check('the menu of a photo that is not shown acts on that photo', async () => {
     await four();
     await editOnItsOwn(2, 120); await app.shows(0);
@@ -658,6 +685,135 @@ async function gestures() {
     const before = JSON.stringify(app.everything());
     await app.fillSlot(new File(['no photo'], 'broken.jpg', { type: 'image/jpeg' })); await pause(250);
     return JSON.stringify(app.everything()) === before && app.toast().text === app.text('status.collagePartnerFail', { msg: app.text('status.decodeBroken') }) ? null : 'said ' + app.toast().text;
+  });
+  await check('a photo that is there already is shown, and that is said', async () => {
+    await app.importFiles([big]); await count(2);
+    await app.importFiles([small]); await pause(200);
+    return app.photoCount() === 2 && app.shown() === 0 && app.toast().text === app.text('status.alreadyThere') ? null : `shows ${app.shown()}, says ${app.toast().text}`;
+  });
+  await check('a photo that is still being read gets the sticker chosen meanwhile', async () => {
+    app.importFiles([await jpeg('large', 7000, 5000)]);
+    await app.sticker(120, 60);
+    if (app.photoCount() !== 1) return 'the import was too quick to test this';
+    app.edits.look();
+    await count(2);
+    return new Set(app.stickers()).size === 1 && new Set(photos().map((p) => p.cfg.frame)).size === 1 ? null : 'it has another one';
+  });
+  await check('the text of a sticker keeps its letters', async () => {
+    const svg = await app.textSticker('印 é');
+    return svg.includes('印 é') ? null : svg;
+  });
+  await check('the undo key after deleting a look brings it back', async () => {
+    app.set('padding', 90); await pause(20);
+    app.saveLook('kept'); await pause(20);
+    const looks = app.looksKept();
+    app.deleteLook(); await pause(60);
+    app.undoKey(); await pause(60);
+    if (app.looksKept() !== looks || app.cfg().padding !== 90) return `looks: ${app.looksKept()}, margin: ${app.cfg().padding}`;
+    app.undoKey(); await pause(60);
+    app.deleteLook();
+    return app.cfg().padding === 90 ? 'the next one does nothing' : null;
+  });
+  await check('looks from before 2.0 say their frame and style in words', async () => {
+    app.oldLooks({ a: { v: 1, frame: 'polaroid', template: 'gone' }, b: { v: 1, frame: 'frosted-dark', template: 'slate' } });
+    const said = app.looksSay();
+    app.oldLooks({});
+    const want = [['instax', 'minimal-text'], ['frosted-noir', 'slate']].map(([f, t]) => `${app.text('frame.styles.' + f)} · ${app.text('caption.templates.' + t)}`);
+    return said.join() !== want.join() ? said.join() : null;
+  });
+  await check('photos stay in place while a slider is held', async () => {
+    await app.importFiles([big]); await count(2);
+    const shown = app.shown();
+    app.hold(KNOBS.margin); app.key('j'); const held = app.shown();
+    app.release(KNOBS.margin); app.key('j'); await pause(60);
+    return held !== shown ? 'the key changed the photo' : app.shown() === shown ? 'the key does nothing afterwards' : null;
+  });
+  await check('another photo ends the strip that is being made', async () => {
+    await app.importFiles([await jpeg('other', 300, 200)]); await count(2);
+    app.openPage('edit');
+    await drag(KNOBS.margin, [90]); await pause(400); await app.settled();
+    const trying = app.tryValues().catch(() => 'never');
+    await app.shows(0);
+    if (await Promise.race([trying, pause(1500)]) !== undefined || app.stripOpen()) return 'the strip of the other photo is shown';
+    app.set('padding', 60); await pause(60); await app.settled();
+    return app.cfg().padding === 60 && !app.canvasBlank() ? null : 'nothing is drawn any more';
+  });
+  await check('undo names the paper margin and a single photo', async () => {
+    app.chooseFrame('halftone'); await pause(60);
+    app.paperMargin(); await pause(60);
+    app.undoKey(); await pause(60);
+    const wrong = [];
+    const said = (step) => { const want = app.text('status.undone', { what: app.text('history.steps.' + step) }); if (app.toast().text !== want) wrong.push(`"${app.toast().text}" instead of "${want}"`); };
+    said('paperMargin');
+    while (app.photoCount()) { app.undoKey(); await pause(60); }
+    said('import');
+    return wrong.join();
+  });
+  await check('a caption with nothing but a name is something to show', async () => {
+    app.readInfo(() => ['', 0]);
+    app.remove(0); await app.importFiles([await jpeg('bare', 300, 200)]); await count(1);
+    app.openPage('caption'); app.chooseTemplate('minimal-text');
+    const noted = async (wanted) => { for (let i = 0; i < 60 && !!app.styleNote() !== wanted; i++) await pause(50); return !!app.styleNote() === wanted; };
+    if (!await noted(true)) return 'nothing to show, and nothing said';
+    app.input(FIELDS.author, 'Li Wei');
+    return await noted(false) ? null : app.styleNote();
+  });
+  await check('the caption height is there only where it does something', async () => {
+    app.chooseFrame('gallery-white');
+    const there = [];
+    for (const side of ['bottom', 'photo', 'top', 'left', 'right']) { app.captionAt(side); await pause(20); if (app.captionHeightShown()) there.push(side); }
+    return there.join() === 'bottom,top' ? null : there.join();
+  });
+  await check('an unfinished collage is not exported without asking', async () => {
+    const made = app.countExports();
+    app.edits.collage(); await pause(60);
+    app.exportOne(); await pause(60);
+    if (made.length || !app.toast().action) return 'it was exported';
+    if (!/2/.test(app.toast().text)) return 'said ' + app.toast().text;
+    app.pressToastAction(); await pause(100);
+    if (made.join() !== '1') return 'the answer does nothing';
+    app.exportAll(); await pause(60);
+    if (made.length !== 1 || !app.toast().action) return 'all were exported';
+    await app.edits.partner(); await pause(250);
+    app.exportOne(); await pause(100);
+    return made.length === 2 ? null : 'asks although it is full';
+  });
+  await check('a collage stays with its photo when more are imported', async () => {
+    app.edits.collage();
+    await app.importFiles([await jpeg('more', 320, 200)]); await count(2);
+    const kept = photos().map((p) => !!p.cfg.collage).join();
+    while (app.photoCount()) app.remove(0);
+    app.edits.collage();   // before there is a photo
+    await app.importFiles([small, big]); await count(2);
+    const waited = photos().map((p) => !!p.cfg.collage).join();
+    return kept !== 'true,false' ? 'imported next to a collage: ' + kept : waited !== 'true,false' ? 'chosen before there was one: ' + waited : null;
+  });
+  await check('an upload replaces no other photo of the same name', async () => {
+    const pic = (w) => jpeg('IMG_1', w, 200);
+    const [a, b] = [await pic(300), await pic(700)];
+    await app.openCloud([a]);
+    await app.upload([b]); await app.upload([b]); await app.upload([a]);
+    const names = app.cloudNames().sort().join();
+    app.closeCloud();
+    return names === 'IMG_1.jpg,IMG_1_2.jpg' ? null : names;
+  });
+  await check('a cloud gallery that is opened again is ready', async () => {
+    const saved = app.saves();
+    await app.openCloud([small], 1000);
+    app.pickCloud(0); app.getOriginal(); await pause(400);
+    app.closeCloud(); await pause(50);
+    await app.openCloud([small], 1000);
+    app.pickCloud(0);
+    const ready = app.cloudCan();
+    app.getOriginal(); await pause(750);   // the first one ends meanwhile
+    const busy = app.cloudCan();
+    await pause(600);
+    app.closeCloud();
+    return !ready.original || !ready.load ? 'its buttons are still off' : busy.original ? 'the first download switched them on during the second' : saved.length !== 2 ? 'saved ' + saved : null;
+  });
+  await check('an Aliyun address from before 2.0 is corrected', async () => {
+    const address = app.oldCloudAddress('https://b.oss-oss-cn-hangzhou.aliyuncs.com/');
+    return address === 'https://b.oss-cn-hangzhou.aliyuncs.com/' ? null : address;
   });
   await check('the thumbnail menu keeps its photo through an undo', async () => {
     await app.importFiles([await jpeg('other', 300, 200)]); await count(2);

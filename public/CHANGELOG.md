@@ -35,6 +35,7 @@
 
 - 布局换成带图的按钮，竖屏手机上六种一眼看全；选好布局后面板会展开，露出要加照片的位置
 - **每个位置有照片的缩略图**，点一下就能换一张，也可以把照片拖上去
+- **还空着的位置在照片上标出来了**；没放满就导出时会先问一下
 
 ### ✂️ 裁剪和旋转
 
@@ -82,6 +83,8 @@
 
 - **云相册是一个单独的窗口**，不再占掉照片的位置：点照片选中，点「导入选中」就回到界面，直接显示刚导入的第一张
 - 选中一张时可以**下载原图**
+- **上传同名的照片不会再盖掉云端原来那张**，会另存为 `_2`、`_3`；一模一样的照片不会多存一份
+- 设置窗口的最上面写明了它是做什么的、要先准备什么，配置步骤紧跟着
 - 正在做什么、出了什么错，都写在照片下面；取照片的途中关掉窗口就是取消
 - **连不上时会说明原因**：密钥不对、找不到存储桶，还是存储桶没有允许这个网页访问
 - 用朋友发来的链接打开时，云相册直接打开
@@ -91,6 +94,7 @@
 - **所有文字重新写过**，中英文都换成平常的说法。比如「场记板」现在叫「参数表格」，「字标」叫「大字品牌名」，「齿孔密度」叫「片孔疏密」，「帧号样式」叫「张数编号」
 - 风格和它用的相框现在同名：「夜色毛玻璃」改叫「暗调毛玻璃」，「35mm 胶卷」改叫「35mm 胶片」，「半调波点」改叫「半调网屏」
 - **提示直接显示在照片上**，几秒后自己消失，打开弹窗时也看得到
+- 导入已经在列表里的照片时，会直接显示那一张并说明
 - 套用风格、应用到全部、移除或重置照片之后，**提示里就有「撤销」**；移除贴纸、背景图片和拼贴里的照片也一样
 
 ### 🎚️ 参数面板
@@ -102,6 +106,13 @@
 
 ### 🐛 修复
 
+- 导出 iPhone 的 HEIC 照片时，也会提醒文件里带有拍摄地点
+- 把拍摄信息复制给其他照片时，只复制填过的几项，不会再清掉它们自己填的
+- 批量导出和上传时，按 `Esc` 或返回键不会再把进度窗口关掉
+- SVG 贴纸里的中文不会再变成乱码
+- 导入大照片的途中选了贴纸或风格，这些照片也会用上
+- 正在拼贴时再导入照片，新照片不会再带上一个空的拼贴
+- 只填了作者或地点时，水印样式不会再说没有内容可显示
 - 按住「原图」或「修改前」时，刚画好的新照片不会再把它盖住
 - 照片放大后，连点两下恢复原来大小；拖动时不会再露出空边
 - 快速切换照片时，不会再显示另一张的拍摄信息
@@ -110,7 +121,7 @@
 - 用「试几档」试贴纸的不透明度时，不会再改到其他照片
 - 拖进来的文件不是照片时会有提示，之前没有任何反应
 - 半调网屏相框不再重复说明水印不起作用
-- 阿里云 OSS 的 Region 写成 `oss-cn-hangzhou` 时也能连上了，之前生成的地址是错的
+- 阿里云 OSS 的 Region 写成 `oss-cn-hangzhou` 时也能连上了，之前生成的地址是错的；已经存下的错误地址会自动改好
 - 浏览器不允许使用剪贴板时会提示复制失败，之前没有任何反应
 - 触屏设备上，云相册、云相册设置和更新提示里的按钮也够大、好点了
 - 更新日志弹窗的关闭按钮不再被渐变盖住，密钥输入框的文字不再压到眼睛图标
@@ -624,7 +635,7 @@
 
 ## 1.9.0 · 2026-05-29
 
-**工作台重做 · 「The Bench」** —— 1.8.x 的 5-section 字母 rail 复盘后认定不够个性化（除 B · 仪器面板外仍是 section header + 通用控件），IA 也不是按摄影师思考路径划。Phase 12 重新组织整个 workshop 模块的交互语言：5 段折成 **4 件工具** 摆在「暗房工作台」上，每件工具都有自己的物理隐喻和材质 chrome。详见 [docs/workshop-redesign-rev1.html](../docs/workshop-redesign-rev1.html) + .claude plan「steady-gliding-graham」。
+**工作台重做 · 「The Bench」** —— 1.8.x 的 5-section 字母 rail 复盘后认定不够个性化（除 B · 仪器面板外仍是 section header + 通用控件），IA 也不是按摄影师思考路径划。Phase 12 重新组织整个 workshop 模块的交互语言：5 段折成 **4 件工具** 摆在「暗房工作台」上，每件工具都有自己的物理隐喻和材质 chrome。详见 docs/workshop-redesign-rev1.html + .claude plan「steady-gliding-graham」。
 
 ### 🪛 4 件工具的暗房工作台
 
@@ -705,7 +716,7 @@ Phase 10 (1.8.0) 落了 IA + chrome。Phase 11 (1.8.1) 落了 rail 联动 + modi
 
 ## 1.8.0 · 2026-05-29
 
-**工作台抽屉重做 · 5 sections 替代 4 tabs · 暖暗调色板** —— Phase 10 of the workshop redesign（见 [docs/workshop-redesign-rev1.html](../docs/workshop-redesign-rev1.html)）。打开工作台不再是「微调 / EXIF / 签名 / 拼贴」4 个分裂的 tab——是一条连续滚动的长页，左侧 52px 字母 rail (A/B/C/D/E) 指示当前位置，底部 sticky footer 放 Reset / Apply 两个全局动作。视觉语言跟<em>仪器面板</em>和 <em>Compose mode</em> 完全打通——同一个房间的三块功能区。
+**工作台抽屉重做 · 5 sections 替代 4 tabs · 暖暗调色板** —— Phase 10 of the workshop redesign（见 docs/workshop-redesign-rev1.html）。打开工作台不再是「微调 / EXIF / 签名 / 拼贴」4 个分裂的 tab——是一条连续滚动的长页，左侧 52px 字母 rail (A/B/C/D/E) 指示当前位置，底部 sticky footer 放 Reset / Apply 两个全局动作。视觉语言跟<em>仪器面板</em>和 <em>Compose mode</em> 完全打通——同一个房间的三块功能区。
 
 ### 🗂️ 5 sections IA · 按工作流排
 
@@ -751,7 +762,7 @@ Phase 10 (1.8.0) 落了 IA + chrome。Phase 11 (1.8.1) 落了 rail 联动 + modi
 
 ## 1.7.0 · 2026-05-29
 
-**slide-mount 上线 · 7 台仪器全员到齐 · ✦** —— Phase 8 of the per-frame instrument language（[docs/frame-instruments-rev3.html](../docs/frame-instruments-rev3.html)）。最后一台沉默的相框现在也有自己的仪器面板。**C · 仪器面板现在 7/7 全员到齐**：frosted-noir / torn / film-mf / gallery-white / film-35 / instax / slide-mount，从 1.3.0 启动到这一版完整闭环，每个相框都从「hardcoded 常量箱」升级为「用户可拨弄的乐器」。
+**slide-mount 上线 · 7 台仪器全员到齐 · ✦** —— Phase 8 of the per-frame instrument language（docs/frame-instruments-rev3.html）。最后一台沉默的相框现在也有自己的仪器面板。**C · 仪器面板现在 7/7 全员到齐**：frosted-noir / torn / film-mf / gallery-white / film-35 / instax / slide-mount，从 1.3.0 启动到这一版完整闭环，每个相框都从「hardcoded 常量箱」升级为「用户可拨弄的乐器」。
 
 ### 🎞️ slide-mount · 4 根新旋钮
 
@@ -787,13 +798,13 @@ C · 仪器面板第 7 张卡，**酒红皮革 + 黄铜配件**：160° 酒红�
 
 ### 🚀 下一步
 
-完成 C · 仪器面板 7/7 后，**下一波是架构重构**——把所有 9 + 4 + 4 + 4 + 4 + 4 = 29 个扁平 cfg key（`bgBlur` / `tornJitter` / ... / `slideBevel`）迁移到嵌套 `cfg.bg.blur` / `cfg.torn.jitter` / ... 命名空间，搭 schema-driven `renderInstrumentPanel(frameId)` harness（[设计稿 rev.3](../docs/frame-instruments-rev3.html) 章节 03）。preset / share-code 走 alias 表迁移，保 v:1 兼容。这是真正兑现「frame 文件是自治模块」的最后一步。
+完成 C · 仪器面板 7/7 后，**下一波是架构重构**——把所有 9 + 4 + 4 + 4 + 4 + 4 = 29 个扁平 cfg key（`bgBlur` / `tornJitter` / ... / `slideBevel`）迁移到嵌套 `cfg.bg.blur` / `cfg.torn.jitter` / ... 命名空间，搭 schema-driven `renderInstrumentPanel(frameId)` harness（设计稿 rev.3 章节 03）。preset / share-code 走 alias 表迁移，保 v:1 兼容。这是真正兑现「frame 文件是自治模块」的最后一步。
 
 ---
 
 ## 1.6.0 · 2026-05-29
 
-**instax 升级为可调拍立得 · 仪器面板第 6 台** —— Phase 6 of the per-frame instrument language（[docs/frame-instruments-rev3.html](../docs/frame-instruments-rev3.html)）。把 instax 相框从「2 个 hardcoded 常量 + 没 decorate」变成「4 根真旋钮 + 第一个新画的 decorate hook」。这是 rev.3 标的"风险最高"的 phase——slab 是唯一会真实改变 layout 数学（fg 位置 + caption zone）的参数；其他 5 台仪器的所有旋钮都在 decorate 里活，不动 layout。
+**instax 升级为可调拍立得 · 仪器面板第 6 台** —— Phase 6 of the per-frame instrument language（docs/frame-instruments-rev3.html）。把 instax 相框从「2 个 hardcoded 常量 + 没 decorate」变成「4 根真旋钮 + 第一个新画的 decorate hook」。这是 rev.3 标的"风险最高"的 phase——slab 是唯一会真实改变 layout 数学（fg 位置 + caption zone）的参数；其他 5 台仪器的所有旋钮都在 decorate 里活，不动 layout。
 
 ### 📷 instax · 4 根新旋钮
 
@@ -818,7 +829,7 @@ C · 仪器面板第 6 张卡，**奶油塑料拍立得正面**：#fffdf6 卡纸
 
 ## 1.5.0 · 2026-05-29
 
-**film-35 升级为可调电影胶片 · 仪器面板第 5 台** —— Phase 7 of the per-frame instrument language（[docs/frame-instruments-rev3.html](../docs/frame-instruments-rev3.html)）。把 film-35 相框从「4 个 hardcoded 常量」变成「4 根真旋钮」——齿孔密度、胶片颗粒、DX 边印开关、帧号样式。C · 仪器面板里现在能看见第 5 张穿着拉丝钢 + Kodak 红 + 滚花金属药丸 thumb 的仪器卡了。
+**film-35 升级为可调电影胶片 · 仪器面板第 5 台** —— Phase 7 of the per-frame instrument language（docs/frame-instruments-rev3.html）。把 film-35 相框从「4 个 hardcoded 常量」变成「4 根真旋钮」——齿孔密度、胶片颗粒、DX 边印开关、帧号样式。C · 仪器面板里现在能看见第 5 张穿着拉丝钢 + Kodak 红 + 滚花金属药丸 thumb 的仪器卡了。
 
 ### 🎞️ film-35 · 4 根新旋钮
 
@@ -842,7 +853,7 @@ C · 仪器面板里的新成员，**拉丝钢顶板**：125° 五段渐变（�
 
 ## 1.4.0 · 2026-05-29
 
-**C · 仪器面板 顶层化 · gallery-white 升级为可调 passe-partout** —— Phase 4+5 of the per-frame instrument design language（见 [docs/frame-instruments-rev3.html](../docs/frame-instruments-rev3.html)）。1.3.x 把 frosted-noir / torn / film-mf 三台仪器穿上了物质外壳，但它们还藏在 B · Frame 底部的折叠抽屉里；这一版把整套 Advanced 升级为 workshop 顶层的「C · 仪器面板」section——永远可见、跟着相框切换、不用展开任何东西。同时把 gallery-white 从"4 个 hardcoded 常量"变成"4 根真旋钮"。
+**C · 仪器面板 顶层化 · gallery-white 升级为可调 passe-partout** —— Phase 4+5 of the per-frame instrument design language（见 docs/frame-instruments-rev3.html）。1.3.x 把 frosted-noir / torn / film-mf 三台仪器穿上了物质外壳，但它们还藏在 B · Frame 底部的折叠抽屉里；这一版把整套 Advanced 升级为 workshop 顶层的「C · 仪器面板」section——永远可见、跟着相框切换、不用展开任何东西。同时把 gallery-white 从"4 个 hardcoded 常量"变成"4 根真旋钮"。
 
 ### 🎛️ 顶层化 · C · 仪器面板
 
@@ -859,14 +870,14 @@ C · 仪器面板里的新成员，**拉丝钢顶板**：125° 五段渐变（�
 ### 🔧 实现注释
 
 - `frames/gallery-white.js` 的 decorate hook 重写为读 `args.params.galleryWhite.*` (legacy 调用 fallback 到 hardcoded，smoke 基线不漂)。
-- 所有 cfg key 仍是扁平命名（`galMatWidth` 等）——下一波会把 9 个扁平 key 统一迁到 `cfg.bg.* / cfg.torn.* / cfg.filmMf.* / cfg.galleryWhite.*` 命名空间，并在 frame 文件里声明 cfg schema 让 harness 自动织入（[设计稿 rev.3](../docs/frame-instruments-rev3.html) 章节 03）。
+- 所有 cfg key 仍是扁平命名（`galMatWidth` 等）——下一波会把 9 个扁平 key 统一迁到 `cfg.bg.* / cfg.torn.* / cfg.filmMf.* / cfg.galleryWhite.*` 命名空间，并在 frame 文件里声明 cfg schema 让 harness 自动织入（设计稿 rev.3 章节 03）。
 - service-worker `CACHE_VERSION` 走到 v47。
 
 ---
 
 ## 1.3.1 · 2026-05-29
 
-**相框高级面板 · 全套乐器外壳上线** —— Phase 3 of the per-frame instrument design language（见 [docs/frame-instruments-design.html](../docs/frame-instruments-design.html) rev.2）。1.3.0 给 frosted-noir 落地了 channel-strip 编辑台；这一版把 torn 和 film-mf 的 Advanced 面板也穿上各自的物质外壳，让"打开这个相框的高级设置"在视觉上真的像"打开那台仪器的面板"。
+**相框高级面板 · 全套乐器外壳上线** —— Phase 3 of the per-frame instrument design language（见 docs/frame-instruments-design.html rev.2）。1.3.0 给 frosted-noir 落地了 channel-strip 编辑台；这一版把 torn 和 film-mf 的 Advanced 面板也穿上各自的物质外壳，让"打开这个相框的高级设置"在视觉上真的像"打开那台仪器的面板"。
 
 ### 🎛️ Advanced 面板 · 三个房间
 
@@ -889,7 +900,7 @@ C · 仪器面板里的新成员，**拉丝钢顶板**：125° 五段渐变（�
 
 ## 1.3.0 · 2026-05-29
 
-**每个相框是一台仪器** —— Phase 2 of the per-frame instrument design language (see [docs/frame-instruments-design.html](../docs/frame-instruments-design.html)). 把 frosted-noir 的"高级 · 毛玻璃参数"区从 3 根松散的 slider 改造成 **5 路 channel-strip 编辑台**，同时把两个一直 hardcoded 在渲染管线里的参数（压暗 · 颗粒）作为真正的旋钮升上来给用户掌控。
+**每个相框是一台仪器** —— Phase 2 of the per-frame instrument design language (see docs/frame-instruments-design.html). 把 frosted-noir 的"高级 · 毛玻璃参数"区从 3 根松散的 slider 改造成 **5 路 channel-strip 编辑台**，同时把两个一直 hardcoded 在渲染管线里的参数（压暗 · 颗粒）作为真正的旋钮升上来给用户掌控。
 
 ### 🎛️ frosted-noir · 5 通道控制台
 
@@ -900,7 +911,7 @@ C · 仪器面板里的新成员，**拉丝钢顶板**：125° 五段渐变（�
 
 ### 📚 设计文档
 
-- [docs/frame-instruments-design.html](../docs/frame-instruments-design.html)（rev.2）—— 7 个相框的"乐器面板"完整设计语言提案：每台仪器有自己的 thumb 造型 / track 纹理（钢制药丸 / 奶油塑料 / 牛皮纸 / 黄铜旋钮），底层机制全部统一为横向滑块。本版落地的是第一台 frosted-noir，余下 6 台按熟悉度依次跟进。
+- docs/frame-instruments-design.html（rev.2）—— 7 个相框的"乐器面板"完整设计语言提案：每台仪器有自己的 thumb 造型 / track 纹理（钢制药丸 / 奶油塑料 / 牛皮纸 / 黄铜旋钮），底层机制全部统一为横向滑块。本版落地的是第一台 frosted-noir，余下 6 台按熟悉度依次跟进。
 
 ---
 
@@ -1015,7 +1026,7 @@ C · 仪器面板里的新成员，**拉丝钢顶板**：125° 五段渐变（�
 之前的 README 是给早期使用者看的"功能清单"，1.0 改成给 GitHub 路过者 30 秒决定"试 / 不试 / 收藏"的产品页：
 
 - **新增 `LICENSE` 文件 · MIT 协议**，README 同时列出第三方资产各自的 license（Inter / 品牌 logo / 各 vendored 库），让 fork / 借鉴的人能一眼判断边界
-- **新增 5 张精选相框样张**到 [`data/samples/`](data/samples/)（`film-mf` / `slide-mount` / `film-35` / `torn` / `frosted-noir`），README 顶部一整排陈列；每张同时有 720px `*_preview.jpg` 缩略图给 README 内嵌
+- **新增 5 张精选相框样张**到 [`data/samples/`](../data/samples/)（`film-mf` / `slide-mount` / `film-35` / `torn` / `frosted-noir`），README 顶部一整排陈列；每张同时有 720px `*_preview.jpg` 缩略图给 README 内嵌
 - **新增 6 张应用 UI 截图**到 `docs/screenshots/`（桌面主界面 / LOOK picker / 工作台 / 裁剪 modal + 移动主界面 / 移动 LOOK picker bottom sheet），README 「Screenshots」分区陈列
 - **README 双语**重写：英文版作为 canonical，中文版逐节镜像；badges 加 `release-1.0.0` / `license-MIT` 两条
 - **部署章节**里的"阿里云 OSS 国内镜像配置"折叠进 `<details>` —— 给真要部署到国内的访客留全步骤，但不再占首屏

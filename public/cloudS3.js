@@ -157,13 +157,14 @@
   }
 
   // Normalize a config object: trim every string, prune empty extras. Used both
-  // for save-to-localStorage and for building share codes.
+  // for save-to-localStorage and for building share codes. Before 2.0 a region
+  // typed as "oss-cn-hangzhou" gave an address with "oss-" twice.
   function normalizeConfig(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const out = {
       v: 1,
       provider: raw.provider || 'aws',
-      endpoint: (raw.endpoint || '').trim(),
+      endpoint: (raw.endpoint || '').trim().replace('.oss-oss-', '.oss-'),
       region: (raw.region || '').trim(),
       bucket: (raw.bucket || '').trim(),
       prefix: (raw.prefix || '').trim().replace(/^\/+|\/+$/g, ''),

@@ -56,10 +56,11 @@ const VERSIONED = [
   'ui/stage-crop.js',
   'ui/stage-seal.js',
   'app.js',
-  'worker.js'
+  'worker.js',
+  'CHANGELOG.md'
 ];
 const PRECACHE = [
-  './', 'index.html', 'logo.svg', 'manifest.json', 'CHANGELOG.md',
+  './', 'index.html', 'logo.svg', 'manifest.json',
   ...VERSIONED.map((f) => `${f}?v=${VERSION}`)
 ];
 

@@ -32,12 +32,11 @@
 
   // Photos from different folders, or IMG_1.HEIC next to IMG_1.JPG, map to the
   // same output name; without a suffix the later one replaces the earlier in
-  // the ZIP. Case-insensitive, like the disks it gets unpacked onto.
-  function uniqueName(name, taken) {
-    const dot = name.lastIndexOf('.');
+  // the ZIP, and in the cloud.
+  function freeName(name, isTaken) {
+    const [, base, ext] = name.match(/^(.+?)(\.[^.]*)?$/);
     let out = name;
-    for (let n = 2; taken.has(out.toLowerCase()); n++) out = `${name.slice(0, dot)}_${n}${name.slice(dot)}`;
-    taken.add(out.toLowerCase());
+    for (let n = 2; isTaken(out); n++) out = `${base}_${n}${ext || ''}`;
     return out;
   }
 
@@ -222,8 +221,12 @@
     const taken = new Set();
     results.forEach((r, i) => {
       const e = entries[i];
-      if (r.ok) files.push(toFile(r.blob, uniqueName(outName(e.file, e.cfg.format), taken)));
-      else errors.push(`${e.file.name}: ${r.error}`);
+      if (r.ok) {
+        // Case-insensitive, like the disks it gets unpacked onto.
+        const name = freeName(outName(e.file, e.cfg.format), (n) => taken.has(n.toLowerCase()));
+        taken.add(name.toLowerCase());
+        files.push(toFile(r.blob, name));
+      } else errors.push(`${e.file.name}: ${r.error}`);
     });
 
     const hasLocation = results.some((r, i) => r.ok && entries[i].hasLocation);
@@ -246,6 +249,7 @@
   window.Exporter = {
     exportSingle,
     exportBatch,
+    freeName,
     // Saves a file as it is; the cloud gallery hands out originals with it.
     downloadBlob: triggerDownload
   };

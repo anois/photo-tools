@@ -7,6 +7,8 @@
  *   pack()                — switch to "packing" stage (indeterminate-ish)
  *   done(errors, hasLocation) — switch to "done" stage; reveal close button
  *   close()               — hide
+ * While it works the dialog stays: Esc and Back would leave the user without
+ * a sign that anything is still going on.
  *
  * Strings come from window.I18N so the modal follows the active locale.
  * We track which "stage" we're in so a locale flip mid-export repaints the
@@ -118,13 +120,18 @@
   }
 
   function close() {
-    if (els.dialog.open) els.dialog.close();
     stage = 'idle';
+    if (els.dialog.open) els.dialog.close();
   }
 
   els.closeBtn.addEventListener('click', close);
-  // Escape key on a <dialog> auto-fires close — handle that to clean up state.
-  els.dialog.addEventListener('close', () => { els.errors.innerHTML = ''; });
+  const isWorking = () => stage === 'render' || stage === 'pack';
+  els.dialog.addEventListener('cancel', (e) => { if (isWorking()) e.preventDefault(); });
+  // Browsers let a second Esc through all the same.
+  els.dialog.addEventListener('close', () => {
+    if (isWorking()) els.dialog.showModal();
+    else els.errors.innerHTML = '';
+  });
 
   // Repaint stage label when the user flips locale mid-export.
   if (window.I18N && typeof window.I18N.onChange === 'function') {
