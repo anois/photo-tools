@@ -320,16 +320,17 @@
   // What each caption style takes at scale 1: `box` is the height it is laid
   // out in, `ink` what it covers of it, `mid` how far the middle of that is
   // below the middle of the box. `fields`: without any of these it is empty.
-  // `rows`: each adds a line. Measured from renders; a new style has to be
-  // added here.
+  // `rows`: each adds a line, where all of its parts between & are there; `row`:
+  // what that adds to `ink` and `mid`. Measured from renders; a new style has to
+  // be added here.
   const SPEC = ['focal', 'aperture', 'shutter', 'iso'];
   const CAPTION_SIZE = {
     'minimal-text': { box: 110, ink: 58, mid: -4,  fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC] },
     'tech-stack':   { box: 110, ink: 88, mid: 4,   fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC] },
     'spec-grid':    { box: 130, ink: 114, mid: 13, fields: ['brand', 'model', ...SPEC] },
-    'spec-rail':    { box: 130, ink: 84, mid: 10,  fields: ['brand', 'model', 'author', ...SPEC] },
-    'brand-logo':   { box: 110, ink: 66, mid: -1,  fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC], rows: ['lens|date', 'author', 'gps'] },
-    'brand-right':  { box: 110, ink: 64, mid: 1,   fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC] },
+    'spec-rail':    { box: 130, ink: 100, mid: 5,  fields: ['brand', 'model', 'author', ...SPEC] },
+    'brand-logo':   { box: 110, ink: 66, mid: -1,  fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC], rows: ['lens|date', 'author', 'gps'], row: [32, 10] },
+    'brand-right':  { box: 110, ink: 64, mid: 1,   fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC], rows: ['model&lens|date|gps|author'], row: [20, 10] },
     wordmark:       { box: 110, ink: 64, mid: -4,  fields: ['brand', 'date', 'author'] },
     headline:       { box: 110, ink: 78, mid: 0,   fields: ['brand', 'date', 'gps', 'author', ...SPEC] },
     'date-lens':    { box: 110, ink: 54, mid: 13,  fields: ['date', 'lens', 'author', 'flash'] },
@@ -344,8 +345,9 @@
     const size = CAPTION_SIZE[cfg.template] || CAPTION_SIZE['minimal-text'];
     const has = function (f) { return on(cfg.showFields, f) && (!exif || !!exif[FIELD_EXIF[f]]); };
     if (resolveFrame(cfg.frame).noCaption || !size.fields.some(has)) return null;
-    const rows = (size.rows || []).filter(function (r) { return r.split('|').some(has); }).length;
-    return { box: size.box, ink: size.ink + 32 * rows, mid: size.mid + 10 * rows };
+    const [ink, mid] = size.row || [0, 0];
+    const rows = (size.rows || []).filter(function (r) { return r.split('&').every(function (part) { return part.split('|').some(has); }); }).length;
+    return { box: size.box, ink: size.ink + ink * rows, mid: size.mid + mid * rows };
   }
   // The side the caption stands on; null on the photo, or without a caption.
   function captionSideOf(cfg, size) {
@@ -1170,6 +1172,22 @@
     return n * sizePx * widthPerEm + Math.max(0, n - 1) * letterSpacing;
   }
 
+  // With `fit` the true width of the text as it is drawn, in hundredths of an em
+  // from Inter Regular, for ASCII from the space on. The estimate above is too
+  // small for most texts, so boxes and what follows a text ran into it; with a
+  // fixed ratio it stays, because older pictures must not change.
+  const INTER_WIDTHS = '2829476364986430363650662946293663416162655962576262293066666651976965737260597574275767579075766476646465746999686863363636474632566157615837615924245524885960616138533359568255565543334366';
+  function interWidth(text, sizePx, weight, letterSpacing) {
+    const drawn = String(text).replace(/ +/g, ' ').replace(/^ | $/g, '');
+    let em = 0;
+    for (const ch of drawn.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) {
+      const code = ch === '\u00a0' || ch === '·' ? 32 : ch.codePointAt(0), at = 2 * (code - 32);
+      em += code > 0x2e80 ? 100 : Number(INTER_WIDTHS.slice(at, at + 2)) || 60;
+    }
+    return em / 100 * sizePx * (weight >= 600 ? 1.03 : 1) + Math.max(0, drawn.length - 1) * (letterSpacing || 0);
+  }
+  function textWidthFor(layout) { return layout.fit ? interWidth : estimateTextWidth; }
+
   function on(show, key) { return !show || show[key] !== false; }
 
   // Lightning-bolt glyph used for the optional "flash fired" indicator.
@@ -1225,7 +1243,7 @@
     const labelLetterSpacing = opts.labelLetterSpacing != null ? opts.labelLetterSpacing : 1;
 
     const valueText = String(value == null ? '' : value);
-    const valueW = estimateTextWidth(valueText, valuePx, valueWeight, 0);
+    const valueW = (opts.textWidth || estimateTextWidth)(valueText, valuePx, valueWeight, 0);
     const boxW = Math.max(Math.round(valueW + padX * 2), minBoxW);
     const boxH = Math.round(valuePx + padY * 2);
     const boxX = Math.round(x - boxW / 2);
@@ -1271,7 +1289,7 @@
     const gap = Math.round(10 * scale);
     const fill = resolveLogoFill(entry.brandColor, args.textStyle);
     const probe = logoInlineSvg(logoKey, args.logosMap, { x: 0, y: 0, height: logoH, fillColor: fill, textStyle: args.textStyle });
-    const textW = lens ? estimateTextWidth(lens, textSize, args.textWeight || 400, ls) : 0;
+    const textW = lens ? (args.textWidth || estimateTextWidth)(lens, textSize, args.textWeight || 400, ls) : 0;
     const totalW = probe.width + (lens ? gap + textW : 0);
     const startX = Math.round(cx - totalW / 2);
     const logoY = Math.round(y - textSize * 0.9);
@@ -1286,6 +1304,7 @@
   // ======================================================================
 
   function tMinimalText(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const brandLogoKey = on(show, 'brand') ? brandToLogoKey(exif.make, opts.logos || {}) : null;
@@ -1326,10 +1345,10 @@
       ? (function () { const entry = opts.logos[brandLogoKey]; return Math.round(brandPx * (entry.vw / entry.vh)); })()
       : 0;
     const sepModelLabel = (showingLogo && modelText) ? (' · ' + modelText) : '';
-    const sepModelW = sepModelLabel ? estimateTextWidth(sepModelLabel, Math.round(metaPx * 0.95), 400, ls) : 0;
+    const sepModelW = sepModelLabel ? textWidth(sepModelLabel, Math.round(metaPx * 0.95), 400, ls) : 0;
     const sepModelGap = sepModelLabel ? Math.round(8 * s) : 0;
-    const brandW = showingLogo ? (logoW + sepModelGap + sepModelW) : estimateTextWidth(brandLabel, brandPx, 600, lsBrand);
-    const paramsW = estimateTextWidth(params, metaPx, 400, ls);
+    const brandW = showingLogo ? (logoW + sepModelGap + sepModelW) : textWidth(brandLabel, brandPx, 600, lsBrand);
+    const paramsW = textWidth(params, metaPx, 400, ls);
     const sep = (showingLogo || brandText || modelText) && params ? gap : 0;
     // Flash glyph hangs off the right of the centered brand+params group so
     // the params line keeps its pre-flash horizontal position. Width gap is
@@ -1358,7 +1377,7 @@
         const mGap = Math.round(8 * s);
         cursor += mGap;
         parts.push('<text x="' + cursor + '" y="' + mainY + '" text-anchor="start" class="model-inline">' + escapeXml(sepLabel) + '</text>');
-        cursor += estimateTextWidth(sepLabel, Math.round(metaPx * 0.95), 400, ls);
+        cursor += textWidth(sepLabel, Math.round(metaPx * 0.95), 400, ls);
       }
     } else if (brandLabel) {
       parts.push('<text x="' + cursor + '" y="' + mainY + '" text-anchor="start" class="brand">' + escapeXml(brandLabel) + '</text>');
@@ -1392,6 +1411,7 @@
   }
 
   function tBrandLogo(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const brandText = (exif.make || '').toString().toUpperCase();
@@ -1448,7 +1468,7 @@
       ? '<text x="' + (cx + gap) + '" y="' + paramsBotY + '" text-anchor="start" class="params2">' + escapeXml(botRight) + '</text>'
       : '';
     if (showFlash) {
-      const botW = botRight ? estimateTextWidth(botRight, paramsSubPx, 400, Math.round(1 * s)) : 0;
+      const botW = botRight ? textWidth(botRight, paramsSubPx, 400, Math.round(1 * s)) : 0;
       const flashX = (cx + gap) + botW + (botRight ? Math.round(paramsSubPx * 0.55) : 0);
       paramsBot += flashGlyphSvg(flashX, paramsBotY, paramsSubPx, colors.meta);
     }
@@ -1465,9 +1485,9 @@
       const lensText = (showLens && exif.lensModel) ? exif.lensModel : '';
       const lensMake = showLens ? exif.lensMake : '';
       if (dateText && (lensText || lensMake)) {
-        const sep = '  •  ';
+        const sep = layout.fit ? '\u00a0•\u00a0' : '  •  ';
         const lsX = Math.round(1 * s);
-        const dateW = estimateTextWidth(dateText + sep, extraPx, 400, lsX);
+        const dateW = textWidth(dateText + sep, extraPx, 400, lsX);
         const lensLogoKey = brandToLogoKey(lensMake, opts.logos);
         const lensLogoH = Math.round(extraPx * 1.15);
         let lensWidth = 0, lensFill = null;
@@ -1477,7 +1497,7 @@
           lensWidth = Math.round(lensLogoH * (lEntry.vw / lEntry.vh));
         }
         const innerGap = lensLogoKey ? Math.round(8 * s) : 0;
-        const lensTextW = estimateTextWidth(lensText, extraPx, 400, lsX);
+        const lensTextW = textWidth(lensText, extraPx, 400, lsX);
         const totalW = dateW + lensWidth + innerGap + lensTextW;
         const startX = cx - totalW / 2;
         let cursor = startX;
@@ -1497,7 +1517,7 @@
           cx: cx, y: extraY, textClass: 'extra',
           textSize: extraPx, textWeight: 400,
           letterSpacing: Math.round(1 * s),
-          textStyle: opts.textStyle, scale: s, logosMap: opts.logos
+          textStyle: opts.textStyle, scale: s, logosMap: opts.logos, textWidth: textWidth
         });
       } else if (dateText) {
         extraSvg = '<text x="' + cx + '" y="' + extraY + '" text-anchor="middle" class="extra">' + escapeXml(dateText) + '</text>';
@@ -1527,6 +1547,7 @@
   }
 
   function tDateLens(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const date = on(show, 'date') ? (exif.date || '') : '';
@@ -1561,7 +1582,7 @@
       // estimator drift is along one axis and never disturbs date centering.
       let out = style + '<text x="' + cx + '" y="' + y + '" text-anchor="middle" class="text">' + escapeXml(date) + '</text>';
       if (showFlash) {
-        const dateW = estimateTextWidth(date, px, 400, ls);
+        const dateW = textWidth(date, px, 400, ls);
         out += flashGlyphSvg(Math.round(cx + dateW / 2 + fGap), y, px, colors.meta);
       }
       return out + authorSvg;
@@ -1572,7 +1593,7 @@
       const inline = renderLensInline({
         lensMake: lensMake, lensModel: lens,
         cx: cx, y: y, textClass: 'text', textSize: px, textWeight: 400,
-        letterSpacing: ls, textStyle: opts.textStyle, scale: s, logosMap: opts.logos
+        letterSpacing: ls, textStyle: opts.textStyle, scale: s, logosMap: opts.logos, textWidth: textWidth
       });
       let flashEl = '';
       if (showFlash) {
@@ -1580,15 +1601,15 @@
         const probeW = lensLogoKeyOnly
           ? Math.round(px * 1.15 * (opts.logos[lensLogoKeyOnly].vw / opts.logos[lensLogoKeyOnly].vh))
           : 0;
-        const lTextW = lens ? estimateTextWidth(lens, px, 400, ls) : 0;
+        const lTextW = lens ? textWidth(lens, px, 400, ls) : 0;
         const lineW = probeW + (lens && lensLogoKeyOnly ? Math.round(10 * s) : 0) + lTextW;
         flashEl = flashGlyphSvg(Math.round(cx + lineW / 2 + fGap), y, px, colors.meta);
       }
       return style + inline + flashEl + authorSvg;
     }
     // date + lens
-    const sep = '  •  ';
-    const dateW = estimateTextWidth(date + sep, px, 400, ls);
+    const sep = layout.fit ? '\u00a0•\u00a0' : '  •  ';
+    const dateW = textWidth(date + sep, px, 400, ls);
     const lensLogoKey = brandToLogoKey(lensMake, opts.logos);
     const lensLogoH = Math.round(px * 1.15);
     let lensWidth = 0, lensFill = null;
@@ -1598,7 +1619,7 @@
       lensWidth = Math.round(lensLogoH * (lEntry.vw / lEntry.vh));
     }
     const innerGap = lensLogoKey ? Math.round(8 * s) : 0;
-    const lensTextW = estimateTextWidth(lens, px, 400, ls);
+    const lensTextW = textWidth(lens, px, 400, ls);
     // Don't include flash in totalW — keep date+lens centered as before, ⚡ hangs off right.
     const totalW = dateW + lensWidth + innerGap + lensTextW;
     const startX = cx - totalW / 2;
@@ -1620,6 +1641,7 @@
 
   // NEW: vertical-stack tech-data look (camera OSD style)
   function tTechStack(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const s = layout.scale || 1;
@@ -1693,7 +1715,7 @@
           const logoFill = resolveLogoFill(logoEntry.brandColor, opts.textStyle);
           const logoLogoH = brandPx;
           const brandW = Math.round(logoLogoH * (logoEntry.vw / logoEntry.vh));
-          const modelW = modelText ? estimateTextWidth(modelText, modelPx, 400, modelLs) : 0;
+          const modelW = modelText ? textWidth(modelText, modelPx, 400, modelLs) : 0;
           const gap = modelW ? brandModelGap : 0;
           const totalW = brandW + gap + modelW;
           const startX = Math.round(cx - totalW / 2);
@@ -1714,7 +1736,7 @@
           const fGap = Math.round(paramsPx * 0.5);
           if (params) {
             const pls = Math.round(1.5 * s);
-            const pW = estimateTextWidth(params, paramsPx, 500, pls);
+            const pW = textWidth(params, paramsPx, 500, pls);
             out += flashGlyphSvg(Math.round(cx + pW / 2 + fGap), y, paramsPx, colors.brand);
           } else {
             // Flash alone on this row: center the glyph itself
@@ -1729,7 +1751,7 @@
             lensMake: exif.lensMake, lensModel: exif.lensModel,
             cx: cx, y: y, textClass: 'ts-extra', textSize: extraPx,
             textWeight: 400, letterSpacing: Math.round(1 * s),
-            textStyle: opts.textStyle, scale: s, logosMap: opts.logos
+            textStyle: opts.textStyle, scale: s, logosMap: opts.logos, textWidth: textWidth
           });
           // Date would go to second row if both — but tech-stack shows inline
           // Append date if also present
@@ -1744,6 +1766,7 @@
 
   // NEW: mirrored minimal — params on the LEFT, brand/logo on the RIGHT
   function tBrandRight(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const s = layout.scale || 1;
@@ -1792,7 +1815,7 @@
     if (showFlash) {
       // Place glyph to the LEFT of the params text, since the right edge is
       // anchored to the divider. Width pre-computed via estimator.
-      const paramsW = params ? estimateTextWidth(params, paramsPx, 500, ls) : 0;
+      const paramsW = params ? textWidth(params, paramsPx, 500, ls) : 0;
       const flashX = (cx - gap) - paramsW - (params ? Math.round(paramsPx * 0.55) : 0) - flashGlyphWidth(paramsPx);
       paramsEl = flashGlyphSvg(flashX, mainY, paramsPx, colors.brand) + paramsEl;
     }
@@ -1818,7 +1841,7 @@
       : '';
 
     const extraEl = extras
-      ? '<text x="' + cx + '" y="' + (mainY + Math.round(34 * s)) + '" text-anchor="middle" class="br-extra">' + escapeXml(extras) + '</text>'
+      ? '<text x="' + cx + '" y="' + (mainY + Math.round((layout.fit && modelText ? 54 : 34) * s)) + '" text-anchor="middle" class="br-extra">' + escapeXml(extras) + '</text>'
       : '';
 
     return style + paramsEl + divider + brandEl + modelEl + extraEl;
@@ -2066,6 +2089,7 @@
   // and layout.H is the strip's narrow dimension. We lay capsules out
   // along layout.W with the brand row anchored at one end.
   function tSpecRail(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const s = layout.scale || 1;
@@ -2092,7 +2116,7 @@
     const minBoxW = Math.round(valuePx * 3.0);
     const boxOpts = {
       valuePx: valuePx, labelPx: labelPx, padX: padX, padY: padY, radius: radius,
-      labelGap: labelGap, stroke: stroke, minBoxW: minBoxW,
+      labelGap: labelGap, stroke: stroke, minBoxW: minBoxW, textWidth: textWidth,
       valueColor: colors.brand, labelColor: colors.meta, strokeColor: colors.accent,
       labelLetterSpacing: Math.max(1, Math.round(labelPx * 0.08))
     };
@@ -2100,8 +2124,10 @@
     // Capsules occupy the upper portion of the strip; brand sits below.
     // 0.40 / 0.78 of layout.H is a nice 60/40 split that mirrors the
     // Leica reference's "spec stack on top, brand at bottom" rhythm.
-    const capsulesCY = Math.round(H * 0.40);
-    const brandY     = Math.round(H * 0.78);
+    // With `fit` there is room for the brand and the line below it to stand apart.
+    const fit = !!layout.fit;
+    const capsulesCY = Math.round(H * (fit ? 0.30 : 0.40));
+    const brandY     = Math.round(H * (fit ? 0.79 : 0.78));
 
     // Distribute capsules along layout.W with breathing margins.
     let out = '<style>' + fontFaceCss + '</style>';
@@ -2130,7 +2156,7 @@
       const logoW = Math.round(logoH * (entry.vw / entry.vh));
       const fill = resolveLogoFill(entry.brandColor, opts.textStyle);
       brandBlock = logoInlineSvg(brandLogoKey, opts.logos, {
-        x: Math.round(cx - logoW / 2), y: Math.round(brandY - logoH * 0.78), height: logoH,
+        x: Math.round(cx - logoW / 2), y: Math.round(brandY - logoH * (fit ? 1 : 0.78)), height: logoH,
         fillColor: fill, textStyle: opts.textStyle
       }).svg;
     } else if (brandText) {
@@ -2143,7 +2169,7 @@
     if (modelText) metaLine = modelText;
     if (author) metaLine = metaLine ? metaLine + '   ·   © ' + author : '© ' + author;
     if (metaLine) {
-      const metaY = brandY + Math.round(brandPx * 0.65);
+      const metaY = brandY + Math.round(brandPx * (fit ? 0.7 : 0.65));
       brandBlock += '<text x="' + cx + '" y="' + metaY + '" text-anchor="middle" ' +
         'style="font:400 ' + modelPx + 'px \'Inter\',sans-serif;fill:' + colors.meta +
         ';letter-spacing:' + modelLs + 'px;text-transform:uppercase;">' +
@@ -2156,6 +2182,7 @@
   // Top row: brand wordmark/logo + thin divider + model; bottom row: 4 spec
   // capsules spread evenly. Designed for `placement: 'bottom'`.
   function tSpecGrid(exif, layout, fontFaceCss, opts) {
+    const textWidth = textWidthFor(layout);
     const colors = captionColors(opts.textStyle);
     const show = opts.showFields;
     const s = layout.scale || 1;
@@ -2194,10 +2221,10 @@
         fillColor: fill, textStyle: opts.textStyle
       });
     } else if (brandText) {
-      brandWidth = Math.round(estimateTextWidth(brandText, brandPx, 600, Math.round(brandPx * 0.06)));
+      brandWidth = Math.round(textWidth(brandText, brandPx, 600, Math.round(brandPx * 0.06)));
     }
     const modelW = modelText
-      ? Math.round(estimateTextWidth(modelText, modelPx, 400, Math.round(modelPx * 0.10)))
+      ? Math.round(textWidth(modelText, modelPx, 400, Math.round(modelPx * 0.10)))
       : 0;
     const dividerW = (brandWidth && modelW) ? Math.round(20 * s) : 0;
     const totalW = brandWidth + (dividerW ? dividerW * 2 + Math.max(1, Math.round(1 * s)) : 0) + modelW;
@@ -2244,7 +2271,7 @@
       padX: Math.round(12 * s), padY: Math.round(6 * s),
       radius: Math.round(6 * s), labelGap: Math.round(6 * s),
       stroke: Math.max(1, 1.1 * (layout.outputPx || s)),
-      minBoxW: Math.round(valuePx * 2.6),
+      minBoxW: Math.round(valuePx * 2.6), textWidth: textWidth,
       valueColor: colors.brand, labelColor: colors.meta, strokeColor: colors.accent,
       labelLetterSpacing: Math.max(1, Math.round(labelPx * 0.08))
     };
@@ -2551,6 +2578,7 @@
   //   'wordmark'    — large uppercase brand name, no logo (channels the
   //                   retired kodak-pro frame's identity onto any frame)
   function buildTopBadgeSvg(exif, layout, opts) {
+    const textWidth = textWidthFor(layout);
     const tt = opts && opts.topTemplate;
     const s = layout.scale || 1;
     const fgL = layout.fgLeft, fgT = layout.fgTop, fgW = layout.fgW;
@@ -2571,9 +2599,8 @@
     const logoFill = logoEntry ? resolveLogoFill(logoEntry.brandColor, opts.textStyle) : colors.brand;
 
     // Sizing: badge height target = min(36 base-px, 50% of the room).
-    // The lower bound (14 base-px) keeps text legible on very tight frames.
     const baseBadgeH = Math.min(36, ((to - from) / s) * 0.5);
-    const badgeH = Math.max(14, Math.round(baseBadgeH * s));
+    const badgeH = Math.round(baseBadgeH * s);
     const textPx = Math.round(badgeH * 0.62);
     const sepGap = Math.round(textPx * 0.5);
     const cx = fgL + Math.round(fgW / 2);
@@ -2591,7 +2618,7 @@
         const probe = logoInlineSvg(logoKey, logos, { x: 0, y: 0, height: badgeH, fillColor: logoFill, textStyle: opts.textStyle });
         pieces.push({ kind: 'logo', width: probe.width });
       } else if (make) {
-        const w = estimateTextWidth(make.toUpperCase(), textPx, 600, Math.round(2 * s));
+        const w = textWidth(make.toUpperCase(), textPx, 600, Math.round(2 * s));
         pieces.push({ kind: 'text', text: make.toUpperCase(), cls: 'tb-brand', width: w });
       }
     }
@@ -2599,10 +2626,10 @@
       if (!model) return;
       // Sep dot then model text, both at textPx
       pieces.push({ kind: 'spacer', width: sepGap });
-      const sepW = estimateTextWidth('·', textPx, 400, 0);
+      const sepW = textWidth('·', textPx, 400, 0);
       pieces.push({ kind: 'text', text: '·', cls: 'tb-sep', width: sepW });
       pieces.push({ kind: 'spacer', width: sepGap });
-      const w = estimateTextWidth(model, textPx, 500, 0);
+      const w = textWidth(model, textPx, 500, 0);
       pieces.push({ kind: 'text', text: model, cls: 'tb-model', width: w });
     }
 
@@ -2617,7 +2644,7 @@
       if (make) {
         const bigPx = Math.round(badgeH * 0.85);
         const bigLs = Math.round(3 * s);
-        const w = estimateTextWidth(make.toUpperCase(), bigPx, 700, bigLs);
+        const w = textWidth(make.toUpperCase(), bigPx, 700, bigLs);
         pieces.push({ kind: 'text', text: make.toUpperCase(), cls: 'tb-wordmark', width: w, size: bigPx, ls: bigLs });
       }
     } else {

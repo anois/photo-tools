@@ -229,6 +229,20 @@ globalThis.T = {
     }
     out.push(['every caption stays in its margin', text]);
 
+    const into = [];
+    for (const template of TEMPLATES) for (const info of [EXIF, { ...EXIF, Make: 'Pentacon', ExposureTime: 1 / 8000 }]) {
+      const cfg = cfgOf({ frame: 'gallery-white', template, showFields: ALL_FIELDS });
+      for (const pair of await app.captionOverlaps(sizes[0], cfg, app.normalizeExif(info))) into.push(`${template}: ${pair}`);
+    }
+    out.push(['no part of a caption is drawn into another', into]);
+
+    const badges = [];
+    for (const aspect of ['fit', '3:4']) for (const topTemplate of ['brand-only', 'wordmark']) for (const paddingTop of [40, 180]) {
+      const [small, rest, full] = await Promise.all([0.2, 0.5, 1].map((k) => app.badgeHeight(sizes[1], cfgOf({ aspect, topTemplate, paddingTop }), exif, k)));
+      if (Math.abs(small - full) > 6 || Math.abs(rest - full) > 3) badges.push(`${aspect} ${topTemplate} ${paddingTop}: ${small}, ${rest}, ${full}`);
+    }
+    out.push(['a badge is as large while dragging as in the export', badges]);
+
     const large = [], max = 66e6;
     for (const frame of FRAMES) for (const { width, height } of [...sizes, { width: 10000, height: 1000 }]) for (const quality of ['standard', 'high', 'original']) {
       const size = { width: width * 1.2, height: height * 1.2 }, cfg = cfgOf({ frame, paddingTop: 600, paddingRight: 600, paddingBottom: 600, paddingLeft: 600 });

@@ -81,6 +81,26 @@ export function adapt(win) {
   const fire = (e, Type, name) => e.dispatchEvent(new win[Type](name, { bubbles: true }));
   const press = (sel) => { const e = at(sel); fire(e, 'PointerEvent', 'pointerdown'); fire(e, 'PointerEvent', 'pointerup'); e.click(); };
   const set = (e, value) => { e.value = value; fire(e, 'Event', 'input'); };
+  function captionOf(size, cfg, normExif) {
+    const frame = R().FRAMES[cfg.frame], { layout } = R().buildLayout(size, cfg, { customScale: 0.5, normExif });
+    return { frame, layout, svg: R().buildCaptionSvg(normExif, layout, { ...cfg, ...assets, textStyle: frame.textStyle }) };
+  }
+  // The box around what an SVG paints; null when that is nothing.
+  async function inkOf(svg, W, H) {
+    const img = new win.Image();
+    img.src = win.URL.createObjectURL(new win.Blob([svg], { type: 'image/svg+xml' }));
+    await img.decode();
+    const g = new win.OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    win.URL.revokeObjectURL(img.src);
+    const { data } = g.getImageData(0, 0, W, H);
+    let [left, top, right, bottom] = [W, H, 0, 0];
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 24) {
+      const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
+      left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+    }
+    return right ? { left, top, right, bottom } : null;
+  }
   function drag(sel, values) {
     const e = at(sel);
     fire(e, 'PointerEvent', 'pointerdown');
@@ -137,28 +157,41 @@ export function adapt(win) {
     // By how much the text of the caption leaves the place it has in its margin
     // or the paper, in base px. Infinity when nothing is drawn.
     async captionOut(size, cfg, normExif) {
-      const frame = R().FRAMES[cfg.frame], { layout } = R().buildLayout(size, cfg, { customScale: 0.5, normExif });
+      const { frame, layout, svg } = captionOf(size, cfg, normExif);
       const { canvas: { W, H }, fgLeft, fgTop, fgW, fgH, scale } = layout, { placement } = layout.caption;
       if (placement !== (cfg.captionSide || 'bottom')) return `is at ${placement}`;
-      const img = new win.Image();
-      img.src = win.URL.createObjectURL(new win.Blob([R().buildCaptionSvg(normExif, layout, { ...cfg, ...assets, textStyle: frame.textStyle })], { type: 'image/svg+xml' }));
-      await img.decode();
-      const g = new win.OffscreenCanvas(W, H).getContext('2d');
-      g.drawImage(img, 0, 0);
-      win.URL.revokeObjectURL(img.src);
-      const { data } = g.getImageData(0, 0, W, H);
-      let [left, top, right, bottom] = [W, H, 0, 0];
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 24) {
-        const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
-        left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
-      }
-      if (!right) return Infinity;
+      const ink = await inkOf(svg, W, H);
+      if (!ink) return Infinity;
       const [inner, outer] = (frame.fit?.band?.(placement, cfg) || [0, 0]).map((v) => v * scale);
       const room = { left: 0, top: 0, right: W, bottom: H, ...{
         top: { top: outer, bottom: fgTop - inner }, bottom: { top: fgTop + fgH + inner, bottom: H - outer },
         left: { left: outer, right: fgLeft - inner }, right: { left: fgLeft + fgW + inner, right: W - outer }
       }[placement] };
-      return Math.max(0, room.left - left, room.top - top, right - room.right, bottom - room.bottom) / scale;
+      return Math.max(0, room.left - ink.left, room.top - ink.top, ink.right - room.right, ink.bottom - room.bottom) / scale;
+    },
+    async badgeHeight(size, cfg, normExif, customScale) {
+      const { layout } = R().buildLayout(size, cfg, { customScale, normExif }), { W, H } = layout.canvas;
+      const ink = await inkOf(R().buildTopBadgeSvg(normExif, layout, { ...cfg, ...assets, textStyle: 'dark' }), W, H);
+      return (ink.bottom - ink.top) / layout.scale;
+    },
+    // Of a caption at the bottom: the parts that are drawn into each other,
+    // except for a value that is in its box, with some air.
+    async captionOverlaps(size, cfg, normExif) {
+      const { layout, svg } = captionOf(size, cfg, normExif), { W, H } = layout.canvas;
+      const doc = new win.DOMParser().parseFromString(svg, 'image/svg+xml'), KINDS = 'text, rect, line, svg svg';
+      const parts = [...doc.querySelectorAll(KINDS)].filter((el) => !el.parentElement.closest('svg svg, text, defs'));
+      const inks = [];
+      for (const [i, el] of parts.entries()) {
+        const copy = doc.cloneNode(true);
+        [...copy.querySelectorAll(KINDS)].filter((x) => !x.parentElement.closest('svg svg, text, defs')).forEach((x, k) => { if (k !== i) x.remove(); });
+        inks.push({ name: el.textContent.trim() || el.localName, box: el.localName === 'rect', ...await inkOf(new win.XMLSerializer().serializeToString(copy), W, H) });
+      }
+      const within = (a, b) => b.box && a.left >= b.left + 3 && a.right <= b.right - 3 && a.top >= b.top && a.bottom <= b.bottom, out = [];
+      inks.forEach((a, i) => inks.slice(i + 1).forEach((b) => {
+        const by = Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        if (by > 0 && !within(a, b) && !within(b, a)) out.push(`${a.name} / ${b.name}`);
+      }));
+      return out;
     },
     renderFinal: (job) => win.ClientRender.renderFinal({ ...job, ...assets, format: job.cfg.format, quality: job.cfg.quality }),
 

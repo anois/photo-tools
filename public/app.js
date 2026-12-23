@@ -1467,14 +1467,16 @@ function removeFiles(list) {
 }
 
 // What a new photo starts with: the settings of the shown one, or of the draft
-// while there is none, without what belongs to that one photo. Its ratio is the
-// one chosen last, which the shown photo need not have. A side of the margins
-// stays only if it came with a look.
+// while there is none, without what belongs to that one photo. A ratio pressed
+// last counts, which the shown photo need not have; one that came with a look
+// for other photos does not. A side of the margins stays only if it came with
+// a look.
 function cfgForNewPhoto() {
   const f = state.files[state.activeIdx];
-  const cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: null, crop: null, rotation: 0, aspect: state.draftCfg.aspect };
+  const cfg = { ...cloneCfg(activeCfg()), exifOverride: {}, collage: null, crop: null, rotation: 0 };
+  if (state.draftCfg.aspect !== state.draftLook?.baseline.aspect) cfg.aspect = state.draftCfg.aspect;
   if (f) for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
-    if (cfg[k] !== f.look.baseline?.[k]) cfg[k] = f.look.given[k];
+    if (cfg[k] !== null && cfg[k] !== f.look.baseline?.[k]) cfg[k] = f.look.given[k];
   }
   return cfg;
 }
@@ -1777,7 +1779,7 @@ function writeRatio(token) {
   paintTiles();
   if (state.files.some((f) => f.cfg.aspect !== token)) {
     setStatus('status.ratioOnlyHere', null, null, { key: 'frame.ratioToAll', vars: { n: state.files.length }, run: () => ratioToAll(token) });
-  }
+  } else TOAST.takeBack('status.ratioOnlyHere');
 }
 // To every photo, also to those edited on their own. It counts as given to all
 // of them together, so none leaves the group or joins it by this.
@@ -3635,6 +3637,7 @@ function resetActivePhoto() {
   const active = state.files[state.activeIdx];
   const { customLogo, customBg } = cfg;
   Object.assign(cfg, startCfg(cfg.frame), { customLogo, customBg });
+  state.draftCfg.aspect = cfg.aspect;   // else the next photo gets the ratio of the look
   if (active) { active.partnerFiles = []; active.look = { given: captureLookBaseline(cfg) }; }
   else state.draftLook = null;
   frameMemory.delete(active || state);

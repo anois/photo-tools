@@ -94,7 +94,7 @@ When iterating on this project:
 
 8. **Delete aggressively.** Don't leave commented-out alternatives or "in case we need it" stubs. Prefer lean code over optionality.
 
-9. **Good-enough over precise.** The approximate text-width estimator is fine for centering; don't swap it for a font-metrics library unless a misalignment is visually reported.
+9. **Good-enough over precise.** The small table of letter widths in render.js (`interWidth()`) is enough for placing text; no font-metrics library.
 
 10. **Don't auto-revert explicit user choices.** If the user says "use Wikimedia logos in original colors", don't switch to monochrome "for consistency" later.
 
@@ -392,7 +392,7 @@ A line with the brand in the margin above the photo, independent of the caption 
 | `'brand-only'` | logo SVG alone |
 | `'wordmark'` | oversized uppercase brand name, no logo (channels the retired `kodak-pro` aesthetic onto any frame) |
 
-`R.buildTopBadgeSvg(exif, layout, opts)` returns an SVG as large as the canvas, drawn **before** `decorate`, so a frame with a pattern at the top (film-35) paints over it. It hides itself when the top margin is below ~30 base-px. `R.badgeShows(topTemplate, exif)` is the one rule for whether there is anything to write.
+`R.buildTopBadgeSvg(exif, layout, opts)` returns an SVG as large as the canvas, drawn **before** `decorate`, so a frame with a pattern at the top (film-35) paints over it. It hides itself when the top margin is below ~30 base-px. Its height has no lower limit in canvas px: one of 14 px made it too large in the preview and larger still while dragging (`main` before 2.2 has it, so golden draws the badge cases at 0.5). `R.badgeShows(topTemplate, exif)` is the one rule for whether there is anything to write.
 
 Its buttons are in the Caption tab. In LOOK_KEYS; a change of frame sets `'none'`.
 
@@ -427,7 +427,8 @@ Templates (in the interface: caption styles) come in 4 families, by the role the
 **Add a template**:
 1. Write a function inside `public/shared/render.js` and register it in the `TEMPLATES` map.
 2. Add its name to `TEMPLATES` in `public/app.js`, which builds the tiles, and `caption.templates.<name>` to both locales in `public/i18n.js`. If its lines don't fit below the photo in a frame, add it to `TIGHT_TEMPLATES`.
-3. Measure it and add it to `CAPTION_SIZE` in `public/shared/render.js`: height, middle and the fields it writes. `npm run test:parity -- --only paper` tells whether it stays in its margin.
+3. Measure it and add it to `CAPTION_SIZE` in `public/shared/render.js`: height, middle and the fields it writes. `npm run test:parity -- --only paper` tells whether it stays in its margin and whether two parts of it are drawn into each other.
+4. Work out widths with `textWidthFor(layout)`, never with `estimateTextWidth()` directly: with `fit` that is the true width in Inter, with a fixed ratio the old estimate, which is up to a quarter too small but has to stay, because older pictures must not change.
 
 ### Sticker (`cfg.customLogo`, `public/shared/render.js → customLogoRect`, v2 since 1.11.0)
 
@@ -723,7 +724,7 @@ A field that does nothing usually misses one of #5 to #7, or #8 if its control i
 
 - Switching the active photo re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`.
 - Changing a control writes to `activeCfg()` only. The sticker and the background image are the exceptions: they are the same everywhere.
-- **New photos** (`cfgForNewPhoto()`) take the look of the shown photo, but nothing that was done to that photo alone: no crop, rotation, collage or typed photo info, and no margin of a single side that was set by hand. A side that came with a look stays, that is, one that equals `look.baseline` or `look.given`. The ratio is the one chosen last (`state.draftCfg.aspect`), not the shown photo's. `given` is taken from the new cfg, or the photo would count as edited from the start.
+- **New photos** (`cfgForNewPhoto()`) take the look of the shown photo, but nothing that was done to that photo alone: no crop, rotation, collage or typed photo info, and no margin of a single side that was set by hand. A side that came with a look stays, that is, one that equals `look.baseline` or `look.given`. The ratio is the one pressed last (`state.draftCfg.aspect`), not the shown photo's. If the draft has its ratio from a look, the shown photo's counts: a new photo named after one look must not have the ratio of another. A reset puts the draft back to the remembered ratio. `given` is taken from the new cfg, or the photo would count as edited from the start.
 - **The ratio is remembered** (`state.ratio`, `localStorage['phototools.ratio']`; missing or no ratio at all means `fit`). Only `writeRatio()`, that is, a press on the row or a typed ratio, does that. Looks, links and copying don't. The history carries `state.ratio` along, so undo takes the memory back too. `startCfg()` = `lookDefaults()` + that ratio is what the first photo and a reset photo get.
 - After a ratio was chosen while other photos have another one, the message offers `ratioToAll()`. It writes only `aspect`, to every photo, and also into each `look.given`: the photo then neither counts as edited nor as unedited because of it.
 

@@ -102,6 +102,7 @@
         own.click();
         return true;
       },
+      takeBack(key) { if (message?.key === key) hide(); },   // it is no longer true
       settle() { drop(); if (message?.mode === 'busy') hide(); },
       // With another step on top, the buttons would act on something else.
       stepsChanged() {
