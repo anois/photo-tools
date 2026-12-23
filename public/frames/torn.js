@@ -51,8 +51,10 @@
   function seedFor(x, y, layout, t) {
     const cw = Math.max(1, (layout.canvas && layout.canvas.W) || 1);
     const ch = Math.max(1, (layout.canvas && layout.canvas.H) || 1);
-    const relX = Math.round((x / cw) * 32);
-    const relY = Math.round((y / ch) * 32);
+    // On paper that follows the photo: by the place in the photo, so that
+    // pulling a margin does not tear the edge anew.
+    const relX = Math.round((layout.fit ? (x - layout.fgLeft) / layout.fgW : x / cw) * 32);
+    const relY = Math.round((layout.fit ? (y - layout.fgTop) / layout.fgH : y / ch) * 32);
     return (
       (relX * 73856093) ^
       (relY * 19349663) ^
@@ -162,13 +164,13 @@
     // Torn-paper procedural defaults. cfg.tornJitter / tornStep /
     // tornEdgeOpacity (when present) win over these via R.resolveRenderParams,
     // exposing the same DIY-knob pattern frosted's bgBlur/Brightness/
-    // Saturation use. Surfaced in the workshop's ◉ Instrument tool · torn card.
+    // Saturation use. Set in the frame's card on the Edit page.
     torn: { jitter: 6, step: 7, edgeOpacity: 0.22 },
     // ─── 1.7.x harness · cfg schema (3 knobs) ─────────────────────────
     cfg: {
-      tornJitter:      { kind: 'slider', min: 0, max: 14,  step: 0.5,  default: null, frameDefault: 6    },
-      tornStep:        { kind: 'slider', min: 3, max: 14,  step: 0.5,  default: null, frameDefault: 7    },
-      tornEdgeOpacity: { kind: 'slider', min: 0, max: 0.5, step: 0.02, default: null, frameDefault: 0.22 }
+      tornJitter:      { main: true, kind: 'slider', min: 0, max: 14,  step: 0.5,  default: null, frameDefault: 6,    format: 'px1' },
+      tornStep:        { main: true, kind: 'slider', min: 3, max: 14,  step: 0.5,  default: null, frameDefault: 7,    format: 'px1' },
+      tornEdgeOpacity: { kind: 'slider', min: 0, max: 0.5, step: 0.02, default: null, frameDefault: 0.22, format: 'fixed2' }
     },
     clipPath: tornClip,
     decorate: decorate

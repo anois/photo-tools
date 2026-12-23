@@ -80,16 +80,19 @@
     bg: { type: 'solid', color: '#f4f3ee' },
     textStyle: 'dark',
     layout: {},
+    // The lines around the photo.
+    fit: { add: { top: 20, right: 20, bottom: 20, left: 20 }, band: (side, cfg) => [cfg.galMatWidth ?? 26, 0] },
     shadowDefault: { blur: 60, offsetY: 18, opacity: 0.18 },
     // Frame default values for the user-controllable passe-partout knobs.
     // resolveRenderParams reads this when cfg.gal* is null.
     galleryWhite: { matWidth: 26, lineSpacing: 18, lineWeight: 1.0, lineColor: 'ink' },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      galMatWidth:    { kind: 'slider',   min: 8,   max: 60,  step: 1,   default: null, frameDefault: 26  },
-      galLineSpacing: { kind: 'slider',   min: 4,   max: 24,  step: 1,   default: null, frameDefault: 18  },
-      galLineWeight:  { kind: 'slider',   min: 0.5, max: 2.4, step: 0.1, default: null, frameDefault: 1.0 },
-      galLineColor:   { kind: 'swatches', options: ['ink', 'charcoal', 'warm'],         default: null, frameDefault: 'ink' }
+      galMatWidth:    { main: true, kind: 'slider',   min: 8,   max: 60,  step: 1,   default: null, frameDefault: 26,  format: 'px0' },
+      galLineSpacing: { kind: 'slider',   min: 4,   max: 24,  step: 1,   default: null, frameDefault: 18,  format: 'px0' },
+      galLineWeight:  { kind: 'slider',   min: 0.5, max: 2.4, step: 0.1, default: null, frameDefault: 1.0, format: 'times2' },
+      galLineColor:   { main: true, kind: 'swatches', options: ['ink', 'charcoal', 'warm'],         default: null, frameDefault: 'ink', optionLabel: 'frame.galColor.',
+                        optionColors: { ink: '#2a2520', charcoal: '#6b6259', warm: '#a8987d' } }
     },
     decorate: decorate
   };

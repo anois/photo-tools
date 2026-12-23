@@ -76,13 +76,7 @@
   }
 
   function buildLeatherTile(baseColor, numBumps) {
-    const canvas = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(TILE, TILE)
-      : (function () {
-          const c = document.createElement('canvas');
-          c.width = TILE; c.height = TILE;
-          return c;
-        })();
+    const canvas = R.newCanvas(TILE, TILE);
     const ctx = canvas.getContext('2d');
 
     // ── Step 1: solid base of the chosen mount color ──────────────────
@@ -226,6 +220,7 @@
       const m = (typeof DOMMatrix !== 'undefined') ? new DOMMatrix() : null;
       if (m) {
         m.a = s; m.d = s;
+        if (layout.fit) { m.e = fgL; m.f = fgT; }
         pattern.setTransform(m);
       }
     }
@@ -250,13 +245,16 @@
     // Scale-free + index-hashed (1.16.1, same treatment as torn/film-mf):
     // canvas-px seeds + a sequential rng stream made the 0.2× lights-down
     // drag frames place these patches differently from the 0.5× rest frame.
-    const patchSeed = hashGeom(
+    const M = 600 * s, fit = layout.fit;   // see film-mf.js
+    const area = fit ? { x: fgL - M, y: fgT - M, w: fgW + 2 * M, h: fgH + 2 * M } : { x: 0, y: 0, w: W, h: H };
+    const patchSeed = fit ? hashGeom(5, 3, 32, 32) : hashGeom(
       Math.round((fgL / W) * 32), Math.round((fgT / H) * 32), 32, 32);
+    const patches = fit ? Math.round((area.w / s) * (area.h / s) / 100000) : 15;
     {
       let placed = 0;
-      for (let k = 0; k < 80 && placed < 15; k++) {
-        const x = h01(patchSeed, 1, k) * W;
-        const y = h01(patchSeed, 2, k) * H;
+      for (let k = 0; k < (fit ? patches : 80) && placed < patches; k++) {
+        const x = area.x + h01(patchSeed, 1, k) * area.w;
+        const y = area.y + h01(patchSeed, 2, k) * area.h;
         const r = (60 + h01(patchSeed, 3, k) * 140) * s;
         const dx = Math.max(0, Math.max(fgL - x, x - (fgL + fgW)));
         const dy = Math.max(0, Math.max(fgT - y, y - (fgT + fgH)));
@@ -343,15 +341,26 @@
       if (!img) return;
       const liftPx = Math.max(1, Math.round(1.5 * s));
       ctx.save();
+      ctx.globalAlpha = 0.42;
       if ('filter' in ctx) {
         ctx.filter = 'brightness(0) invert(1)';
-        ctx.globalAlpha = 0.42;
         ctx.drawImage(img, 0, liftPx);
-        ctx.filter = 'none';
-        ctx.globalAlpha = 1;
+      } else {   // Safari. A shadow would do, but it draws none for an SVG image.
+        // In strips: a white copy of the whole paper is 250 MB in a large export.
+        const strip = R.newCanvas(W, Math.min(H, 1024)), g = strip.getContext('2d');
+        g.fillStyle = '#fff';
+        for (let top = 0; top < H; top += strip.height) {
+          g.clearRect(0, 0, W, strip.height);
+          g.drawImage(img, 0, -top);
+          g.globalCompositeOperation = 'source-in';
+          g.fillRect(0, 0, W, strip.height);
+          g.globalCompositeOperation = 'source-over';
+          ctx.drawImage(strip, 0, top + liftPx);
+        }
+        strip.width = 0;
       }
-      ctx.drawImage(img, 0, 0);
       ctx.restore();
+      ctx.drawImage(img, 0, 0);
     }
     if (args) {
       restampEmbossed(args.captionImg);
@@ -370,6 +379,8 @@
     bg: { type: 'solid', color: MOUNT_COLORS.cream },
     textStyle: 'dark',
     layout: { topPaddingBoost: 100, bottomPaddingBoost: 120 },
+    // The edge of the opening, and the ring around the mount.
+    fit: { add: { top: 60, right: 60, bottom: 60, left: 60 }, band: () => [8, 28] },
     minPadding: { top: 100, right: 80, bottom: 120, left: 80 },
     shadowDefault: { blur: 0, offsetY: 0, opacity: 0 },
     // Frame default values for the 1.7.0+ user-controllable knobs.
@@ -386,10 +397,10 @@
     },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      slideMountColor: { kind: 'swatches', options: ['cream', 'leather', 'black'], default: null, frameDefault: 'cream' },
-      slideOuterRing:  { kind: 'swatches', options: ['wine', 'brass', 'charcoal'], default: null, frameDefault: 'wine'  },
-      slidePebble:     { kind: 'slider', min: 0.5, max: 1.5, step: 0.25, default: null, frameDefault: 1.0 },
-      slideBevel:      { kind: 'slider', min: 4,   max: 20,  step: 1,    default: null, frameDefault: 8   }
+      slideMountColor: { main: true, kind: 'swatches', options: ['cream', 'leather', 'black'], default: null, frameDefault: 'cream', optionColors: MOUNT_COLORS },
+      slideOuterRing:  { main: true, kind: 'swatches', options: ['wine', 'brass', 'charcoal'], default: null, frameDefault: 'wine',  optionColors: RING_COLORS },
+      slidePebble:     { kind: 'slider', min: 0.5, max: 1.5, step: 0.25, default: null, frameDefault: 1.0, format: 'times2' },
+      slideBevel:      { kind: 'slider', min: 4,   max: 20,  step: 1,    default: null, frameDefault: 8,   format: 'px0' }
     },
     decorate: decorate
   });

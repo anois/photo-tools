@@ -61,9 +61,7 @@
   }
 
   // fx hook — runs in BOTH main thread (clientRender.js) and worker
-  // (worker.js). No DOM assumptions: OffscreenCanvas preferred, with a
-  // document.createElement fallback for old main-thread Safari (workers
-  // that exist at all always have OffscreenCanvas).
+  // (worker.js), so no DOM.
   function fxHalftone(ctx, layout, args) {
     const p = args && args.params && args.params.halftone;
     if (!p) return;
@@ -85,15 +83,7 @@
     const workW = Math.max(8, Math.round(rw / chunk));
     const workH = Math.max(8, Math.round(rh / chunk));
 
-    let work;
-    if (typeof OffscreenCanvas !== 'undefined') {
-      work = new OffscreenCanvas(workW, workH);
-    } else if (typeof document !== 'undefined') {
-      work = document.createElement('canvas');
-      work.width = workW; work.height = workH;
-    } else {
-      return;
-    }
+    const work = R.newCanvas(workW, workH);
     const wctx = work.getContext('2d', { willReadFrequently: true });
     if (!wctx) return;
     // Downscale-read the composed fg region (photo or collage cells —
@@ -139,7 +129,7 @@
     // farther away — so release/settle only sharpens, never restructures.
     ctx.imageSmoothingEnabled = chunk >= 1 ? false : true;
     if (chunk < 1) ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(work, 0, 0, workW, workH, rx, ry, rw, rh);
+    R.drawSmall(ctx, work, 0, 0, workW, workH, rx, ry, rw, rh);
     ctx.restore();
   }
 
@@ -166,13 +156,13 @@
     // type="color"> picker; cfg stores a '#rrggbb' string, null = frame
     // default (same null semantics as sliders).
     cfg: {
-      htInk:   { kind: 'color', swatches: ['#2b56a5', '#0078bf', '#dd4a33', '#00a95c', '#7a4a24', '#221f1c'], default: null, frameDefault: INK_DEFAULT },
-      htPaper: { kind: 'color', swatches: ['#f8f4e8', '#f2ead6', '#e6d7b8'], default: null, frameDefault: PAPER_DEFAULT },
-      htCell:  { kind: 'slider', min: 4, max: 24, step: 1, default: null, frameDefault: 8 },
-      htPx:    { kind: 'slider', min: 1, max: 6, step: 1, default: null, frameDefault: 2 },
-      htAngle: { kind: 'slider', min: 0, max: 90, step: 1, default: null, frameDefault: 45 },
+      htInk:   { main: true, kind: 'color', swatches: ['#2b56a5', '#0078bf', '#dd4a33', '#00a95c', '#7a4a24', '#221f1c'], default: null, frameDefault: INK_DEFAULT },
+      htPaper: { main: true, kind: 'color', swatches: ['#f8f4e8', '#f2ead6', '#e6d7b8'], default: null, frameDefault: PAPER_DEFAULT },
+      htCell:  { main: true, kind: 'slider', min: 4, max: 24, step: 1, default: null, frameDefault: 8, format: 'px0' },
+      htPx:    { kind: 'slider', min: 1, max: 6, step: 1, default: null, frameDefault: 2, format: 'times0' },
+      htAngle: { kind: 'slider', min: 0, max: 90, step: 1, default: null, frameDefault: 45, format: 'deg0' },
       htShape: { kind: 'stepper', options: ['cross', 'round', 'line', 'diamond'], default: null, frameDefault: 'cross' },
-      htTone:  { kind: 'slider', min: -1, max: 1, step: 0.05, default: null, frameDefault: 0 }
+      htTone:  { kind: 'slider', min: -1, max: 1, step: 0.05, default: null, frameDefault: 0, format: 'signed2' }
     },
     fx: fxHalftone
   });

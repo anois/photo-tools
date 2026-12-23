@@ -26,7 +26,7 @@
   // default whenever provider/region/bucket are present.
   function resolveEndpoint(provider, region, bucket, accountId) {
     const b = (bucket || '').trim();
-    const r = (region || '').trim();
+    const r = (region || '').trim().replace(/^oss-/, '');   // as the Aliyun console shows it
     const a = (accountId || '').trim();
     if (provider === 'aws') {
       if (!b || !r) return '';
@@ -74,6 +74,10 @@
     return base + '?' + params.toString();
   }
 
+  function httpError(what, res) {
+    return Object.assign(new Error(what + ' failed: ' + res.status + ' ' + res.statusText), { status: res.status });
+  }
+
   function buildClient(config) {
     if (!global.aws4fetch || !global.aws4fetch.AwsClient) {
       throw new Error('CloudS3: aws4fetch not loaded — call ensureLoaded() first');
@@ -91,14 +95,14 @@
     const headers = { 'Content-Type': (blob && blob.type) || 'application/octet-stream' };
     if (opts && opts.cacheControl) headers['Cache-Control'] = opts.cacheControl;
     const res = await client.fetch(url, { method: 'PUT', body: blob, headers });
-    if (!res.ok) throw new Error('PUT ' + key + ' failed: ' + res.status + ' ' + res.statusText);
+    if (!res.ok) throw httpError('PUT ' + key, res);
     return { etag: res.headers.get('etag') || '' };
   }
 
   async function getObject(client, endpoint, key) {
     const url = joinUrl(endpoint, key);
     const res = await client.fetch(url, { method: 'GET' });
-    if (!res.ok) throw new Error('GET ' + key + ' failed: ' + res.status + ' ' + res.statusText);
+    if (!res.ok) throw httpError('GET ' + key, res);
     const blob = await res.blob();
     const lastModified = res.headers.get('last-modified');
     return {
@@ -106,14 +110,6 @@
       lastModified: lastModified ? Date.parse(lastModified) || Date.now() : Date.now(),
       contentType: res.headers.get('content-type') || blob.type || 'application/octet-stream'
     };
-  }
-
-  async function deleteObject(client, endpoint, key) {
-    const url = joinUrl(endpoint, key);
-    const res = await client.fetch(url, { method: 'DELETE' });
-    if (!res.ok && res.status !== 204) {
-      throw new Error('DELETE ' + key + ' failed: ' + res.status + ' ' + res.statusText);
-    }
   }
 
   function parseListXml(xmlText) {
@@ -149,7 +145,7 @@
     while (pages < pageLimit) {
       const url = listUrl(endpoint, prefix, maxKeys, token);
       const res = await client.fetch(url, { method: 'GET' });
-      if (!res.ok) throw new Error('LIST failed: ' + res.status + ' ' + res.statusText);
+      if (!res.ok) throw httpError('LIST', res);
       const xml = await res.text();
       const page = parseListXml(xml);
       all.push.apply(all, page.items);
@@ -161,13 +157,14 @@
   }
 
   // Normalize a config object: trim every string, prune empty extras. Used both
-  // for save-to-localStorage and for building share codes.
+  // for save-to-localStorage and for building share codes. Before 2.0 a region
+  // typed as "oss-cn-hangzhou" gave an address with "oss-" twice.
   function normalizeConfig(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const out = {
       v: 1,
       provider: raw.provider || 'aws',
-      endpoint: (raw.endpoint || '').trim(),
+      endpoint: (raw.endpoint || '').trim().replace('.oss-oss-', '.oss-'),
       region: (raw.region || '').trim(),
       bucket: (raw.bucket || '').trim(),
       prefix: (raw.prefix || '').trim().replace(/^\/+|\/+$/g, ''),
@@ -196,7 +193,7 @@
         ? new OffscreenCanvas(w, h)
         : Object.assign(document.createElement('canvas'), { width: w, height: h });
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(bm, 0, 0, w, h);
+      global.PhotoRender.drawSmall(ctx, bm, 0, 0, bm.width, bm.height, 0, 0, w, h);
       if (canvas.convertToBlob) {
         return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.7 });
       }
@@ -208,15 +205,13 @@
     }
   }
 
-  // Translate a CORS or DNS failure into a hint the user can act on. fetch() in
-  // the browser doesn't distinguish CORS misses from network failures — both
-  // surface as a generic TypeError — so we annotate by context.
+  // Says what to check. fetch() does not tell a missing CORS rule from a dead
+  // network: both are the same TypeError.
   function describeError(err) {
-    const msg = (err && err.message) || String(err);
-    if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
-      return 'network/CORS — likely the bucket CORS rules do not allow this origin, or the endpoint is wrong';
-    }
-    return msg;
+    const T = global.I18N.t;
+    const { status, message } = err;
+    if (status) return T(status === 401 || status === 403 ? 's3.refused' : status === 404 ? 's3.missing' : 's3.httpError', { status });
+    return /Failed to (fetch|load)|NetworkError|Load failed/i.test(message) ? T('s3.unreachable') : message;
   }
 
   function encodeShareCode(cfg) {
@@ -244,11 +239,9 @@
   global.CloudS3 = {
     ensureLoaded,
     resolveEndpoint,
-    signingRegion,
     buildClient,
     putObject,
     getObject,
-    deleteObject,
     listObjects,
     normalizeConfig,
     isUsable,

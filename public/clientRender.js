@@ -5,34 +5,40 @@
  * setting drives scale). Browser Canvas2D operations are GPU-accelerated by
  * default — that's the "use GPU" of this app: blur via ctx.filter, scaled
  * drawImage, alpha compositing, and toBlob encoding all happen on GPU.
+ * Safari has no ctx.filter; there drawWithoutFilter makes the same picture.
+ *
+ * worker.js imports this file too, so batch exports are drawn by the same
+ * code: no `window` or `document` at load time, and images are loaded through
+ * the `io` argument (see pageIo).
  */
 (function () {
   'use strict';
 
-  const R = window.PhotoRender;
+  const R = self.PhotoRender;
+  // '?v=1.18.0' as this file was loaded with, '' without. Files requested later
+  // get the same, so a page never mixes files of two releases.
+  const VERSION_QUERY = self.document ? new URL(document.currentScript.src).search : '';
   const PREVIEW_SCALE = 0.5;
   const PREVIEW_MAX_EDGE = 1440;   // long-edge cap for the bitmap used by the preview path
 
-  // Decoded ImageBitmap cache — keyed by {File, maxEdge} so a photo can hold
-  // both a downsampled preview bitmap and a full-resolution export bitmap.
-  // The preview path almost always works on the small one, so blur+drawImage
-  // stays fast even when the source is a 6000px native JPEG.
-  const bitmapCache = new WeakMap();   // File → { full?: Promise<ImageBitmap>, preview?: Promise<ImageBitmap> }
+  // iPhones draw nothing on a canvas of more than 8192 × 8192 pixels, and a
+  // photo of 24 megapixels in its original size needs more on some papers. Only
+  // Safari lacks ctx.filter; on a Mac it could do more, which is not worth
+  // telling the two apart.
+  const SAFARI_MAX_PIXELS = 66e6;   // a little less, for rounding
+  const hasFilter = (ctx) => 'filter' in ctx;
 
-  function loadBitmap(file, maxEdge) {
-    let entry = bitmapCache.get(file);
-    if (!entry) { entry = {}; bitmapCache.set(file, entry); }
-    const slot = maxEdge ? 'preview' : 'full';
-    if (entry[slot]) return entry[slot];
-    const opts = { imageOrientation: 'from-image' };
-    if (maxEdge) {
-      // Resize at decode time so the GPU never materializes a full-res bitmap.
-      // resizeWidth/resizeHeight on createImageBitmap is the cheapest path —
-      // skips main-thread JS, runs on the codec thread.
-      opts.resizeWidth  = maxEdge;
-      opts.resizeHeight = maxEdge;
-      opts.resizeQuality = 'medium';
-    }
+  // Photos decoded for the preview, long edge ≤ PREVIEW_MAX_EDGE: blur and
+  // drawImage stay fast even when the source is a 6000px native JPEG.
+  const bitmapCache = new WeakMap();   // File → Promise<ImageBitmap>
+
+  function loadBitmap(file) {
+    if (bitmapCache.has(file)) return bitmapCache.get(file);
+    const maxEdge = PREVIEW_MAX_EDGE;
+    // Resize at decode time so the GPU never materializes a full-res bitmap.
+    // resizeWidth/resizeHeight on createImageBitmap is the cheapest path —
+    // skips main-thread JS, runs on the codec thread.
+    const opts = { imageOrientation: 'from-image', resizeWidth: maxEdge, resizeHeight: maxEdge, resizeQuality: 'medium' };
     const p = createImageBitmap(file, opts).then(async (bm) => {
       // resizeWidth/Height fits *into* the box, but createImageBitmap may
       // letterbox by default. We want "fit, keep aspect" — re-derive from
@@ -40,7 +46,7 @@
       // (In practice Chrome/Firefox preserve aspect when only one dim is
       // smaller than source. This branch is a safety net for engines that
       // letterbox.)
-      if (maxEdge && Math.abs(bm.width / bm.height - 1) < 0.01 && bm.width === maxEdge) {
+      if (Math.abs(bm.width / bm.height - 1) < 0.01 && bm.width === maxEdge) {
         // Looks square but source probably isn't — re-decode honoring aspect.
         bm.close();
         const probe = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -55,9 +61,12 @@
       }
       return bm;
     });
-    entry[slot] = p;
+    bitmapCache.set(file, p);
     return p;
   }
+
+  // Lets go of a photo's decoded pixels; it is decoded again when needed.
+  function forgetBitmaps(file) { bitmapCache.delete(file); }
 
   // Caption-SVG → HTMLImageElement LRU cache. The SVG payload is dominated by
   // an 868KB base64-inlined Inter font face that the browser must parse on
@@ -152,9 +161,7 @@
   function ensureGrainTile() {
     if (grainTile) return grainTile;
     const TILE = 256;
-    const c = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(TILE, TILE)
-      : Object.assign(document.createElement('canvas'), { width: TILE, height: TILE });
+    const c = R.newCanvas(TILE, TILE);
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(TILE, TILE);
     const d = img.data;
@@ -249,23 +256,8 @@
     ctx.restore();
   }
 
-  function pathRoundRect(ctx, x, y, w, h, r) {
-    if (ctx.roundRect) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      return;
-    }
-    const rr = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y,     x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x,     y + h, rr);
-    ctx.arcTo(x,     y + h, x,     y,     rr);
-    ctx.arcTo(x,     y,     x + w, y,     rr);
-    ctx.closePath();
-  }
   function clipRoundRect(ctx, x, y, w, h, r) {
-    pathRoundRect(ctx, x, y, w, h, r);
+    R.pathRoundRect(ctx, x, y, w, h, r);
     ctx.clip();
   }
 
@@ -304,7 +296,7 @@
   // against the rotated bbox; at other angles the safe area shrinks
   // smoothly to inscribe the rotated content. Net effect: the visible
   // crop output is always free of transparent corners.
-  function drawRotatedCroppedSrc(ctx, bm, dst, rot, crop) {
+  function drawRotatedCroppedSrc(ctx, bm, dst, rot, crop, forBlur) {
     const rRad = ((Number(rot) || 0) % 360 + 360) % 360 * Math.PI / 180;
     const safe = R.inscribedSafeArea(bm, rot);
     const safeW = safe.w, safeH = safe.h;
@@ -313,26 +305,145 @@
     const cy = crop && crop.y != null ? crop.y : 0;
     const cw = crop && crop.w > 0 ? crop.w : 1;
     const ch = crop && crop.h > 0 ? crop.h : 1;
-    const cropPxW = cw * safeW;
-    const cropPxH = ch * safeH;
     // Crop center offset from the safe area's center (which is the
     // rotated-frame origin = source center).
     const cropOffX = (cx + cw / 2 - 0.5) * safeW;
     const cropOffY = (cy + ch / 2 - 0.5) * safeH;
-    // Cover-fit: the crop region should cover the full destination rect.
-    const ratio = Math.max(dst.w / cropPxW, dst.h / cropPxH);
+    const ratio = coverRatio(bm, dst, rot, crop);
 
     ctx.translate(dst.x + dst.w / 2, dst.y + dst.h / 2);
     ctx.scale(ratio, ratio);
     ctx.translate(-cropOffX, -cropOffY);
     ctx.rotate(rRad);
-    ctx.drawImage(bm, -bm.width / 2, -bm.height / 2);
+    R.drawSmall(ctx, bm, 0, 0, bm.width, bm.height, -bm.width / 2, -bm.height / 2, bm.width, bm.height, forBlur);
   }
 
+  // How large one pixel of the photo gets when the crop covers all of dst.
+  function coverRatio(bm, dst, rot, crop) {
+    const safe = R.inscribedSafeArea(bm, rot);
+    return Math.max(dst.w / (safe.w * (crop && crop.w > 0 ? crop.w : 1)), dst.h / (safe.h * (crop && crop.h > 0 ? crop.h : 1)));
+  }
+
+  // Chrome paints nothing at all when the paper and what the blur takes in on
+  // both sides, max(W, H) + 2 * ceil(3 * sigma) + 2, are more than a texture of
+  // the graphics chip holds. That is 16384 pixels on most, less on some, so
+  // look at the middle of the paper instead of doing the sum. 4096 fits always.
+  // (With a side over 16384 Chrome draws without the chip, and the blur works.)
+  function filterDrewNothing(canvas, sigma) {
+    const { width, height } = canvas;
+    if (Math.max(width, height) + 6 * sigma < 4000) return false;
+    const spot = R.newCanvas(1, 1).getContext('2d');
+    spot.drawImage(canvas, width >> 1, height >> 1, 1, 1, 0, 0, 1, 1);
+    return spot.getImageData(0, 0, 1, 1).data[3] === 0;
+  }
+
+  // What draw(ctx) paints on a W×H paper, as if ctx.filter were blur(sigma)
+  // saturate() brightness(): for Safari, which has no ctx.filter, and for papers
+  // too large for the filter. A wide blur leaves nothing fine, so it is made on
+  // a small canvas and enlarged. One small pixel is 1, 2, 4 … pixels of the
+  // photo (or 1/2, 1/4 …), which on the paper are `ratio` large: any other size
+  // makes stripes out of a fine pattern, and no blur takes those away. Like the
+  // filter it takes in what lies outside the paper, `pad` small pixels of it,
+  // and fades where the picture ends.
+  const SMALL_SIGMA = 2.5;   // the blur on the small canvas, in its own pixels: 2.5 to 5
+  const STRIP = 1024;        // its rows: a narrow blur in a large export would need too much memory in one piece
+  function drawWithoutFilter(ctx, W, H, { sigma, saturation, brightness }, ratio, draw) {
+    if (!(sigma > 0)) sigma = 0;   // old links can hold any number
+    const sharp = sigma < 1.5;
+    const shrink = sharp ? 1
+      : ratio * 2 ** Math.max(Math.floor(Math.log2(sigma / SMALL_SIGMA / ratio)), Math.round(Math.log2(1 / ratio)));
+    // Shrinking and enlarging blur a little as well: (shrink / 2)² of variance.
+    const smallSigma = sharp ? sigma : Math.sqrt(sigma * sigma - shrink * shrink / 4) / shrink;
+    const pad = Math.ceil(3 * smallSigma) + 2;
+    const w = Math.ceil(W / shrink) + 2 * pad, rows = Math.ceil(H / shrink);
+    for (let row = 0; row < rows; row += STRIP) {
+      const next = Math.min(rows, row + STRIP), h = next - row + 2 * pad;
+      const small = R.newCanvas(w, h);
+      const g = small.getContext('2d', { willReadFrequently: true });
+      g.setTransform(1 / shrink, 0, 0, 1 / shrink, pad, pad - row);
+      draw(g, !sharp);
+
+      const img = g.getImageData(0, 0, w, h);
+      blurPixels(img, smallSigma);
+      colorPixels(img.data, saturation, brightness);
+      g.putImageData(img, 0, 0);
+      const top = Math.round(row * shrink);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, top, W, Math.round(next * shrink) - top);
+      ctx.clip();
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(small, -pad * shrink, (row - pad) * shrink, w * shrink, h * shrink);
+      ctx.restore();
+      small.width = 0;
+    }
+  }
+
+  // Gaussian blur in place, first along the rows, then along the columns.
+  // Leaves the colors multiplied by alpha, see colorPixels.
+  function blurPixels({ data, width, height }, sigma) {
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255;
+      if (a < 1) { data[i] *= a; data[i + 1] *= a; data[i + 2] *= a; }
+    }
+    const r = Math.ceil(3 * sigma);
+    if (!r) return;
+    const kernel = Float32Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+    const sum = kernel.reduce((a, b) => a + b);
+    for (let i = 0; i <= 2 * r; i++) kernel[i] /= sum;
+
+    const line = new Float32Array(4 * (Math.max(width, height) + 2 * r));   // with r empty pixels at both ends
+    function pass(count, next, length, step) {
+      for (let n = 0; n < count; n++) {
+        const start = n * next, end = 4 * (r + length);
+        for (let i = 4 * r, p = start; i < end; i += 4, p += step) {
+          line[i] = data[p]; line[i + 1] = data[p + 1]; line[i + 2] = data[p + 2]; line[i + 3] = data[p + 3];
+        }
+        line.fill(0, end);
+        for (let i = 0, p = start; i < 4 * length; i += 4, p += step) {
+          let red = 0, green = 0, blue = 0, alpha = 0;
+          for (let j = 0, q = i; j < kernel.length; j++, q += 4) {
+            const f = kernel[j];
+            red += f * line[q]; green += f * line[q + 1]; blue += f * line[q + 2]; alpha += f * line[q + 3];
+          }
+          data[p] = red; data[p + 1] = green; data[p + 2] = blue; data[p + 3] = alpha;
+        }
+      }
+    }
+    pass(height, 4 * width, width, 4);
+    pass(width, 4, height, 4 * width);
+  }
+
+  // saturate() and brightness() as CSS defines them, on what blurPixels left.
+  function colorPixels(data, s, b) {
+    for (let i = 0; i < data.length; i += 4) {
+      if (!data[i + 3]) continue;
+      const full = 255 / data[i + 3];
+      const red = data[i] * full, green = data[i + 1] * full, blue = data[i + 2] * full;
+      const grey = (0.213 * red + 0.715 * green + 0.072 * blue) * (1 - s);
+      data[i] = b * Math.min(255, Math.max(0, grey + s * red));
+      data[i + 1] = b * Math.min(255, Math.max(0, grey + s * green));
+      data[i + 2] = b * Math.min(255, Math.max(0, grey + s * blue));
+    }
+  }
+
+  // How compose() gets its images on the page: decoded once and kept in the
+  // caches above, so done() must not close them. An image that can't be decoded
+  // is left out of the picture. worker.js has its own version.
+  const pageIo = {
+    svg: (svg, key) => svgToImage(svg, key).catch((err) => {
+      console.warn('[render] caption / badge could not be decoded:', err);
+      return null;
+    }),
+    seal: (customLogo) => decodeCustomLogo(customLogo.data),
+    bg: (customBg) => decodeCustomBg(customBg.data),
+    done() {}
+  };
+
   // Core compose: draws the bg + foreground + caption on the given canvas
-  // sized to layout.canvas.W × layout.canvas.H. Used by both preview and
-  // export entry points.
-  async function compose(canvas, args) {
+  // sized to layout.canvas.W × layout.canvas.H. Preview, single export and
+  // batch export all end up here.
+  async function compose(canvas, args, io) {
     const { bitmap, layout, params, captionSvg } = args;
     const W = layout.canvas.W, H = layout.canvas.H;
     canvas.width = W;
@@ -344,7 +455,7 @@
     // image becomes the bg source instead of the photo itself. Decoded
     // lazily by decodeCustomBg (cached) so re-renders don't re-decode.
     const customBgBm = (params.bg.type === 'frosted' && args.customBg && args.customBg.data)
-      ? await decodeCustomBg(args.customBg.data)
+      ? await io.bg(args.customBg)
       : null;
     // ─── Background ──────────────────────────────────────────────────────
     // bg cache is bypassed entirely when customBg is set — caching the
@@ -358,25 +469,29 @@
     } else if (params.bg.type === 'frosted') {
       const sigma = params.bg.blurSigma * layout.scale;
       const src = customBgBm || bitmap;
-      ctx.save();
-      ctx.filter = `blur(${sigma}px) saturate(${params.bg.saturation}) brightness(${params.bg.brightness})`;
       // Custom bg ignores the user's rotation + crop — the bg image is
       // independent of the photo and shouldn't tilt or crop with it. The
       // self-bg path uses the same transform-composition helper as the fg
       // cells so 0°, 90°, or arbitrary angles all go through one code path.
-      const useTx = !customBgBm;
-      drawRotatedCroppedSrc(
-        ctx, src,
-        { x: 0, y: 0, w: W, h: H },
-        useTx ? rotForBg : 0,
-        useTx ? args.crop : null
-      );
-      ctx.restore();
+      const paper = { x: 0, y: 0, w: W, h: H };
+      const [turn, crop] = customBgBm ? [0, null] : [rotForBg, args.crop];
+      const { saturation, brightness } = params.bg;
+      if (hasFilter(ctx)) {
+        ctx.save();
+        ctx.filter = `blur(${sigma}px) saturate(${saturation}) brightness(${brightness})`;
+        drawRotatedCroppedSrc(ctx, src, paper, turn, crop);
+        ctx.restore();
+      }
+      if (!hasFilter(ctx) || filterDrewNothing(canvas, sigma)) {
+        drawWithoutFilter(ctx, W, H, { sigma, saturation, brightness }, coverRatio(src, paper, turn, crop),
+          (g, forBlur) => drawRotatedCroppedSrc(g, src, paper, turn, crop, forBlur));
+      }
       if (params.bg.darken) {
         ctx.fillStyle = `rgba(0,0,0,${params.bg.darken})`;
         ctx.fillRect(0, 0, W, H);
       }
       drawGrain(ctx, W, H, params.bg.grainOpacity, layout.scale);
+      if (customBgBm) io.done(customBgBm);
     } else {
       ctx.fillStyle = params.bg.color;
       ctx.fillRect(0, 0, W, H);
@@ -414,7 +529,7 @@
       ctx.shadowOffsetY = params.shadow.offsetY * layout.scale;
       ctx.fillStyle = '#000';
       if (clipFn) clipFn(ctx, layout.fgLeft, layout.fgTop, layout.fgW, layout.fgH);
-      else        pathRoundRect(ctx, layout.fgLeft, layout.fgTop, layout.fgW, layout.fgH, layout.radius);
+      else        R.pathRoundRect(ctx, layout.fgLeft, layout.fgTop, layout.fgW, layout.fgH, layout.radius);
       ctx.fill();
       ctx.restore();
     }
@@ -440,9 +555,8 @@
     // ─── Frame fx hook (pixel effects — e.g. halftone screening) ─────────
     // Runs on the composed foreground region AFTER the photo/collage cells
     // and BEFORE caption / top badge / decorate / seal, so text and stamps
-    // stay crisp solid ink over the processed pixels. Mirrored in worker.js
-    // (same discipline as decorate). Hooks must be DOM-free: OffscreenCanvas
-    // + ctx primitives only.
+    // stay crisp solid ink over the processed pixels. Hooks also run in the
+    // export workers: OffscreenCanvas + ctx primitives only, no DOM.
     if (args.frame && typeof args.frame.fx === 'function') {
       ctx.save();
       try { args.frame.fx(ctx, layout, args); }
@@ -455,15 +569,8 @@
     // that paints destructively over the caption zone (slide-mount's
     // tile-pattern leather fill) can re-stamp the caption on top with
     // its own treatment. Non-destructive decorate hooks ignore it.
-    let captionImg = null;
-    if (captionSvg) {
-      try {
-        captionImg = await svgToImage(captionSvg, args.captionKey);
-        ctx.drawImage(captionImg, 0, 0);
-      } catch (err) {
-        console.warn('[render] caption rasterize failed:', err);
-      }
-    }
+    const captionImg = captionSvg ? await io.svg(captionSvg, args.captionKey, W, H) : null;
+    if (captionImg) ctx.drawImage(captionImg, 0, 0);
     args.captionImg = captionImg;
 
     // ─── Top-of-frame badge (cfg.topTemplate) ────────────────────────────
@@ -473,15 +580,8 @@
     // Stash the rasterized bitmap on `args` for the same reason as
     // captionImg: a destructive decorate hook (slide-mount's leather
     // tile fill) can re-stamp it on top with its own treatment.
-    let topBadgeImg = null;
-    if (args.topBadgeSvg) {
-      try {
-        topBadgeImg = await svgToImage(args.topBadgeSvg, null);
-        ctx.drawImage(topBadgeImg, 0, 0);
-      } catch (err) {
-        console.warn('[render] top badge rasterize failed:', err);
-      }
-    }
+    const topBadgeImg = args.topBadgeSvg ? await io.svg(args.topBadgeSvg, null, W, H) : null;
+    if (topBadgeImg) ctx.drawImage(topBadgeImg, 0, 0);
     args.topBadgeImg = topBadgeImg;
 
     // ─── Frame decorate hook (passe-partout, sprocket holes, etc.) ───────
@@ -494,14 +594,16 @@
       catch (err) { console.warn('[render] frame.decorate failed:', err); }
       ctx.restore();
     }
+    if (captionImg) io.done(captionImg);
+    if (topBadgeImg) io.done(topBadgeImg);
 
     // ─── Custom seal overlay (drawn last; free-placed over the WHOLE canvas —
     //     photo OR frame margin / border / caption — so NOT clipped to fg).
     //     Transform order: translate→rotate→flipH→draw-centered. save/restore
     //     resets globalCompositeOperation + alpha + transform (blend can't
-    //     leak into later draws). Mirror this block byte-for-byte in worker.js. ─
+    //     leak into later draws). ─
     if (args.customLogo && args.customLogo.data) {
-      const bm = await decodeCustomLogo(args.customLogo.data);
+      const bm = await io.seal(args.customLogo, layout);
       if (bm) {
         const bw = bm.naturalWidth  || bm.width;
         const bh = bm.naturalHeight || bm.height;
@@ -513,61 +615,23 @@
           ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
           if (rect.rotation) ctx.rotate(rect.rotation * Math.PI / 180);
           if (rect.flipH) ctx.scale(-1, 1);
-          ctx.drawImage(bm, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
+          R.drawSmall(ctx, bm, 0, 0, bw, bh, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
           ctx.restore();
         }
+        io.done(bm);
       }
     }
   }
 
   function buildLayoutAndCaption(bitmap, cfg, normExif, opts) {
-    const frame = R.resolveFrame(cfg.frame);
+    const { frame, rot, frameless, layout } = R.buildLayout(bitmap, cfg,
+      { normExif, ...(opts.quality ? { quality: opts.quality, maxPixels: opts.maxPixels } : { customScale: opts.customScale }) });
     const params = R.resolveRenderParams(frame, cfg);
-    const layoutOpts = {
-      aspect: cfg.aspect,
-      padding: cfg.padding,
-      captionHeight: cfg.captionHeight,
-      ...frame.layout
-    };
-    // cfg-level overrides win over frame.layout — these are user/preset
-    // knobs (radius slider, "caption inside photo" toggle, factory preset
-    // application) that intentionally override frame defaults.
-    if (cfg.radiusOverride != null)   layoutOpts.radiusOverride     = cfg.radiusOverride;
-    if (cfg.captionForceOverlay)      layoutOpts.captionForceOverlay = true;
-    if (cfg.captionOverlayTextLift != null) layoutOpts.captionOverlayTextLift = cfg.captionOverlayTextLift;
-    // Instax slab (1.6.0+) — overrides frame.layout.extraBottom when the
-    // user has dialed cfg.instaxSlab. Only meaningful for instax frame
-    // (other frames don't read extraBottom from this path).
-    if (cfg.instaxSlab != null && cfg.frame === 'instax') layoutOpts.extraBottom = Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
-    // Per-edge padding overrides — Compose-mode user dialing. Each null
-    // falls through to scalar `padding` + frame boosts; non-null wins.
-    if (cfg.paddingTop != null)    layoutOpts.paddingTop    = cfg.paddingTop;
-    if (cfg.paddingRight != null)  layoutOpts.paddingRight  = cfg.paddingRight;
-    if (cfg.paddingBottom != null) layoutOpts.paddingBottom = cfg.paddingBottom;
-    if (cfg.paddingLeft != null)   layoutOpts.paddingLeft   = cfg.paddingLeft;
-    if (opts.customScale != null) layoutOpts.customScale = opts.customScale;
-    if (opts.quality)             layoutOpts.quality     = opts.quality;
-    // Rotation + crop pre-image: cfg.crop is normalized in the rotation-
-    // dependent inscribed safe area (the largest rect inside the rotated
-    // source — see R.inscribedSafeArea). Layout uses crop × safe area so
-    // the foreground rect aspect tracks what the user will actually see,
-    // including the rotation-induced zoom-in at non-axis-aligned angles.
-    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
-    const safe = R.inscribedSafeArea(bitmap, rot);
-    const cropW = cfg.crop && cfg.crop.w > 0 ? cfg.crop.w : 1;
-    const cropH = cfg.crop && cfg.crop.h > 0 ? cfg.crop.h : 1;
-    const meta = { width: safe.w * cropW, height: safe.h * cropH };
-    // Frameless mode (cfg.frameless): the canvas IS the photo — no padding,
-    // caption, badge, decoration, or shadow. Layout opts rewritten by the
-    // shared helper (single source of truth; worker.js mirrors this call).
-    const frameless = !!cfg.frameless;
-    if (frameless) R.applyFramelessLayoutOpts(layoutOpts, meta.width, meta.height);
-    const layout = R.computeLayout(meta, layoutOpts);
     const effectiveTextStyle = layout.caption.placement === 'overlay' ? 'light' : frame.textStyle;
     // frame.noCaption (halftone): the frame renders no EXIF caption at all —
     // template / caption knobs are inert while it's active. Frameless skips
-    // the caption for every frame.
-    const captionSvg = (frameless || frame.noCaption) ? null : R.buildCaptionSvg(normExif, layout, {
+    // the caption for every frame. 'none': no field has anything to say.
+    const captionSvg = (frameless || frame.noCaption || layout.caption.placement === 'none') ? null : R.buildCaptionSvg(normExif, layout, {
       template: cfg.template,
       textStyle: effectiveTextStyle,
       showFields: cfg.showFields,
@@ -595,82 +659,149 @@
       : null;
     return {
       layout, params, captionSvg, captionKey, topBadgeSvg, frame, normExif,
-      frameless: frameless,
+      frameless,
       customLogo: cfg.customLogo || null,
       customBg: cfg.customBg || null,
-      collage: collage,
+      collage,
       rotation: rot,
       crop: cfg.crop || null
     };
   }
 
+  // The picture has at least the pixels it is shown with, up to a short edge
+  // of 1440. room: the CSS pixels it may take.
+  function scaleFor(room, bitmap, cfg, normExif) {
+    const { W, H } = R.buildLayout(bitmap, cfg, { customScale: PREVIEW_SCALE, normExif }).layout.canvas;
+    return Math.min(1, PREVIEW_SCALE * Math.max(1, Math.min(room.width / W, room.height / H)));
+  }
+
   // Preview entry point — draws to the visible <canvas>. Uses a downsampled
   // ImageBitmap (long edge ≤ PREVIEW_MAX_EDGE) so blur + drawImage stay fast
-  // even on multi-MB native originals.
+  // even on multi-MB native originals. Resolves to the layout it drew.
   async function renderPreview(canvas, args) {
-    const { file, cfg, normExif, logos, fontFaceCss, partnerFiles } = args;
+    const { file, cfg, normExif, logos, fontFaceCss } = args;
     if (!file) {
       canvas.width = 1; canvas.height = 1;
       return;
     }
-    const bitmap = await loadBitmap(file, PREVIEW_MAX_EDGE);
-    // customScale override — Compose-mode dragging passes a smaller value
+    const [bitmap, partnerBms] = await loadPhotos(args, loadBitmap);
+    // customScale override — a slider in hand passes a smaller value
     // (0.2-ish) so the canvas is ~1/6 the pixel area, drops render time
     // from ~50-80ms to ~10ms for smooth 60fps drag feedback. cfg values
     // are resolution-independent (crop normalized 0..1, padding in base-
     // 1440 px), so the same cfg produces the right geometry at any scale.
     const useScale = (args.customScale != null && isFinite(args.customScale))
       ? Math.max(0.05, Math.min(2, Number(args.customScale)))
-      : PREVIEW_SCALE;
+      : args.room ? scaleFor(args.room, bitmap, cfg, normExif) : PREVIEW_SCALE;
+    // transient: a side render (look previews) that must not push the main
+    // preview's entries out of the small bg / caption caches.
     const built = buildLayoutAndCaption(bitmap, cfg, normExif, {
-      customScale: useScale, fontFaceCss, logos, cacheCaption: true
+      customScale: useScale, fontFaceCss, logos, cacheCaption: !args.transient
     });
-    let bitmaps = null;
-    if (built.collage && Array.isArray(partnerFiles) && partnerFiles.length) {
-      const partnerBms = await Promise.all(partnerFiles.map((f) =>
-        f ? loadBitmap(f, PREVIEW_MAX_EDGE).catch(() => null) : null
-      ));
-      bitmaps = [bitmap, ...partnerBms];
-    }
-    await compose(canvas, { bitmap, bitmaps, file, cacheBg: true, ...built });
+    const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
+    // styles.css sizes the picture on the stage by its ratio.
+    canvas.style.setProperty('--ratio', built.layout.canvas.W / built.layout.canvas.H);
+    await compose(canvas, { bitmap, bitmaps, file, cacheBg: !args.transient, ...built }, pageIo);
+    return built.layout;
   }
 
-  // Final export — renders to an OffscreenCanvas at the requested quality
-  // and returns a Blob (JPEG or PNG). Caller is responsible for re-attaching
-  // EXIF (via ExifIO.reattachExif) and triggering download.
-  async function renderFinal(args) {
-    const { file, cfg, normExif, logos, fontFaceCss, format, quality, partnerFiles } = args;
-    const bitmap = await loadBitmap(file);   // full-resolution
-    const built = buildLayoutAndCaption(bitmap, cfg, normExif, {
-      quality: quality || 'standard', fontFaceCss, logos
-    });
-    let bitmaps = null;
-    if (built.collage && Array.isArray(partnerFiles) && partnerFiles.length) {
-      const partnerBms = await Promise.all(partnerFiles.map((f) =>
-        f ? loadBitmap(f).catch(() => null) : null
-      ));
-      bitmaps = [bitmap, ...partnerBms];
+  const CAPTION_MAX_EDGE = 320, CAPTION_MAX_RATIO = 22;
+  // Only the text of a caption, small and cut to what it covers. False when it
+  // is empty.
+  // It is drawn as an image and not put into the page: every template brings a
+  // <style>, whose class names would apply to the app too.
+  async function renderCaption(canvas, { normExif, ...opts }) {
+    const zone = { x: 200, y: 100, width: 1000, height: 150, rotation: 0, placement: 'bottom' };
+    const W = zone.width + 2 * zone.x, H = zone.height + 2 * zone.y;   // room for text wider than its zone
+    const img = await svgToImage(R.buildCaptionSvg(normExif, {
+      W: zone.width, H: zone.height, scale: 1, outputPx: 0.6, textBaselineY: Math.round(zone.height / 2), caption: zone, canvas: { W, H }
+    }, opts));
+    const sheet = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, W, H);
+    let left = W, right = -1, top = H, bottom = -1;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 8) continue;
+      const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
     }
-    const canvas = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(built.layout.canvas.W, built.layout.canvas.H)
-      : Object.assign(document.createElement('canvas'), { width: built.layout.canvas.W, height: built.layout.canvas.H });
-    await compose(canvas, { bitmap, bitmaps, ...built });
-    const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+    if (right < 0) return false;
+    // A long line is cut, or its letters would be too small to read.
+    const whole = right - left + 1, h = bottom - top + 1, w = Math.min(whole, h * CAPTION_MAX_RATIO), k = Math.min(1, CAPTION_MAX_EDGE / w);
+    canvas.width = Math.ceil(w * k);
+    canvas.height = Math.ceil(h * k);
+    const out = canvas.getContext('2d');
+    out.imageSmoothingQuality = 'high';
+    R.drawSmall(out, sheet, left, top, w, h, 0, 0, w * k, h * k);
+    if (w < whole) {   // fades out where it goes on
+      const fade = out.createLinearGradient(canvas.width * 0.85, 0, canvas.width, 0);
+      fade.addColorStop(0, 'transparent');
+      fade.addColorStop(1, '#000');
+      out.globalCompositeOperation = 'destination-out';
+      out.fillStyle = fade;
+      out.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    return true;
+  }
+
+  // Decoded photos → JPEG or PNG Blob. partnerBms: the other photos of a
+  // collage, null where one is missing.
+  async function renderBitmaps(bitmap, partnerBms, job, io) {
+    const { cfg, normExif, logos, fontFaceCss, format } = job;
+    const quality = job.quality || 'standard';
+    const maxPixels = hasFilter(R.newCanvas(1, 1).getContext('2d')) ? 0 : SAFARI_MAX_PIXELS;
+    const built = buildLayoutAndCaption(bitmap, cfg, normExif, { quality, maxPixels, fontFaceCss, logos });
+    const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
+    const { W, H } = built.layout.canvas;
+    const canvas = R.newCanvas(W, H);
+    await compose(canvas, { bitmap, bitmaps, ...built }, io);
+    const type = format === 'png' ? 'image/png' : 'image/jpeg';
     const q = quality === 'original' ? 0.98 : quality === 'high' ? 0.95 : 0.92;
-    if (canvas.convertToBlob) return canvas.convertToBlob({ type: mime, quality: q });
-    return new Promise((resolve) => canvas.toBlob(resolve, mime, q));
+    if (canvas.convertToBlob) return canvas.convertToBlob({ type, quality: q });
+    return new Promise((resolve) => canvas.toBlob(resolve, type, q));
+  }
+
+  // Loads every photo of a job with load(file). A partner that is missing or
+  // can't be decoded leaves its cell empty.
+  function loadPhotos({ file, cfg, partnerFiles }, load) {
+    const partners = cfg.collage ? partnerFiles || [] : [];
+    return Promise.all([
+      load(file),
+      Promise.all(partners.map((f) => f ? load(f).catch(() => null) : null))
+    ]);
+  }
+
+  // Full-size export, without EXIF (see ExifIO.reattachExif). Runs on the page
+  // and in the export workers. The photos are decoded for this one picture: of a
+  // phone's photo that is 100 MB and more.
+  async function renderFinal(job, io = pageIo) {
+    const opened = [];
+    try {
+      const [bitmap, partnerBms] = await loadPhotos(job, async (f) => {
+        const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
+        opened.push(bm);
+        return bm;
+      });
+      return await renderBitmaps(bitmap, partnerBms, job, io);
+    } finally {
+      for (const bm of opened) bm.close();
+    }
   }
 
   // Boot helper: fetch logos.json + fonts.css concurrently.
   async function loadAssets() {
     const [lj, fc] = await Promise.all([
-      fetch('logos.json').then((r) => r.json()),
-      fetch('fonts.css').then((r) => r.text())
+      fetch('logos.json' + VERSION_QUERY).then((r) => r.json()),
+      fetch('fonts.css' + VERSION_QUERY).then((r) => r.text())
     ]);
     return { logos: lj, fontFaceCss: fc };
   }
 
-  window.ClientRender = {
-    renderPreview, renderFinal, loadBitmap, loadAssets
+  self.ClientRender = {
+    renderPreview, renderCaption, renderFinal, loadBitmap, forgetBitmaps, loadAssets, VERSION_QUERY
   };
 })();

@@ -108,6 +108,20 @@
       + ' · ' + Math.abs(b).toFixed(4) + '°' + (b >= 0 ? 'E' : 'W');
   }
 
+  // A place as people copy it from a map or type it: "39.9042, 116.4074",
+  // "39.9042N 116.4074E", "39.9042°N · 116.4074°E". → { latitude, longitude }
+  // as numbers, null for anything else.
+  const GPS_TEXT = /^([+-]?\d+(?:\.\d+)?)\s*°?\s*([NSEW]?)[\s,;·]+([+-]?\d+(?:\.\d+)?)\s*°?\s*([NSEW]?)$/;
+  function parseGps(text) {
+    const m = GPS_TEXT.exec(String(text).normalize('NFKC').replace(/−/g, '-').trim().toUpperCase());
+    if (!m) return null;
+    const signed = function (n, side) { return side === 'S' || side === 'W' ? -Math.abs(n) : Number(n); };
+    let a = { n: signed(m[1], m[2]), side: m[2] }, b = { n: signed(m[3], m[4]), side: m[4] };
+    if (/[EW]/.test(a.side) || /[NS]/.test(b.side)) { const first = a; a = b; b = first; }
+    if (/[EW]/.test(a.side) || /[NS]/.test(b.side)) return null;   // two of the same
+    return Math.abs(a.n) <= 90 && Math.abs(b.n) <= 180 ? { latitude: a.n, longitude: b.n } : null;
+  }
+
   // LensInfo is a 4-element array [minFocal, maxFocal, maxApMin, maxApMax] that
   // most cameras write even when LensModel is blank. We synthesize a readable
   // "18-50mm F2.8" / "24-70mm F2.8-4" / "50mm F1.4" string so prime and
@@ -198,7 +212,9 @@
     // siblings, just rotated. Caption defaults shrink slightly because the
     // bottom strip eats vertical space that's already in shorter supply.
     '4:3':  { W: 1920, H: 1440, padding: 70, radius: 36, bottomCaptionH: 110, fgYOffset: -50,  bottomPaddingBias: 60 },
-    '16:9': { W: 2560, H: 1440, padding: 70, radius: 36, bottomCaptionH: 100, fgYOffset: -45,  bottomPaddingBias: 60 }
+    '16:9': { W: 2560, H: 1440, padding: 70, radius: 36, bottomCaptionH: 100, fgYOffset: -45,  bottomPaddingBias: 60 },
+    // The paper follows the photo, so it has no size of its own: fitLayout().
+    fit:    { radius: 36 }
   };
 
   // Resolve an aspect token to a layout preset. Known tokens hit BASE_PRESETS;
@@ -292,6 +308,197 @@
     return { x: fgLeft, y: fgBottom - OVERLAY_H, width: fgW, height: OVERLAY_H, rotation: 0, placement: 'overlay' };
   }
 
+  // ─── Margins ─────────────────────────────────────────────────────────
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+  const marginKey = function (side) { return 'padding' + side[0].toUpperCase() + side.slice(1); };
+  // As a number between min and max; `dflt` for null and for what is no number.
+  function clampNum(v, min, max, dflt) {
+    v = v == null ? NaN : Number(v);
+    return isFinite(v) ? Math.max(min, Math.min(max, v)) : dflt;
+  }
+
+  // What each caption style takes at scale 1: `box` is the height it is laid
+  // out in, `ink` what it covers of it, `mid` how far the middle of that is
+  // below the middle of the box. `fields`: without any of these it is empty.
+  // `rows`: each adds a line. Measured from renders; a new style has to be
+  // added here.
+  const SPEC = ['focal', 'aperture', 'shutter', 'iso'];
+  const CAPTION_SIZE = {
+    'minimal-text': { box: 110, ink: 58, mid: -4,  fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC] },
+    'tech-stack':   { box: 110, ink: 88, mid: 4,   fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC] },
+    'spec-grid':    { box: 130, ink: 114, mid: 13, fields: ['brand', 'model', ...SPEC] },
+    'spec-rail':    { box: 130, ink: 84, mid: 10,  fields: ['brand', 'model', 'author', ...SPEC] },
+    'brand-logo':   { box: 110, ink: 66, mid: -1,  fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC], rows: ['lens|date', 'author', 'gps'] },
+    'brand-right':  { box: 110, ink: 64, mid: 1,   fields: ['brand', 'model', 'lens', 'date', 'gps', 'author', 'flash', ...SPEC] },
+    wordmark:       { box: 110, ink: 64, mid: -4,  fields: ['brand', 'date', 'author'] },
+    headline:       { box: 110, ink: 78, mid: 0,   fields: ['brand', 'date', 'gps', 'author', ...SPEC] },
+    'date-lens':    { box: 110, ink: 54, mid: 13,  fields: ['date', 'lens', 'author', 'flash'] },
+    slate:          { box: 130, ink: 86, mid: 9,   fields: ['brand', 'model', 'date', 'lens', ...SPEC] },
+    passport:       { box: 110, ink: 90, mid: 10,  fields: ['date', 'gps'] }
+  };
+  const FIELD_EXIF = { brand: 'make', model: 'model', focal: 'focalLength', aperture: 'fNumber', shutter: 'exposureTime', iso: 'iso',
+    lens: 'lensModel', date: 'date', author: 'author', flash: 'flashFired', gps: 'gps' };
+  // Of the caption of this photo: { box, ink, mid }, or null when nothing would
+  // be drawn. Without `exif` every field counts as known.
+  function captionSize(cfg, exif) {
+    const size = CAPTION_SIZE[cfg.template] || CAPTION_SIZE['minimal-text'];
+    const has = function (f) { return on(cfg.showFields, f) && (!exif || !!exif[FIELD_EXIF[f]]); };
+    if (resolveFrame(cfg.frame).noCaption || !size.fields.some(has)) return null;
+    const rows = (size.rows || []).filter(function (r) { return r.split('|').some(has); }).length;
+    return { box: size.box, ink: size.ink + 32 * rows, mid: size.mid + 10 * rows };
+  }
+  // The side the caption stands on; null on the photo, or without a caption.
+  function captionSideOf(cfg, size) {
+    if (!size || cfg.captionForceOverlay) return null;
+    return SIDES.includes(cfg.captionSide) ? cfg.captionSide : 'bottom';
+  }
+
+  // Is there anything to write in the badge? Without `exif`: as if there were.
+  function badgeShows(topTemplate, exif) {
+    const has = function (k) { return !exif || !!String(exif[k] || '').trim(); };
+    if (topTemplate === 'brand-model') return has('make') || has('model');
+    return (topTemplate === 'brand-only' || topTemplate === 'wordmark') && has('make');
+  }
+
+  const MARGIN_MAX = 300;
+  const FIT_MARGIN_MAX = 600;   // a tall caption alone can take more than 300
+  const CAPTION_AIR = 36;       // above and below a caption that made its own room
+  const BADGE_ROOM = 100;
+  // What the frame's pattern takes of a margin with `fit`: [next to the photo,
+  // at the edge of the paper].
+  function fitBand(cfg, side) {
+    const { band } = resolveFrame(cfg.frame).fit || {};
+    return band ? band(side, cfg) : [0, 0];
+  }
+
+  // The four margins of a photo in base px: { top, right, bottom, left }. The
+  // value set by hand, or what the frame, the caption and the badge ask for.
+  // With `fit` they are exactly what is drawn. With a fixed ratio they are the
+  // least there is, and computeLayout() works them out by itself.
+  // exif: normalized; null while it is not known yet, {} when there is none.
+  function margins(cfg, exif) {
+    const frame = resolveFrame(cfg.frame), frameLayout = frame.layout || {};
+    const p = clampNum(cfg.padding, 0, 300, 70);
+    const more = Math.max(0, p - 70);
+    const fit = cfg.aspect === 'fit';
+    const auto = { top: p, right: p, bottom: p, left: p };
+    if (fit) {
+      const add = (frame.fit || {}).add || {};
+      for (const side of SIDES) auto[side] += add[side] || 0;
+      const slab = slabOf(cfg);
+      if (slab) auto.bottom = slab + more;
+      const room = function (side, need) {
+        const [inner, outer] = fitBand(cfg, side);
+        auto[side] = Math.max(auto[side], inner + outer + need + more);
+      };
+      const size = captionSize(cfg, exif), side = captionSideOf(cfg, size);
+      if (side && !(side === 'bottom' && slab)) room(side, Math.max(130, size.ink + 2 * CAPTION_AIR));
+      if (side !== 'top' && badgeShows(cfg.topTemplate, exif)) room('top', BADGE_ROOM);
+    } else {
+      auto.top += frameLayout.topPaddingBoost || 0;
+      auto.bottom += resolveAspectPreset(cfg.aspect || '9:16').bottomPaddingBias + (frameLayout.bottomPaddingBoost || 0);
+    }
+    const max = fit ? FIT_MARGIN_MAX : MARGIN_MAX, out = {};
+    for (const side of SIDES) out[side] = clampNum(cfg[marginKey(side)], 0, max, Math.min(FIT_MARGIN_MAX, auto[side]));
+    return out;
+  }
+  // The deep bottom edge of an instant print, 0 on other frames.
+  function slabOf(cfg) {
+    if (cfg.frame === 'instax' && cfg.instaxSlab != null) return Math.max(60, Math.min(360, Number(cfg.instaxSlab)));
+    return (resolveFrame(cfg.frame).layout || {}).extraBottom || 0;
+  }
+
+  // ─── Paper that follows the photo (aspect 'fit') ─────────────────────
+  // The photo always covers the area of a FIT_SIDE square, whatever its shape,
+  // and the paper is the photo plus its four margins. So text, margins, corners
+  // and shadow weigh the same on every shape, and a margin moves nothing but
+  // its own edge.
+  const FIT_SIDE = 1440;
+  // The longest side of a canvas, less what rounding the parts can add.
+  const CANVAS_SIDE = 16384 - 2;
+  const CAPTION_MIN = 0.6;      // smaller it could not be read; then it goes onto the photo
+  const CAPTION_LENGTH = 900;   // the widest style
+  const COLLAGE_GRID = { h2: [2, 1], v2: [1, 2], h3: [3, 1], v3: [1, 3], '2x2': [2, 2] };
+  const COLLAGE_GAP = 12;
+
+  // Base size of the photo, or of the collage with cells in the photo's shape.
+  function fitPhoto(meta, collage) {
+    const [cols, rows] = COLLAGE_GRID[collage && collage.layout] || [1, 1];
+    const r = meta.width / meta.height;
+    const h = FIT_SIDE / Math.sqrt(cols * rows * r), w = h * r;
+    return { w: cols * w + (cols - 1) * COLLAGE_GAP, h: rows * h + (rows - 1) * COLLAGE_GAP, cellW: w };
+  }
+
+  // meta: the photo's size after turning and cropping. opts: see buildLayout().
+  // Returns what computeLayout() does, and besides:
+  //   fit        true
+  //   margins    base px, as margins() gives them
+  //   badgeBand  [top, bottom] of the place for the badge
+  //   caption    placement 'none' when there is nothing to write; `zoom`: the
+  //              templates draw at W × H, which is shown that much larger;
+  //              `shade`: the dark strip behind a caption on the photo
+  function fitLayout(meta, cfg, opts) {
+    const photo = fitPhoto(meta, cfg.collage);
+    const m = margins(cfg, opts.normExif);
+    const paperW = m.left + photo.w + m.right, paperH = m.top + photo.h + m.bottom;
+    let s = opts.customScale;
+    if (!(s > 0)) {
+      s = opts.quality === 'original' ? Math.max(1, meta.width / photo.cellW) : QUALITY_FACTOR[opts.quality] || 1;
+      if (opts.maxPixels) s = Math.min(s, Math.sqrt(opts.maxPixels / (paperW * paperH)));
+      s = Math.min(s, CANVAS_SIDE / Math.max(paperW, paperH));
+    }
+    // Each part is rounded on its own and the canvas is their sum, or the photo
+    // would move by a pixel while a margin is changed.
+    const px = function (v) { return Math.round(v * s); };
+    const fgW = Math.max(1, px(photo.w)), fgH = Math.max(1, px(photo.h)), fgLeft = px(m.left), fgTop = px(m.top);
+    const W = fgLeft + fgW + px(m.right), H = fgTop + fgH + px(m.bottom);
+
+    // The caption: in the middle of its margin, next to the middle of the
+    // photo, and as large on a wide margin as on a narrow one.
+    let caption = { placement: 'none', x: 0, y: 0, width: 0, height: 0, rotation: 0 }, boxW = 0, boxH = 0, baseline = 0;
+    const size = captionSize(cfg, opts.normExif);
+    if (size) {
+      const side = captionSideOf(cfg, size);
+      const sideways = side === 'left' || side === 'right';
+      const [inner, outer] = side ? fitBand(cfg, side) : [0, 0];
+      const avail = side ? m[side] - inner - outer : 0;
+      const onPhoto = !side || avail < CAPTION_MIN * (size.ink + 16);
+      const along = !onPhoto && sideways ? photo.h : photo.w;
+      const spill = onPhoto ? 0 : 2 * Math.max(0, (sideways ? Math.min(m.top, m.bottom) : Math.min(m.left, m.right)) - outer - 20);
+      const largest = Math.max(1, Math.min(1.25, photo.w / FIT_SIDE));   // it looks lost on a wide photo
+      const zoom = Math.min(largest, (along + spill) / CAPTION_LENGTH, onPhoto ? largest : avail / (size.ink + 16));
+      boxW = px(Math.max(CAPTION_LENGTH, Math.min(1440, along / zoom)));
+      boxH = px(size.box);
+      baseline = px(size.box / 2 + 10);
+      const w = Math.round(boxW * zoom), h = Math.round(boxH * zoom);
+      const middle = zoom * (size.box / 2 + size.mid);   // of the text, from the start of the box
+      caption = { placement: onPhoto ? 'overlay' : side, width: w, height: h, zoom: zoom, rotation: 0 };
+      if (onPhoto) {
+        const shade = px(zoom * size.ink + 60);
+        caption.x = Math.round(fgLeft + (fgW - w) / 2);
+        caption.y = fgTop + fgH - px(24 + zoom * size.ink / 2 + middle);
+        caption.shade = { x: fgLeft, y: fgTop + fgH - shade, w: fgW, h: shade };
+        caption.textLift = px(clampNum(cfg.captionOverlayTextLift, 0, 120, 0) / zoom);
+      } else {
+        const at = inner + avail / 2;   // of the text, from the photo
+        if (side === 'top') caption.y = fgTop - px(at + middle);
+        if (side === 'bottom') caption.y = fgTop + fgH + px(at - middle);
+        if (side === 'right') caption.x = fgLeft + fgW + px(at - middle);
+        if (side === 'left') caption.x = fgLeft - px(at - middle) - h;
+        if (sideways) { caption.y = Math.round(fgTop + (fgH - w) / 2); caption.rotation = side === 'right' ? -90 : 90; }
+        else caption.x = Math.round(fgLeft + (fgW - w) / 2);
+      }
+    }
+    const [topInner, topOuter] = fitBand(cfg, 'top');
+    const radius = cfg.radiusOverride ?? (resolveFrame(cfg.frame).layout || {}).radiusOverride ?? BASE_PRESETS.fit.radius;
+    return {
+      canvas: { W: W, H: H }, W: boxW, H: boxH, fgW: fgW, fgH: fgH, fgLeft: fgLeft, fgTop: fgTop,
+      padding: px(clampNum(cfg.padding, 0, 300, 70)), radius: px(radius),
+      textBaselineY: baseline, scale: s, outputPx: Math.max(0.5, s * 0.6), aspect: 'fit', caption: caption,
+      fit: true, margins: m, badgeBand: [px(topOuter), fgTop - px(topInner)]
+    };
+  }
+
   function computeLayout(meta, opts) {
     opts = opts || {};
     const aspect = opts.aspect || '9:16';
@@ -302,7 +509,7 @@
     if (!isFinite(basePadding)) basePadding = base.padding;
     basePadding = Math.max(0, Math.min(300, basePadding));
 
-    // Per-edge padding overrides (Compose mode). Each is in base-1440 units.
+    // Per-edge padding overrides. Each is in base-1440 units.
     // null = "fall through" — that edge gets basePadding + frame's boost +
     // aspect's bias (legacy behavior). A concrete number WINS outright: the
     // user explicitly dialed it, so frame.topPaddingBoost / aspect's
@@ -332,6 +539,7 @@
         const defaultFgW = base.W - basePadding * 2;
         if (defaultFgW > 0) scale = Math.max(1, meta.width / defaultFgW);
       }
+      if (opts.maxPixels) scale = Math.min(scale, Math.sqrt(opts.maxPixels / (base.W * base.H)));
     }
 
     const W = Math.round(base.W * scale);
@@ -345,7 +553,7 @@
     // top, while bottom adds `bottomPaddingBias` (per-aspect) plus optional
     // frame-level `bottomPaddingBoost`, and top adds `topPaddingBoost` (e.g.
     // film-35's sprocket-row space). Each edge can also be HARD-OVERRIDDEN
-    // via opts.padding{Top,Right,Bottom,Left} — Compose-mode user dialing.
+    // via opts.padding{Top,Right,Bottom,Left}, set by the user.
     // When an override is present, frame boost + aspect bias are bypassed
     // on that edge (the override is the user's explicit final word).
     const topBoostBase = (opts.topPaddingBoost || 0);
@@ -463,6 +671,39 @@
     ctx.closePath();
   }
 
+  // A canvas to work on, on the page and in the export workers. Set its width
+  // to 0 when done: iOS counts the memory of every canvas until then.
+  function newCanvas(width, height) {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+    return Object.assign(document.createElement('canvas'), { width: width, height: height });
+  }
+
+  // Safari makes a picture smaller by leaving pixels out: a photo drawn at less
+  // than half its size gets noisy, and fine patterns turn into stripes. Asked
+  // once: a test that hides ctx.filter must not change how photos are drawn.
+  const SKIPS_PIXELS = !('filter' in newCanvas(1, 1).getContext('2d'));
+
+  // ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh) for a picture that may
+  // get much smaller. In Safari it is halved first, each step the average of
+  // 2×2 pixels, until it is less than twice as large as needed. Chrome draws as
+  // ever. forBlur, in every browser: halved until it is no larger than needed.
+  // Then a fine pattern leaves no trace at all, at the price of some sharpness.
+  function drawSmall(ctx, img, sx, sy, sw, sh, dx, dy, dw, dh, forBlur) {
+    const m = ctx.getTransform();
+    const size = Math.max(Math.hypot(m.a, m.b) * dw / sw, Math.hypot(m.c, m.d) * dh / sh);
+    const enough = forBlur ? 0.9 : SKIPS_PIXELS ? 0.501 : 0;
+    let half = null;
+    for (let k = size; k < enough && sw >= 2 && sh >= 2; k *= 2) {
+      const next = newCanvas(Math.floor(sw / 2), Math.floor(sh / 2));   // an odd last row is left out
+      next.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw / 2, sh / 2);
+      if (half) half.width = 0;
+      img = half = next;
+      sx = sy = 0; sw = half.width; sh = half.height;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    if (half) half.width = 0;
+  }
+
   // ─── Procedural grain tile · shared between frames ────────────────────
   // Lazily-built 64×64 grayscale noise tile that decorate hooks can blend
   // over their canvases. Built once per JS context (main thread or worker)
@@ -474,16 +715,7 @@
   function ensureGrainTile() {
     if (_grainTile) return _grainTile;
     const W = 64, H = 64;
-    const HasOC = (typeof OffscreenCanvas !== 'undefined');
-    let tile;
-    if (HasOC) {
-      tile = new OffscreenCanvas(W, H);
-    } else if (typeof document !== 'undefined') {
-      tile = document.createElement('canvas');
-      tile.width = W; tile.height = H;
-    } else {
-      return null;
-    }
+    const tile = newCanvas(W, H);
     const tctx = tile.getContext('2d');
     if (!tctx) return null;
     const img = tctx.createImageData(W, H);
@@ -540,6 +772,7 @@
     // hit FRAMES directly and never reach this table.)
     'frosted':          'frosted-noir',     // light variant → dark variant (lossy: bg dim differs)
     'polaroid':         'instax',           // sibling instant-print frame
+    'black':            'frosted-noir',     // pre-0.10 solid black → the remaining dark frame
     'gallery-noir':     'gallery-white',    // dark gallery → light gallery (lossy: color invert)
     'kodak-pro':        'gallery-white',    // cream bg closest survivor; brand wordmark moves to cfg.topTemplate
     'editorial':        'gallery-white',    // asymmetric layout retired; default to clean gallery
@@ -564,6 +797,7 @@
   //   collectFrameCfgKeys()      — array of cfg key names, fed into
   //                                LOOK_KEYS so presets / share-codes
   //                                automatically snapshot all frame knobs.
+  // A def registered under two names (gallery-white / white) counts once.
   // Key uniqueness is enforced via console.warn (collision = bug, since
   // each frame's knobs use a frame-specific prefix today: bg* / torn* /
   // film35* / instax* / gal* / slide* / filmMf*).
@@ -575,7 +809,7 @@
   // now only defaultCfg + LOOK_KEYS are auto-generated.
   function collectFrameCfgDefaults() {
     const out = {};
-    for (const frame of Object.values(FRAMES)) {
+    for (const frame of new Set(Object.values(FRAMES))) {
       if (!frame || !frame.cfg) continue;
       for (const key of Object.keys(frame.cfg)) {
         if (key in out) {
@@ -646,8 +880,7 @@
     };
     // Instax (1.6.0+). 4 user-controllable knobs:
     //   slab      — bottom strip depth in base-1440 px (60–360). Flows
-    //               into layoutOpts.extraBottom at compose call sites
-    //               (clientRender.js / worker.js), NOT here — listed in
+    //               into layoutOpts.extraBottom in buildLayout, NOT here — listed in
     //               params for readback/debugging but doesn't change bg.
     //   tint      — paper color enum 'pure' | 'cream' | 'aged' →
     //               override bg.color via the frame's tintColors table.
@@ -753,9 +986,8 @@
   // synthesized from the effective (post-rotation-safe-area × crop) source
   // dims, every padding edge hard-overridden to 0 (which also bypasses
   // frame boosts + aspect bias in computeLayout), square corners, no
-  // asymmetric insets. Callers (clientRender.js + worker.js — keep them
-  // mirrored) additionally skip caption/topBadge SVG building and gate the
-  // shadow/decorate/clipPath passes in compose(); frame.fx and the seal
+  // asymmetric insets. clientRender.js additionally skips caption/topBadge
+  // SVG building and gates the shadow/decorate/clipPath passes in compose(); frame.fx and the seal
   // still run — they're the point of the mode.
   //
   // The aspect token rides the existing resolveAspectPreset "W:H" synth
@@ -780,6 +1012,36 @@
     layoutOpts.captionForceOverlay = false;
     layoutOpts.captionPrefer = null;
     return layoutOpts;
+  }
+
+  // cfg + photo → layout. Everything that lays out a photo comes through here:
+  // preview and both exports. cfg beats frame.layout.
+  // opts: { customScale } or { quality, maxPixels }, see computeLayout; and
+  // normExif, everywhere: with the ratio `fit` the size of the paper depends on
+  // whether there is a caption.
+  function buildLayout(bitmap, cfg, opts) {
+    const frame = resolveFrame(cfg.frame);
+    const layoutOpts = Object.assign({
+      aspect: cfg.aspect,
+      padding: cfg.padding,
+      captionHeight: cfg.captionHeight
+    }, frame.layout, opts);
+    ['radiusOverride', 'captionOverlayTextLift', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']
+      .forEach(function (k) { if (cfg[k] != null) layoutOpts[k] = cfg[k]; });
+    if (cfg.captionForceOverlay) layoutOpts.captionForceOverlay = true;
+    if (cfg.captionSide) layoutOpts.captionPrefer = cfg.captionSide;
+    layoutOpts.extraBottom = slabOf(cfg);
+    // cfg.crop is normalized in the inscribed safe area, which depends on the
+    // rotation, so the photo's shape is crop × safe area.
+    const rot = ((Number(cfg.rotation) || 0) % 360 + 360) % 360;
+    const safe = inscribedSafeArea(bitmap, rot);
+    const cropW = cfg.crop && cfg.crop.w > 0 ? cfg.crop.w : 1;
+    const cropH = cfg.crop && cfg.crop.h > 0 ? cfg.crop.h : 1;
+    const meta = { width: safe.w * cropW, height: safe.h * cropH };
+    const frameless = !!cfg.frameless;
+    if (cfg.aspect === 'fit' && !frameless) return { frame: frame, rot: rot, frameless: false, layout: fitLayout(meta, cfg, opts || {}) };
+    if (frameless) applyFramelessLayoutOpts(layoutOpts, meta.width, meta.height);
+    return { frame: frame, rot: rot, frameless: frameless, layout: computeLayout(meta, layoutOpts) };
   }
 
   function captionColors(textStyle) {
@@ -2041,14 +2303,17 @@
     } else {
       transform = 'translate(' + cap.x + ' ' + cap.y + ')';
     }
-    let defs = '', overlayRect = '';
+    if (cap.zoom && cap.zoom !== 1) transform += ' scale(' + cap.zoom + ')';
+    let defs = '', shade = '', overlayRect = '';
     if (cap.placement === 'overlay') {
       defs = '<defs><linearGradient id="capGrad" x1="0" y1="0" x2="0" y2="1">' +
         '<stop offset="0" stop-color="black" stop-opacity="0"/>' +
         '<stop offset="0.35" stop-color="black" stop-opacity="0.25"/>' +
         '<stop offset="1" stop-color="black" stop-opacity="0.75"/>' +
         '</linearGradient></defs>';
-      overlayRect = '<rect x="0" y="0" width="' + cap.width + '" height="' + cap.height + '" fill="url(#capGrad)"/>';
+      const r = cap.shade || { x: 0, y: 0, w: cap.width, h: cap.height };
+      const strip = '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" fill="url(#capGrad)"/>';
+      if (cap.shade) shade = strip; else overlayRect = strip;   // its own is in canvas px
     }
     // captionOverlayTextLift: when caption is in overlay placement and the
     // user has dialed a lift > 0, wrap the template's inner content in a
@@ -2060,7 +2325,7 @@
       innerWrap = innerContent;
     }
     return '<svg xmlns="http://www.w3.org/2000/svg" width="' + CW + '" height="' + CH + '">' +
-      defs + '<g transform="' + transform + '">' + overlayRect + innerWrap + '</g></svg>';
+      defs + shade + '<g transform="' + transform + '">' + overlayRect + innerWrap + '</g></svg>';
   }
 
   // ======================================================================
@@ -2208,13 +2473,22 @@
   //   - rotation: degrees clockwise; flipH: horizontal mirror
   //   - blend   : enum → returned pre-translated to a globalCompositeOperation
   // The returned rect's x/y is the top-left of the UNROTATED drawImage box;
-  // the caller applies rotation + flipH around the box center, identically
-  // in clientRender.js and worker.js. A legacy { position } object is still
+  // the caller applies rotation + flipH around the box center. A legacy { position } object is still
   // tolerated (mapped via legacyAnchorCenter) for un-migrated round-trips.
+  // What cx, cy and scale of a sticker refer to. On paper that follows the
+  // photo: the photo with the usual margin around it, whatever its margins are,
+  // so that pulling one leaves the sticker where it is on the photo.
+  function sealArea(layout) {
+    const W = layout.canvas.W, H = layout.canvas.H;
+    if (!layout.fit) return { x: 0, y: 0, w: W, h: H, unit: W, unitH: H };
+    const b = 70 * layout.scale, u = 1440 * layout.scale;
+    return { x: layout.fgLeft - b, y: layout.fgTop - b, w: layout.fgW + 2 * b, h: layout.fgH + 2 * b, unit: u, unitH: u };
+  }
   function customLogoRect(layout, customLogo, imgAspect) {
     if (!customLogo || !customLogo.data || !(customLogo.scale > 0)) return null;
     const ar = (imgAspect && isFinite(imgAspect) && imgAspect > 0) ? imgAspect : 1;
-    const CW = layout.canvas.W, CH = layout.canvas.H;
+    const area = sealArea(layout);
+    const CW = area.unit, CH = area.unitH;
     const scale = Math.max(0.02, Math.min(0.60, Number(customLogo.scale)));
     let w = Math.max(1, Math.round(CW * scale));
     let h = Math.max(1, Math.round(w / ar));
@@ -2234,10 +2508,10 @@
       const t = legacyAnchorCenter(customLogo.position);
       cx = t.cx; cy = t.cy;
     }
-    cx = Math.max(0, Math.min(1, isFinite(cx) ? cx : 0.85));
-    cy = Math.max(0, Math.min(1, isFinite(cy) ? cy : 0.90));
-    const x = Math.round(cx * CW - w / 2);
-    const y = Math.round(cy * CH - h / 2);
+    cx = isFinite(cx) ? cx : 0.85;
+    cy = isFinite(cy) ? cy : 0.90;
+    const x = Math.round(Math.max(0, Math.min(layout.canvas.W, area.x + cx * area.w)) - w / 2);
+    const y = Math.round(Math.max(0, Math.min(layout.canvas.H, area.y + cy * area.h)) - h / 2);
 
     const rotation = ((Number(customLogo.rotation) || 0) % 360 + 360) % 360;
     const flipH = !!customLogo.flipH;
@@ -2278,17 +2552,16 @@
   //                   retired kodak-pro frame's identity onto any frame)
   function buildTopBadgeSvg(exif, layout, opts) {
     const tt = opts && opts.topTemplate;
-    if (!tt || tt === 'none') return null;
     const s = layout.scale || 1;
     const fgL = layout.fgLeft, fgT = layout.fgTop, fgW = layout.fgW;
-    // Need at least ~30 base-px of top padding to render without crowding
-    // either the canvas edge or the photo edge. Frames with no real top
-    // padding (e.g. extreme custom aspects) skip silently.
-    if (fgT < 30 * s) return null;
+    // Between the edge of the paper and the photo, or less where the frame's
+    // pattern needs some of it. Under 30 base px there is no room for it.
+    const [from, to] = layout.badgeBand || [0, fgT];
+    if (to - from < 30 * s) return null;
 
     const make = (exif && exif.make) ? String(exif.make).trim() : '';
     const model = (exif && exif.model) ? String(exif.model).trim() : '';
-    if (!make && !model) return null;
+    if (!badgeShows(tt, exif)) return null;
 
     const CW = layout.canvas.W, CH = layout.canvas.H;
     const colors = captionColors(opts.textStyle || 'light');
@@ -2297,14 +2570,14 @@
     const logoEntry = logoKey ? logos[logoKey] : null;
     const logoFill = logoEntry ? resolveLogoFill(logoEntry.brandColor, opts.textStyle) : colors.brand;
 
-    // Sizing: badge height target = min(36 base-px, 50% of top padding).
+    // Sizing: badge height target = min(36 base-px, 50% of the room).
     // The lower bound (14 base-px) keeps text legible on very tight frames.
-    const baseBadgeH = Math.min(36, (fgT / s) * 0.5);
+    const baseBadgeH = Math.min(36, ((to - from) / s) * 0.5);
     const badgeH = Math.max(14, Math.round(baseBadgeH * s));
     const textPx = Math.round(badgeH * 0.62);
     const sepGap = Math.round(textPx * 0.5);
     const cx = fgL + Math.round(fgW / 2);
-    const cy = Math.round(fgT / 2);
+    const cy = Math.round((from + to) / 2);
     // Baseline: place the badge's optical center at cy. textPx*0.34 is the
     // approximate descent-to-baseline ratio for Inter — gives a baseline
     // that sits visually centered with logo (which we draw with its top at
@@ -2397,13 +2670,17 @@
     formatBrand: formatBrand,
     formatDate: formatDate,
     formatGps: formatGps,
+    parseGps: parseGps,
     escapeXml: escapeXml,
 
     // Layout
     BASE_PRESETS: BASE_PRESETS,
-    resolveAspectPreset: resolveAspectPreset,
     parseAspectRatio: parseAspectRatio,
+    resolveAspectPreset: resolveAspectPreset,
     computeLayout: computeLayout,
+    captionSide: function (cfg, exif) { return captionSideOf(cfg, captionSize(cfg, exif)); },
+    margins: margins,
+    badgeShows: badgeShows,
     computeCaptionZone: computeCaptionZone,
 
     // Frames
@@ -2412,7 +2689,7 @@
     registerFrame: registerFrame,
     resolveFrame: resolveFrame,
     resolveRenderParams: resolveRenderParams,
-    applyFramelessLayoutOpts: applyFramelessLayoutOpts,
+    buildLayout: buildLayout,
     collectFrameCfgDefaults: collectFrameCfgDefaults,
     collectFrameCfgKeys: collectFrameCfgKeys,
     captionColors: captionColors,
@@ -2428,6 +2705,8 @@
     renderLensInline: renderLensInline,
     boxedSpec: boxedSpec,
     pathRoundRect: pathRoundRect,
+    newCanvas: newCanvas,
+    drawSmall: drawSmall,
     fillGrain: fillGrain,
 
     // Templates
@@ -2440,6 +2719,7 @@
 
     // Custom signature
     customLogoRect: customLogoRect,
+    sealArea: sealArea,
 
     // Collage (2–4 photos)
     collageCellRects: collageCellRects,

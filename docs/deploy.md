@@ -6,7 +6,7 @@
 
 Live URL: <https://anois.github.io/photo-tools/>
 
-The workflow file is [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Every push to `main` triggers it — install deps → `npm run build` (regenerates `logos.json` + `fonts.css`) → upload `./public/` → publish. Manual re-runs are available via the **Actions** tab.
+The workflow file is [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Every push to `main` triggers it — install deps → `npm run build` (regenerates `logos.json` + `fonts.css`) → `npm run hash-release` (lets the service worker reject files of a half-finished upload) → upload `./public/` → publish. Manual re-runs are available via the **Actions** tab.
 
 One-time repo setup:
 
@@ -92,7 +92,7 @@ Aliyun mainland-region direct OSS URLs (`*.oss-cn-<region>.aliyuncs.com`) someti
 
 ## Custom domain
 
-For GitHub Pages: Settings → Pages → **Custom domain**. Add a `CNAME` DNS record pointing your domain at `<username>.github.io`. The workflow already includes a `CNAME` file step that writes the domain into `public/CNAME` at publish time — adjust to your domain if forking.
+For GitHub Pages: Settings → Pages → **Custom domain**. Add a `CNAME` DNS record pointing your domain at `<username>.github.io`. With the Actions source no `CNAME` file is needed; the setting is enough.
 
 For Aliyun OSS: bind a custom domain in the bucket → **Domain Names** panel, then point your DNS at the bucket. If you also want HTTPS, attach an SSL cert in OSS → Domain Names → HTTPS settings. (Both steps require ICP filing for mainland domains.)
 
@@ -102,6 +102,6 @@ For Aliyun OSS: bind a custom domain in the bucket → **Domain Names** panel, t
 npm run dev    # → http://localhost:3000
 ```
 
-The dev server is just `serve public/` — what you see locally is what gets served in production. There are no environment-conditional code paths.
+The dev server is just `serve public/`, the same files as in production. The one difference is the service worker: on `localhost` it asks the server first, so that edits show up on reload.
 
-For a closer-to-production sanity check (precached service worker, fresh install state), open in an incognito window — the first load hits the network, the second load comes from the SW shell.
+To see it behave as in production, open `http://app.localhost:3000` in an incognito window (Chrome and Firefox): the first load hits the network, the second comes from the service worker's cache.

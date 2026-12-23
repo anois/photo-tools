@@ -1,7 +1,7 @@
 {
   "name": "photo-tools",
   "short_name": "photo-tools",
-  "description": "Frosted-glass camera frame for your photos — pure browser, no server.",
+  "description": "Frames and captions for your photos. Everything happens in the browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

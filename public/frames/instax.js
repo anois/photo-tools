@@ -9,7 +9,7 @@
  * 1.6.0+ — 4 user-controllable knobs:
  *   slab    — bottom strip depth in base-1440 px (60–360, default 240).
  *             Override flows into layoutOpts.extraBottom in
- *             clientRender.js / worker.js before computeLayout.
+ *             R.buildLayout.
  *   tint    — bg paper color enum 'pure' | 'cream' | 'aged'. Applied at
  *             resolveRenderParams time via bg.color override.
  *   stamp   — toggle date stamp on slab (bottom-right, mono cream-cream).
@@ -102,7 +102,7 @@
     bg: { type: 'solid', color: TINT_COLORS.pure },
     textStyle: 'dark',
     layout: { extraBottom: 240, fgYBoost: -120, radiusOverride: 4 },
-    // Compose-mode soft minimum — instant-print bottom slab is the
+    // Soft minimum — instant-print bottom slab is the
     // signature visual element of this frame. Below ~100 the caption
     // strip cramps into the photo bottom edge.
     minPadding: { bottom: 100 },
@@ -120,10 +120,10 @@
     },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      instaxSlab:    { kind: 'slider',   min: 60, max: 360, step: 4,   default: null, frameDefault: 240    },
-      instaxTint:    { kind: 'swatches', options: ['pure', 'cream', 'aged'],          default: null, frameDefault: 'pure' },
-      instaxStamp:   { kind: 'toggle',                                                default: null, frameDefault: false  },
-      instaxRainbow: { kind: 'toggle',                                                default: null, frameDefault: false  }
+      instaxSlab:    { main: true, kind: 'slider',   min: 60, max: 360, step: 4,   default: null, frameDefault: 240, format: 'px0' },
+      instaxTint:    { main: true, kind: 'swatches', options: ['pure', 'cream', 'aged'],          default: null, frameDefault: 'pure', optionColors: TINT_COLORS },
+      instaxStamp:   { main: true, kind: 'toggle',                                                default: null, frameDefault: false },
+      instaxRainbow: { kind: 'toggle',                                                default: null, frameDefault: false }
     },
     decorate: decorate
   });

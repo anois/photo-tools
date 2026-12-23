@@ -1,82 +1,100 @@
 /* photo-tools — service worker.
  *
- * Cache strategy:
- *   - Navigation requests (`document`) → network-first. Latest HTML wins
- *     when online; cached HTML only on hard offline. This is what stops a
- *     returning user from being stuck on yesterday's deploy.
- *   - All other GET requests → stale-while-revalidate. Serve cached for
- *     instant paint, refresh from origin in the background; next visit
- *     gets the fresh copy.
- *   - Every network fetch the SW makes uses {cache: 'reload'}, so the
- *     browser's own HTTP cache layer can't poison the SW's cache with
- *     stale bytes. The SW is the single authority for what's cached.
- *   - libheif-js wasm bundle (~1.2MB) is excluded from precache (most
- *     users never touch HEIC) and lazy-cached on first use.
- *   - leaflet.js + leaflet.css (~165KB) are likewise excluded — only users
- *     who open the GPS map picker pull them, and once cached the SW serves
- *     them stale-while-revalidate like any other asset.
+ *   - The page and the files with a ?v= (every script and stylesheet it loads)
+ *     are stored by the install step only, complete and checked, so the cache
+ *     always holds one whole release. The page is fetched from the network
+ *     first, so a returning user gets the latest deploy; the files come from
+ *     the cache first, because another release means another URL.
+ *   - Everything else → from the cache, refreshed in the background.
+ *   - On localhost everything is network first: edits show up on reload.
+ *   - Every fetch made here uses {cache: 'reload'}, so the browser's own HTTP
+ *     cache can't hand over stale files that would then be stored as fresh.
+ *   - vendor/libheif-bundle.js (~1.2MB) is not in the precache: most users
+ *     never need it. It is cached on first use.
  *
- * Bump CACHE_VERSION on any change to the precache list or shell behavior;
- * the activate handler purges any cache whose name doesn't match.
+ * VERSION is set by `npm run set-version`, together with the ?v= in index.html.
  */
 
-const CACHE_VERSION = 'v71';
-const CACHE_NAME = 'phototools-shell-' + CACHE_VERSION;
+const VERSION = '2.1.0';
+// { file: SHA-256 }, filled in during the deploy by scripts/hash-release.js. A
+// host that uploads file by file can serve the new page beside an old script;
+// without the check that mix would be kept until the next release.
+const HASHES = null;
+const CACHE_NAME = 'phototools-shell-' + VERSION;
+const DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 
 // Files that make up the offline-capable SPA shell. Paths are relative to
 // the SW scope so the same SW works under '/' or '/photo-tools/' deploys.
+const VERSIONED = [
+  'styles.css',
+  'fonts.css',
+  'logos.json',
+  'vendor/exifr.umd.js',
+  'vendor/piexif.js',
+  'vendor/jszip.min.js',
+  'i18n.js',
+  'shared/render.js',
+  'frames/frosted-noir.js',
+  'frames/gallery-white.js',
+  'frames/instax.js',
+  'frames/film-35.js',
+  'frames/film-mf.js',
+  'frames/slide-mount.js',
+  'frames/torn.js',
+  'frames/halftone.js',
+  'exifio.js',
+  'heic.js',
+  'clientRender.js',
+  'exporter.js',
+  'cloudS3.js',
+  'progressModal.js',
+  'shareSheet.js',
+  'history.js',
+  'ui/knobs.js',
+  'ui/toast.js',
+  'ui/panel.js',
+  'ui/stage-crop.js',
+  'ui/stage-seal.js',
+  'app.js',
+  'worker.js',
+  'CHANGELOG.md'
+];
 const PRECACHE = [
-  './',
-  './index.html',
-  './styles.css',
-  './app.js',
-  './i18n.js',
-  './clientRender.js',
-  './exporter.js',
-  './cloudS3.js',
-  './exifio.js',
-  './heic.js',
-  './geopicker.js',
-  './progressModal.js',
-  './worker.js',
-  './shared/render.js',
-  './frames/frosted-noir.js',
-  './frames/gallery-white.js',
-  './frames/instax.js',
-  './frames/film-35.js',
-  './frames/film-mf.js',
-  './frames/slide-mount.js',
-  './frames/torn.js',
-  './frames/halftone.js',
-  './vendor/exifr.umd.js',
-  './vendor/piexif.js',
-  './vendor/jszip.min.js',
-  './fonts.css',
-  './logos.json',
-  './logo.svg',
-  './manifest.json',
-  './CHANGELOG.md'
+  './', 'index.html', 'logo.svg', 'manifest.json',
+  ...VERSIONED.map((f) => `${f}?v=${VERSION}`)
 ];
 
+// When this fails, the browser tries again on the next visit.
+async function fetchChecked(url) {
+  const res = await fetch(url, { cache: 'reload' });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const want = HASHES && HASHES[url === './' ? 'index.html' : url.split('?')[0]];
+  if (want) {
+    const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()));
+    if ([...sum].map((b) => b.toString(16).padStart(2, '0')).join('') !== want) throw new Error(`${url} is not from ${VERSION}`);
+  }
+  return res;
+}
+
 self.addEventListener('install', (event) => {
-  // Don't skipWaiting() automatically — the page shows a "new version
-  // available" banner and only swaps in the new SW when the user clicks
-  // refresh, so they aren't surprised by a mid-session reload. The banner
-  // posts {type:'SKIP_WAITING'} below to trigger the swap on demand.
-  //
-  // Precache fetches are wrapped with cache:'reload' so each one bypasses
-  // the browser's HTTP cache. Without this, a 30-min-old cached app.js at
-  // the HTTP layer would land in the SW's v6 precache verbatim, defeating
-  // the version bump's whole point.
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))
-    )
-  );
+  // No skipWaiting() here: the page decides when to switch, see "PWA" in app.js.
+  event.waitUntil((async () => {
+    const files = await Promise.all(PRECACHE.map(async (url) => [url, await fetchChecked(url)]));
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(files.map(([url, res]) => cache.put(url, res)));
+  })());
 });
 
+// SKIP_WAITING: the user pressed Refresh. SKIP_WAITING_IF_ALONE: the page
+// already runs this release and asks quietly. Pages before 1.16.4 reload when
+// a worker takes over, which would lose the photos open in another tab.
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const type = event.data && event.data.type;
+  if (type === 'SKIP_WAITING') self.skipWaiting();
+  if (type === 'SKIP_WAITING_IF_ALONE') {
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => { if (windows.length < 2) return self.skipWaiting(); }));
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -97,48 +115,29 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  const versioned = url.searchParams.has('v');
   const isNavigation = req.mode === 'navigate' || req.destination === 'document';
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    // Helper: fetch from origin (NOT browser HTTP cache) and put a copy
-    // into the SW cache before returning. cache:'reload' is what makes
-    // the SW the authoritative cache layer — without it, browser's HTTP
-    // cache can hand the SW stale bytes that get re-cached as "fresh".
     const fromNetwork = () => fetch(req, { cache: 'reload' }).then((res) => {
-      if (res && res.status === 200 && res.type === 'basic') {
+      if (!versioned && !isNavigation && res.status === 200 && res.type === 'basic') {
         cache.put(req, res.clone()).catch(() => {});
       }
       return res;
     });
 
-    // ─── Navigation: network-first ─────────────────────────────────────
-    // Returning users always see the latest deploy in one round-trip.
-    // Offline → fall back to whatever index.html the cache holds.
-    if (isNavigation) {
-      try {
-        const fresh = await fromNetwork();
-        if (fresh) return fresh;
-      } catch (_) { /* offline / DNS fail → fall through */ }
-      const cached = await cache.match(req);
-      if (cached) return cached;
-      const indexCached = await cache.match('./index.html');
-      if (indexCached) return indexCached;
-      return new Response('Offline and not in cache', { status: 503, statusText: 'Offline' });
+    if (isNavigation || DEV) {
+      try { return await fromNetwork(); } catch { /* offline */ }
     }
-
-    // ─── Asset: stale-while-revalidate ─────────────────────────────────
-    // Cache hit → instant paint; spawn a background refresh so the next
-    // visit picks up any new bytes. Cache miss → wait for network.
-    const cached = await cache.match(req);
-    const networkPromise = fromNetwork().catch(() => null);
+    let cached = await cache.match(req);
+    if (!cached && isNavigation) cached = await cache.match('index.html');
     if (cached) {
-      networkPromise.catch(() => {});
+      if (!isNavigation && !DEV && !versioned) fromNetwork().catch(() => {});
       return cached;
     }
-    const fresh = await networkPromise;
-    if (fresh) return fresh;
-    return new Response('Offline and not in cache', { status: 503, statusText: 'Offline' });
+    try { return await fromNetwork(); }
+    catch { return new Response('Offline and not in cache', { status: 503, statusText: 'Offline' }); }
   })());
 });

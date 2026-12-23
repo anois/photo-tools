@@ -144,10 +144,12 @@
     // outside the perfs free for edge print (top) and caption +
     // frame number (bottom), which solves the portrait-aspect
     // crowding where caption used to bump the bottom perf row.
+    // Not further than 42 from the photo where a wide margin can be pulled.
+    const row = (gap) => layout.fit ? Math.min(gap * 0.30, 42 * s) : gap * 0.30;
     const topGap = fgT;
     const botGap = H - (fgT + fgH);
-    const topRowCY = Math.round(fgT - topGap * 0.30);
-    const botRowCY = Math.round(fgT + fgH + botGap * 0.30);
+    const topRowCY = Math.round(fgT - row(topGap));
+    const botRowCY = Math.round(fgT + fgH + row(botGap));
     const slotW = fgW / numHoles;
 
     // Top + bottom perforation rows (mirror).
@@ -233,21 +235,24 @@
     bg: { type: 'solid', color: '#100c08' },
     textStyle: 'light',
     layout: { topPaddingBoost: 70, bottomPaddingBoost: 90 },
-    // Compose-mode soft minimum — sprocket rows + edge print + frame
+    // The perforation above and below the photo.
+    fit: { add: { top: 70, bottom: 70 }, band: (side) => side === 'bottom' || side === 'top' ? [90, 0] : [0, 0] },
+    // Soft minimum — sprocket rows + edge print + frame
     // number need vertical breathing room. Going below triggers a warning
     // but is not blocked (per the rule-3 product direction: more knobs,
     // user-controllable). Values in base-1440 px.
     minPadding: { top: 70, bottom: 90 },
+    patternOnTop: true,   // no place for a caption there
     shadowDefault: { blur: 0, offsetY: 0, opacity: 0 },
     // Frame default values for the 1.5.0+ user-controllable cine knobs.
     // resolveRenderParams reads these when cfg.f35* fields are null.
     film35: { sprocketScale: 1.0, grain: 0, edgePrint: true, frameNo: '1-36' },
     // ─── 1.7.x harness · cfg schema (4 knobs) ─────────────────────────
     cfg: {
-      f35Sprocket:  { kind: 'slider',  min: 0.5, max: 2,   step: 0.05, default: null, frameDefault: 1.0    },
-      f35Grain:     { kind: 'slider',  min: 0,   max: 1,   step: 0.02, default: null, frameDefault: 0      },
-      f35EdgePrint: { kind: 'toggle',                                  default: null, frameDefault: true   },
-      f35FrameNo:   { kind: 'stepper', options: ['xx', '1-36', 'a-z'], default: null, frameDefault: '1-36' }
+      f35Sprocket:  { main: true, kind: 'slider',  min: 0.5, max: 2,   step: 0.05, default: null, frameDefault: 1.0,   format: 'times2' },
+      f35Grain:     { kind: 'slider',  min: 0,   max: 1,   step: 0.02, default: null, frameDefault: 0,     format: 'fixed2' },
+      f35EdgePrint: { main: true, kind: 'toggle',                                  default: null, frameDefault: true },
+      f35FrameNo:   { main: true, kind: 'stepper', options: ['xx', '1-36', 'a-z'], default: null, frameDefault: '1-36' }
     },
     decorate: decorate
   });
