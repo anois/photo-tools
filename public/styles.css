@@ -1049,6 +1049,7 @@ input[type="range"]::-moz-range-thumb {
 .file-drop:hover { border-color: var(--accent-line); background: var(--accent-wash); }
 .file-drop input[type="file"] {
   position: absolute; inset: 0;
+  overflow: hidden;   /* Safari: its button sticks out and takes taps beside it */
   opacity: 0;
   cursor: pointer;
 }

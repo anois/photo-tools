@@ -76,13 +76,7 @@
   }
 
   function buildLeatherTile(baseColor, numBumps) {
-    const canvas = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(TILE, TILE)
-      : (function () {
-          const c = document.createElement('canvas');
-          c.width = TILE; c.height = TILE;
-          return c;
-        })();
+    const canvas = R.newCanvas(TILE, TILE);
     const ctx = canvas.getContext('2d');
 
     // ── Step 1: solid base of the chosen mount color ──────────────────
@@ -343,15 +337,26 @@
       if (!img) return;
       const liftPx = Math.max(1, Math.round(1.5 * s));
       ctx.save();
+      ctx.globalAlpha = 0.42;
       if ('filter' in ctx) {
         ctx.filter = 'brightness(0) invert(1)';
-        ctx.globalAlpha = 0.42;
         ctx.drawImage(img, 0, liftPx);
-        ctx.filter = 'none';
-        ctx.globalAlpha = 1;
+      } else {   // Safari. A shadow would do, but it draws none for an SVG image.
+        // In strips: a white copy of the whole paper is 250 MB in a large export.
+        const strip = R.newCanvas(W, Math.min(H, 1024)), g = strip.getContext('2d');
+        g.fillStyle = '#fff';
+        for (let top = 0; top < H; top += strip.height) {
+          g.clearRect(0, 0, W, strip.height);
+          g.drawImage(img, 0, -top);
+          g.globalCompositeOperation = 'source-in';
+          g.fillRect(0, 0, W, strip.height);
+          g.globalCompositeOperation = 'source-over';
+          ctx.drawImage(strip, 0, top + liftPx);
+        }
+        strip.width = 0;
       }
-      ctx.drawImage(img, 0, 0);
       ctx.restore();
+      ctx.drawImage(img, 0, 0);
     }
     if (args) {
       restampEmbossed(args.captionImg);

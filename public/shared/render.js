@@ -346,6 +346,7 @@
         const defaultFgW = base.W - basePadding * 2;
         if (defaultFgW > 0) scale = Math.max(1, meta.width / defaultFgW);
       }
+      if (opts.maxPixels) scale = Math.min(scale, Math.sqrt(opts.maxPixels / (base.W * base.H)));
     }
 
     const W = Math.round(base.W * scale);
@@ -477,6 +478,39 @@
     ctx.closePath();
   }
 
+  // A canvas to work on, on the page and in the export workers. Set its width
+  // to 0 when done: iOS counts the memory of every canvas until then.
+  function newCanvas(width, height) {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+    return Object.assign(document.createElement('canvas'), { width: width, height: height });
+  }
+
+  // Safari makes a picture smaller by leaving pixels out: a photo drawn at less
+  // than half its size gets noisy, and fine patterns turn into stripes. Asked
+  // once: a test that hides ctx.filter must not change how photos are drawn.
+  const SKIPS_PIXELS = !('filter' in newCanvas(1, 1).getContext('2d'));
+
+  // ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh) for a picture that may
+  // get much smaller. In Safari it is halved first, each step the average of
+  // 2×2 pixels, until it is less than twice as large as needed. Chrome draws as
+  // ever. forBlur, in every browser: halved until it is no larger than needed.
+  // Then a fine pattern leaves no trace at all, at the price of some sharpness.
+  function drawSmall(ctx, img, sx, sy, sw, sh, dx, dy, dw, dh, forBlur) {
+    const m = ctx.getTransform();
+    const size = Math.max(Math.hypot(m.a, m.b) * dw / sw, Math.hypot(m.c, m.d) * dh / sh);
+    const enough = forBlur ? 0.9 : SKIPS_PIXELS ? 0.501 : 0;
+    let half = null;
+    for (let k = size; k < enough && sw >= 2 && sh >= 2; k *= 2) {
+      const next = newCanvas(Math.floor(sw / 2), Math.floor(sh / 2));   // an odd last row is left out
+      next.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw / 2, sh / 2);
+      if (half) half.width = 0;
+      img = half = next;
+      sx = sy = 0; sw = half.width; sh = half.height;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    if (half) half.width = 0;
+  }
+
   // ─── Procedural grain tile · shared between frames ────────────────────
   // Lazily-built 64×64 grayscale noise tile that decorate hooks can blend
   // over their canvases. Built once per JS context (main thread or worker)
@@ -488,16 +522,7 @@
   function ensureGrainTile() {
     if (_grainTile) return _grainTile;
     const W = 64, H = 64;
-    const HasOC = (typeof OffscreenCanvas !== 'undefined');
-    let tile;
-    if (HasOC) {
-      tile = new OffscreenCanvas(W, H);
-    } else if (typeof document !== 'undefined') {
-      tile = document.createElement('canvas');
-      tile.width = W; tile.height = H;
-    } else {
-      return null;
-    }
+    const tile = newCanvas(W, H);
     const tctx = tile.getContext('2d');
     if (!tctx) return null;
     const img = tctx.createImageData(W, H);
@@ -798,7 +823,7 @@
 
   // cfg + photo → layout. Everything that lays out a photo comes through here:
   // preview and both exports. cfg beats frame.layout.
-  // opts: { customScale } or { quality }, see computeLayout.
+  // opts: { customScale } or { quality, maxPixels }, see computeLayout.
   function buildLayout(bitmap, cfg, opts) {
     const frame = resolveFrame(cfg.frame);
     const layoutOpts = Object.assign({
@@ -2471,6 +2496,8 @@
     renderLensInline: renderLensInline,
     boxedSpec: boxedSpec,
     pathRoundRect: pathRoundRect,
+    newCanvas: newCanvas,
+    drawSmall: drawSmall,
     fillGrain: fillGrain,
 
     // Templates

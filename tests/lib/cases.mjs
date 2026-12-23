@@ -93,6 +93,8 @@ add('seal-legacy', { customLogo: { data: SEAL.data, type: 'svg', position: { anc
 
 add('custom-bg', { customBg: { data: 'png:bg', type: 'png' } });
 add('custom-bg-crop-rotation', { customBg: { data: 'png:bg', type: 'png' }, crop, rotation: 7.5 });
+add('bg-sharp', { bgBlur: 0 }, { scale: 1 });
+add('bg-narrow', { bgBlur: 3 }, { scale: 1 });
 add('bg-knobs', { bgBlur: 20, bgBrightness: 1.1, bgSaturation: 1.5, bgDarken: 0, bgGrain: 0.5 });
 
 const knobs = {
@@ -112,6 +114,13 @@ add('exif-unknown-brand', { template: 'brand-logo' }, { exif: { Make: 'Acme <&> 
 for (const scale of [0.2, 0.5, 1]) on(FRAMES, `scale-${scale}`, {}, { scale });
 
 export const CASES = list;
+
+// What the app draws in another way where ctx.filter is missing: the blurred
+// background, and the caption pressed into the slide mount.
+export const FILTER_CASES = list.map((c) => c.id).filter((id) => /^(bg-|custom-bg|(scale-|aspect-|rotation-|crop\/).*frosted|(scale-|badge-|knobs-).*slide)/.test(id));
+// Enough to see that Safari draws like Chrome.
+export const WEBKIT_CASES = [...new Set([...FILTER_CASES.filter((id) => !/^(aspect|badge)/.test(id)), ...FRAMES.map((f) => `scale-0.5/${f}`), ...FRAMES.map((f, i) => `matrix/${f}/${TEMPLATES[i]}`),
+  ...TEMPLATES.slice(FRAMES.length).map((t) => `matrix/gallery-white/${t}`), 'side-caption/spec-rail', 'orientation-tag', 'collage-2x2/torn', 'seal-svg-turned', 'seal-multiply', 'badge-wordmark/slide-mount', 'frameless/film-35'])];
 
 // Full-size exports are slow, so parity takes each frame and each template
 // twice instead of all 88 pairs. Render scale does not apply to exports.

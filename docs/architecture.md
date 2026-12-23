@@ -41,18 +41,24 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 | Entry | Canvas | Use |
 |-------|--------|-----|
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`, more on a large stage) | live UI preview while the user adjusts sliders |
-| `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-resolution export, returns a Blob |
+| `renderFinal(args)` | a new canvas at `quality` scale | full-resolution export, returns a Blob |
 
 Batch export (all photos, or those selected in the roll) goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = two or three workers (`max(2, min(3, hardwareConcurrency - 1))`), never more than there are photos. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG stickers. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
 
 Browser GPU does the heavy lifting:
 
 - `createImageBitmap(file, { imageOrientation: 'from-image' })` decodes + applies EXIF Orientation on the GPU
-- `ctx.filter = 'blur(Npx) saturate(...) brightness(...)'` is GPU-composited
+- `ctx.filter = 'blur(Npx) saturate(...) brightness(...)'` is GPU-composited (not in Safari and not on very large papers, see below)
 - `ctx.shadowBlur` for the floating-card shadow under the rounded foreground is GPU
 - `canvas.toBlob('image/jpeg', q)` / `OffscreenCanvas.convertToBlob` for encoding
 
 Captions are rendered as SVG (via `R.buildCaptionSvg`), rasterized on the main thread through an `<img>` and drawn with `drawImage`. Preview, single export and batch export share the same markup — one source of truth in [`public/shared/render.js`](../public/shared/render.js).
+
+### Safari
+
+WebKit, and so every browser on an iPhone, has no `ctx.filter`. There `drawWithoutFilter()` in `clientRender.js` makes the frosted background: it draws the picture small, in whole halvings of the photo so that fine patterns leave no stripes, blurs it in JavaScript, applies saturation and brightness as CSS defines them, and enlarges the result. The preview, the export and the workers use the same code, and the picture matches Chrome's within a few levels out of 255. Chrome takes the same path where a paper is too large for the graphics chip, because its filter then draws nothing. Safari also makes pictures smaller without averaging, which adds noise, so photos are drawn with `R.drawSmall()`, which halves them step by step first. An iPhone canvas holds at most 8192 × 8192 pixels, so an export in "original" quality stops at 66 megapixels in Safari.
+
+`npm run test:webkit` draws all frames and caption styles in WebKit and compares them with Chrome. It needs macOS with the Xcode command line tools and is skipped elsewhere.
 
 ### Caches (preview hot path)
 
@@ -60,7 +66,7 @@ Three caches keep preview cheap when switching photos or dragging sliders. All i
 
 | Cache | Key | Stores | Hits when |
 |---|---|---|---|
-| `bitmapCache` (WeakMap) | source `File` | decoded `ImageBitmap` | re-select same photo |
+| `bitmapCache` (WeakMap) | source `File` | `ImageBitmap` in preview size | re-select same photo |
 | `bgCache` (LRU, max 6) | `File + canvas dim + bg params` | bg-only `ImageBitmap` (post-blur, pre-fg) | switching back to a photo with same frame/aspect/padding |
 | `captionCache` (LRU, max 20) | `normExif + layout zone + template + textStyle + showFields` | rasterized caption `<img>` | tweaking non-caption params on the same photo |
 

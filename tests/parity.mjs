@@ -6,6 +6,15 @@ import { EXPORT_CASES } from './lib/cases.mjs';
 // round differently; anything missing or moved goes far beyond this.
 const LIMIT = { max: 64, mean: 0.03 };
 const BATCH = 12;
+export const LARGE = 6;   // of 255, between the background of a large and a small export
+
+// An export must not depend on the one before it.
+export async function sameAgain(ctx, page) {
+  const name = 'standard, high, standard: the third file is the first one again';
+  if (!ctx.wants(name)) return;
+  const [a, b, c] = await page.eval(`T.exportsInTurn(['standard', 'high', 'standard'])`);
+  ctx.check(name, a === c && a !== b);
+}
 
 export default async function parity(ctx) {
   const url = await ctx.serve();
@@ -33,6 +42,12 @@ export default async function parity(ctx) {
   if (sides.length) {
     const wrong = await page.eval(`T.captionSide(${JSON.stringify(sides)})`);
     ctx.check('the caption is on the chosen side', !wrong.length, wrong.join(' | '));
+  }
+  await sameAgain(ctx, page);
+  // 48 megapixels: too large for the blur of the graphics chip.
+  if (ctx.wants('large export')) {
+    const { size: [w, h], max } = await page.eval('T.largeExport(8064, 6048)');
+    ctx.check('large export: its background is that of a small one', max <= LARGE && h > 15800, `max ${max}  ${w}x${h}`);
   }
   for (const e of new Set(page.errors)) ctx.check('no errors in the page', false, e.slice(0, 300));
 }

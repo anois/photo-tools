@@ -55,18 +55,8 @@ const io = {
 };
 
 async function renderJob(job) {
-  const opened = [];
-  try {
-    const [bitmap, partnerBms] = await self.ClientRender.loadPhotos(job, async (f) => {
-      const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
-      opened.push(bm);
-      return bm;
-    });
-    const blob = await self.ClientRender.renderBitmaps(bitmap, partnerBms, { ...job, logos, fontFaceCss }, io);
-    return await self.ExifIO.reattachExif(job.file, blob, job.cfg);
-  } finally {
-    for (const bm of opened) bm.close();
-  }
+  const blob = await self.ClientRender.renderFinal({ ...job, logos, fontFaceCss }, io);
+  return self.ExifIO.reattachExif(job.file, blob, job.cfg);
 }
 
 self.onmessage = async (e) => {

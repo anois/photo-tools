@@ -1,7 +1,7 @@
 // Regression tests. No dependencies beyond Node >= 18, git and Google Chrome.
 //
 //   npm test                         everything, two suites at a time
-//   node tests/run.mjs golden        one suite (golden | parity | compat | undo | e2e | layout)
+//   node tests/run.mjs golden        one suite (golden | parity | compat | undo | e2e | webkit | layout)
 //     --head <what>                  what to test            (default: worktree)
 //     --base <what>                  golden: compare against (default: main, or $BASE_REF)
 //                                    <what>: git ref, worktree, or path of a checkout
@@ -10,7 +10,7 @@
 //
 // Intended changes and known failures go in tests/allow.json, one section per
 // suite: { "name or prefix*": { "reason": "...", "max": 40, "mean": 1.5 } }.
-// max / mean (golden, parity) cap how far a case may move; without them the
+// max / mean (golden, parity, webkit) cap how far a case may move; without them the
 // check may fail in any way. An entry that is no longer needed is reported.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util';
 import { launch } from './lib/chrome.mjs';
 import { appCopy, cleanup, ROOT, serve, tempDir } from './lib/env.mjs';
 
-const SUITES = ['golden', 'parity', 'e2e', 'compat', 'undo', 'layout'];
+const SUITES = ['golden', 'parity', 'e2e', 'compat', 'undo', 'webkit', 'layout'];
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -58,6 +58,9 @@ async function runMany(queue) {
 
 async function runOne(suite) {
   const started = Date.now();
+  const { default: run, missing } = await import(`./${suite}.mjs`);
+  const why = missing?.();
+  if (why) { console.log(`\n${suite}: SKIPPED, nothing was tested: it ${why}`); return 0; }
   const allow = Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/allow.json'), 'utf8'))[suite] || {});
   const used = new Map(allow.map(([k]) => [k, false]));   // key -> was it needed?
   const matches = (key, name) => key.endsWith('*') ? name.startsWith(key.slice(0, -1)) : key === name;
@@ -93,7 +96,7 @@ async function runOne(suite) {
     ctx.browser = browser = await launch();
     ctx.serve = (mounts) => serve({ head: ctx.headDir, ...mounts });
     ctx.baseCopy = () => appCopy(opt.base);
-    await (await import(`./${suite}.mjs`)).default(ctx);
+    await run(ctx);
   } catch (err) {
     count.failed++;
     console.log(`  FAIL    ${suite} stopped: ${err.stack}`);

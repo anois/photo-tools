@@ -616,7 +616,7 @@ function showTool() {
 }
 
 const crop = window.createStageCrop({
-  photoOf: (f) => CR.loadBitmap(f.file, 1440),
+  photoOf: (f) => CR.loadBitmap(f.file),
   drag: stageDrag,
   begin: () => HISTORY.begin(),
   changed: requestRender,
@@ -1260,16 +1260,16 @@ function renderCollageSlots(count, active) {
 }
 // The middle of the photo as a square, from the copy that the stage uses too.
 async function paintThumb(canvas, file) {
-  const bm = await CR.loadBitmap(file, 1440).catch(() => null);
+  const bm = await CR.loadBitmap(file).catch(() => null);
   if (!bm) return;
   const side = Math.min(bm.width, bm.height);
   canvas.width = canvas.height = 88;
-  canvas.getContext('2d').drawImage(bm, (bm.width - side) / 2, (bm.height - side) / 2, side, side, 0, 0, 88, 88);
+  R.drawSmall(canvas.getContext('2d'), bm, (bm.width - side) / 2, (bm.height - side) / 2, side, side, 0, 0, 88, 88);
 }
 async function fillCollageSlot(photo, i, file) {
   try {
     const partner = window.HeicTools.isHeic(file) ? await window.HeicTools.transcode(file) : file;
-    await CR.loadBitmap(partner, 1440).catch((err) => { throw new Error(humanizeDecodeError(err, partner)); });
+    await CR.loadBitmap(partner).catch((err) => { throw new Error(humanizeDecodeError(err, partner)); });
     // Undone, removed or another layout while the file was read.
     if (!state.files.includes(photo) || !(i < COLLAGE_PARTNERS[photo.cfg.collage?.layout])) return;
     photo.partnerFiles[i] = partner;
@@ -1489,7 +1489,7 @@ async function mergeFiles(newFiles) {
     try {
       // loadBitmap will populate the bitmap cache so the subsequent preview
       // render reuses the decoded ImageBitmap rather than decoding again.
-      await CR.loadBitmap(entry.file, 1440);
+      await CR.loadBitmap(entry.file);
     } catch (err) {
       rejected.push({ name: entry.file.name, reason: humanizeDecodeError(err, entry.file) });
       URL.revokeObjectURL(entry.url);
@@ -2304,7 +2304,7 @@ async function compressBgImage(file) {
       ? new OffscreenCanvas(dw, dh)
       : Object.assign(document.createElement('canvas'), { width: dw, height: dh });
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(bm, 0, 0, dw, dh);
+    R.drawSmall(ctx, bm, 0, 0, bm.width, bm.height, 0, 0, dw, dh);
     const blob = canvas.convertToBlob
       ? await canvas.convertToBlob({ type: 'image/jpeg', quality: CUSTOMBG_QUALITY })
       : await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', CUSTOMBG_QUALITY));
@@ -2580,7 +2580,7 @@ async function enterPeek() {
   if (!f || !f.file) return;
   __peekActive = true;
   try {
-    const bm = await CR.loadBitmap(f.file, 1440);
+    const bm = await CR.loadBitmap(f.file);
     if (!__peekActive || f !== state.files[state.activeIdx]) return;   // released during decode
     showHeld(bm);
   } catch (_) {

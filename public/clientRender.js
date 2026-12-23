@@ -5,6 +5,7 @@
  * setting drives scale). Browser Canvas2D operations are GPU-accelerated by
  * default — that's the "use GPU" of this app: blur via ctx.filter, scaled
  * drawImage, alpha compositing, and toBlob encoding all happen on GPU.
+ * Safari has no ctx.filter; there drawWithoutFilter makes the same picture.
  *
  * worker.js imports this file too, so batch exports are drawn by the same
  * code: no `window` or `document` at load time, and images are loaded through
@@ -20,26 +21,24 @@
   const PREVIEW_SCALE = 0.5;
   const PREVIEW_MAX_EDGE = 1440;   // long-edge cap for the bitmap used by the preview path
 
-  // Decoded ImageBitmap cache — keyed by {File, maxEdge} so a photo can hold
-  // both a downsampled preview bitmap and a full-resolution export bitmap.
-  // The preview path almost always works on the small one, so blur+drawImage
-  // stays fast even when the source is a 6000px native JPEG.
-  const bitmapCache = new WeakMap();   // File → { full?: Promise<ImageBitmap>, preview?: Promise<ImageBitmap> }
+  // iPhones draw nothing on a canvas of more than 8192 × 8192 pixels, and a
+  // photo of 24 megapixels in its original size needs more on some papers. Only
+  // Safari lacks ctx.filter; on a Mac it could do more, which is not worth
+  // telling the two apart.
+  const SAFARI_MAX_PIXELS = 66e6;   // a little less, for rounding
+  const hasFilter = (ctx) => 'filter' in ctx;
 
-  function loadBitmap(file, maxEdge) {
-    let entry = bitmapCache.get(file);
-    if (!entry) { entry = {}; bitmapCache.set(file, entry); }
-    const slot = maxEdge ? 'preview' : 'full';
-    if (entry[slot]) return entry[slot];
-    const opts = { imageOrientation: 'from-image' };
-    if (maxEdge) {
-      // Resize at decode time so the GPU never materializes a full-res bitmap.
-      // resizeWidth/resizeHeight on createImageBitmap is the cheapest path —
-      // skips main-thread JS, runs on the codec thread.
-      opts.resizeWidth  = maxEdge;
-      opts.resizeHeight = maxEdge;
-      opts.resizeQuality = 'medium';
-    }
+  // Photos decoded for the preview, long edge ≤ PREVIEW_MAX_EDGE: blur and
+  // drawImage stay fast even when the source is a 6000px native JPEG.
+  const bitmapCache = new WeakMap();   // File → Promise<ImageBitmap>
+
+  function loadBitmap(file) {
+    if (bitmapCache.has(file)) return bitmapCache.get(file);
+    const maxEdge = PREVIEW_MAX_EDGE;
+    // Resize at decode time so the GPU never materializes a full-res bitmap.
+    // resizeWidth/resizeHeight on createImageBitmap is the cheapest path —
+    // skips main-thread JS, runs on the codec thread.
+    const opts = { imageOrientation: 'from-image', resizeWidth: maxEdge, resizeHeight: maxEdge, resizeQuality: 'medium' };
     const p = createImageBitmap(file, opts).then(async (bm) => {
       // resizeWidth/Height fits *into* the box, but createImageBitmap may
       // letterbox by default. We want "fit, keep aspect" — re-derive from
@@ -47,7 +46,7 @@
       // (In practice Chrome/Firefox preserve aspect when only one dim is
       // smaller than source. This branch is a safety net for engines that
       // letterbox.)
-      if (maxEdge && Math.abs(bm.width / bm.height - 1) < 0.01 && bm.width === maxEdge) {
+      if (Math.abs(bm.width / bm.height - 1) < 0.01 && bm.width === maxEdge) {
         // Looks square but source probably isn't — re-decode honoring aspect.
         bm.close();
         const probe = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -62,7 +61,7 @@
       }
       return bm;
     });
-    entry[slot] = p;
+    bitmapCache.set(file, p);
     return p;
   }
 
@@ -162,9 +161,7 @@
   function ensureGrainTile() {
     if (grainTile) return grainTile;
     const TILE = 256;
-    const c = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(TILE, TILE)
-      : Object.assign(document.createElement('canvas'), { width: TILE, height: TILE });
+    const c = R.newCanvas(TILE, TILE);
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(TILE, TILE);
     const d = img.data;
@@ -299,7 +296,7 @@
   // against the rotated bbox; at other angles the safe area shrinks
   // smoothly to inscribe the rotated content. Net effect: the visible
   // crop output is always free of transparent corners.
-  function drawRotatedCroppedSrc(ctx, bm, dst, rot, crop) {
+  function drawRotatedCroppedSrc(ctx, bm, dst, rot, crop, forBlur) {
     const rRad = ((Number(rot) || 0) % 360 + 360) % 360 * Math.PI / 180;
     const safe = R.inscribedSafeArea(bm, rot);
     const safeW = safe.w, safeH = safe.h;
@@ -308,20 +305,126 @@
     const cy = crop && crop.y != null ? crop.y : 0;
     const cw = crop && crop.w > 0 ? crop.w : 1;
     const ch = crop && crop.h > 0 ? crop.h : 1;
-    const cropPxW = cw * safeW;
-    const cropPxH = ch * safeH;
     // Crop center offset from the safe area's center (which is the
     // rotated-frame origin = source center).
     const cropOffX = (cx + cw / 2 - 0.5) * safeW;
     const cropOffY = (cy + ch / 2 - 0.5) * safeH;
-    // Cover-fit: the crop region should cover the full destination rect.
-    const ratio = Math.max(dst.w / cropPxW, dst.h / cropPxH);
+    const ratio = coverRatio(bm, dst, rot, crop);
 
     ctx.translate(dst.x + dst.w / 2, dst.y + dst.h / 2);
     ctx.scale(ratio, ratio);
     ctx.translate(-cropOffX, -cropOffY);
     ctx.rotate(rRad);
-    ctx.drawImage(bm, -bm.width / 2, -bm.height / 2);
+    R.drawSmall(ctx, bm, 0, 0, bm.width, bm.height, -bm.width / 2, -bm.height / 2, bm.width, bm.height, forBlur);
+  }
+
+  // How large one pixel of the photo gets when the crop covers all of dst.
+  function coverRatio(bm, dst, rot, crop) {
+    const safe = R.inscribedSafeArea(bm, rot);
+    return Math.max(dst.w / (safe.w * (crop && crop.w > 0 ? crop.w : 1)), dst.h / (safe.h * (crop && crop.h > 0 ? crop.h : 1)));
+  }
+
+  // Chrome paints nothing at all when the paper and what the blur takes in on
+  // both sides, max(W, H) + 2 * ceil(3 * sigma) + 2, are more than a texture of
+  // the graphics chip holds. That is 16384 pixels on most, less on some, so
+  // look at the middle of the paper instead of doing the sum. 4096 fits always.
+  // (With a side over 16384 Chrome draws without the chip, and the blur works.)
+  function filterDrewNothing(canvas, sigma) {
+    const { width, height } = canvas;
+    if (Math.max(width, height) + 6 * sigma < 4000) return false;
+    const spot = R.newCanvas(1, 1).getContext('2d');
+    spot.drawImage(canvas, width >> 1, height >> 1, 1, 1, 0, 0, 1, 1);
+    return spot.getImageData(0, 0, 1, 1).data[3] === 0;
+  }
+
+  // What draw(ctx) paints on a W×H paper, as if ctx.filter were blur(sigma)
+  // saturate() brightness(): for Safari, which has no ctx.filter, and for papers
+  // too large for the filter. A wide blur leaves nothing fine, so it is made on
+  // a small canvas and enlarged. One small pixel is 1, 2, 4 … pixels of the
+  // photo (or 1/2, 1/4 …), which on the paper are `ratio` large: any other size
+  // makes stripes out of a fine pattern, and no blur takes those away. Like the
+  // filter it takes in what lies outside the paper, `pad` small pixels of it,
+  // and fades where the picture ends.
+  const SMALL_SIGMA = 2.5;   // the blur on the small canvas, in its own pixels: 2.5 to 5
+  const STRIP = 1024;        // its rows: a narrow blur in a large export would need too much memory in one piece
+  function drawWithoutFilter(ctx, W, H, { sigma, saturation, brightness }, ratio, draw) {
+    if (!(sigma > 0)) sigma = 0;   // old links can hold any number
+    const sharp = sigma < 1.5;
+    const shrink = sharp ? 1
+      : ratio * 2 ** Math.max(Math.floor(Math.log2(sigma / SMALL_SIGMA / ratio)), Math.round(Math.log2(1 / ratio)));
+    // Shrinking and enlarging blur a little as well: (shrink / 2)² of variance.
+    const smallSigma = sharp ? sigma : Math.sqrt(sigma * sigma - shrink * shrink / 4) / shrink;
+    const pad = Math.ceil(3 * smallSigma) + 2;
+    const w = Math.ceil(W / shrink) + 2 * pad, rows = Math.ceil(H / shrink);
+    for (let row = 0; row < rows; row += STRIP) {
+      const next = Math.min(rows, row + STRIP), h = next - row + 2 * pad;
+      const small = R.newCanvas(w, h);
+      const g = small.getContext('2d', { willReadFrequently: true });
+      g.setTransform(1 / shrink, 0, 0, 1 / shrink, pad, pad - row);
+      draw(g, !sharp);
+
+      const img = g.getImageData(0, 0, w, h);
+      blurPixels(img, smallSigma);
+      colorPixels(img.data, saturation, brightness);
+      g.putImageData(img, 0, 0);
+      const top = Math.round(row * shrink);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, top, W, Math.round(next * shrink) - top);
+      ctx.clip();
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(small, -pad * shrink, (row - pad) * shrink, w * shrink, h * shrink);
+      ctx.restore();
+      small.width = 0;
+    }
+  }
+
+  // Gaussian blur in place, first along the rows, then along the columns.
+  // Leaves the colors multiplied by alpha, see colorPixels.
+  function blurPixels({ data, width, height }, sigma) {
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255;
+      if (a < 1) { data[i] *= a; data[i + 1] *= a; data[i + 2] *= a; }
+    }
+    const r = Math.ceil(3 * sigma);
+    if (!r) return;
+    const kernel = Float32Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+    const sum = kernel.reduce((a, b) => a + b);
+    for (let i = 0; i <= 2 * r; i++) kernel[i] /= sum;
+
+    const line = new Float32Array(4 * (Math.max(width, height) + 2 * r));   // with r empty pixels at both ends
+    function pass(count, next, length, step) {
+      for (let n = 0; n < count; n++) {
+        const start = n * next, end = 4 * (r + length);
+        for (let i = 4 * r, p = start; i < end; i += 4, p += step) {
+          line[i] = data[p]; line[i + 1] = data[p + 1]; line[i + 2] = data[p + 2]; line[i + 3] = data[p + 3];
+        }
+        line.fill(0, end);
+        for (let i = 0, p = start; i < 4 * length; i += 4, p += step) {
+          let red = 0, green = 0, blue = 0, alpha = 0;
+          for (let j = 0, q = i; j < kernel.length; j++, q += 4) {
+            const f = kernel[j];
+            red += f * line[q]; green += f * line[q + 1]; blue += f * line[q + 2]; alpha += f * line[q + 3];
+          }
+          data[p] = red; data[p + 1] = green; data[p + 2] = blue; data[p + 3] = alpha;
+        }
+      }
+    }
+    pass(height, 4 * width, width, 4);
+    pass(width, 4, height, 4 * width);
+  }
+
+  // saturate() and brightness() as CSS defines them, on what blurPixels left.
+  function colorPixels(data, s, b) {
+    for (let i = 0; i < data.length; i += 4) {
+      if (!data[i + 3]) continue;
+      const full = 255 / data[i + 3];
+      const red = data[i] * full, green = data[i + 1] * full, blue = data[i + 2] * full;
+      const grey = (0.213 * red + 0.715 * green + 0.072 * blue) * (1 - s);
+      data[i] = b * Math.min(255, Math.max(0, grey + s * red));
+      data[i + 1] = b * Math.min(255, Math.max(0, grey + s * green));
+      data[i + 2] = b * Math.min(255, Math.max(0, grey + s * blue));
+    }
   }
 
   // How compose() gets its images on the page: decoded once and kept in the
@@ -366,20 +469,23 @@
     } else if (params.bg.type === 'frosted') {
       const sigma = params.bg.blurSigma * layout.scale;
       const src = customBgBm || bitmap;
-      ctx.save();
-      ctx.filter = `blur(${sigma}px) saturate(${params.bg.saturation}) brightness(${params.bg.brightness})`;
       // Custom bg ignores the user's rotation + crop — the bg image is
       // independent of the photo and shouldn't tilt or crop with it. The
       // self-bg path uses the same transform-composition helper as the fg
       // cells so 0°, 90°, or arbitrary angles all go through one code path.
-      const useTx = !customBgBm;
-      drawRotatedCroppedSrc(
-        ctx, src,
-        { x: 0, y: 0, w: W, h: H },
-        useTx ? rotForBg : 0,
-        useTx ? args.crop : null
-      );
-      ctx.restore();
+      const paper = { x: 0, y: 0, w: W, h: H };
+      const [turn, crop] = customBgBm ? [0, null] : [rotForBg, args.crop];
+      const { saturation, brightness } = params.bg;
+      if (hasFilter(ctx)) {
+        ctx.save();
+        ctx.filter = `blur(${sigma}px) saturate(${saturation}) brightness(${brightness})`;
+        drawRotatedCroppedSrc(ctx, src, paper, turn, crop);
+        ctx.restore();
+      }
+      if (!hasFilter(ctx) || filterDrewNothing(canvas, sigma)) {
+        drawWithoutFilter(ctx, W, H, { sigma, saturation, brightness }, coverRatio(src, paper, turn, crop),
+          (g, forBlur) => drawRotatedCroppedSrc(g, src, paper, turn, crop, forBlur));
+      }
       if (params.bg.darken) {
         ctx.fillStyle = `rgba(0,0,0,${params.bg.darken})`;
         ctx.fillRect(0, 0, W, H);
@@ -509,7 +615,7 @@
           ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
           if (rect.rotation) ctx.rotate(rect.rotation * Math.PI / 180);
           if (rect.flipH) ctx.scale(-1, 1);
-          ctx.drawImage(bm, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
+          R.drawSmall(ctx, bm, 0, 0, bw, bh, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
           ctx.restore();
         }
         io.done(bm);
@@ -519,7 +625,7 @@
 
   function buildLayoutAndCaption(bitmap, cfg, normExif, opts) {
     const { frame, rot, frameless, layout } = R.buildLayout(bitmap, cfg,
-      opts.quality ? { quality: opts.quality } : { customScale: opts.customScale });
+      opts.quality ? { quality: opts.quality, maxPixels: opts.maxPixels } : { customScale: opts.customScale });
     const params = R.resolveRenderParams(frame, cfg);
     const effectiveTextStyle = layout.caption.placement === 'overlay' ? 'light' : frame.textStyle;
     // frame.noCaption (halftone): the frame renders no EXIF caption at all —
@@ -578,7 +684,7 @@
       canvas.width = 1; canvas.height = 1;
       return;
     }
-    const [bitmap, partnerBms] = await loadPhotos(args, (f) => loadBitmap(f, PREVIEW_MAX_EDGE));
+    const [bitmap, partnerBms] = await loadPhotos(args, loadBitmap);
     // customScale override — a slider in hand passes a smaller value
     // (0.2-ish) so the canvas is ~1/6 the pixel area, drops render time
     // from ~50-80ms to ~10ms for smooth 60fps drag feedback. cfg values
@@ -630,7 +736,7 @@
     canvas.height = Math.ceil(h * k);
     const out = canvas.getContext('2d');
     out.imageSmoothingQuality = 'high';
-    out.drawImage(sheet, left, top, w, h, 0, 0, w * k, h * k);
+    R.drawSmall(out, sheet, left, top, w, h, 0, 0, w * k, h * k);
     if (w < whole) {   // fades out where it goes on
       const fade = out.createLinearGradient(canvas.width * 0.85, 0, canvas.width, 0);
       fade.addColorStop(0, 'transparent');
@@ -642,18 +748,16 @@
     return true;
   }
 
-  // Full-size render of decoded photos → JPEG or PNG Blob, without EXIF (see
-  // ExifIO.reattachExif). partnerBms: the other photos of a collage, null where
-  // one is missing. Runs on the page and in the export workers.
+  // Decoded photos → JPEG or PNG Blob. partnerBms: the other photos of a
+  // collage, null where one is missing.
   async function renderBitmaps(bitmap, partnerBms, job, io) {
     const { cfg, normExif, logos, fontFaceCss, format } = job;
     const quality = job.quality || 'standard';
-    const built = buildLayoutAndCaption(bitmap, cfg, normExif, { quality, fontFaceCss, logos });
+    const maxPixels = hasFilter(R.newCanvas(1, 1).getContext('2d')) ? 0 : SAFARI_MAX_PIXELS;
+    const built = buildLayoutAndCaption(bitmap, cfg, normExif, { quality, maxPixels, fontFaceCss, logos });
     const bitmaps = built.collage && partnerBms.length ? [bitmap, ...partnerBms] : null;
     const { W, H } = built.layout.canvas;
-    const canvas = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(W, H)
-      : Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const canvas = R.newCanvas(W, H);
     await compose(canvas, { bitmap, bitmaps, ...built }, io);
     const type = format === 'png' ? 'image/png' : 'image/jpeg';
     const q = quality === 'original' ? 0.98 : quality === 'high' ? 0.95 : 0.92;
@@ -671,10 +775,21 @@
     ]);
   }
 
-  // Full-size export on the page.
-  async function renderFinal(job) {
-    const [bitmap, partnerBms] = await loadPhotos(job, (f) => loadBitmap(f));
-    return renderBitmaps(bitmap, partnerBms, job, pageIo);
+  // Full-size export, without EXIF (see ExifIO.reattachExif). Runs on the page
+  // and in the export workers. The photos are decoded for this one picture: of a
+  // phone's photo that is 100 MB and more.
+  async function renderFinal(job, io = pageIo) {
+    const opened = [];
+    try {
+      const [bitmap, partnerBms] = await loadPhotos(job, async (f) => {
+        const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
+        opened.push(bm);
+        return bm;
+      });
+      return await renderBitmaps(bitmap, partnerBms, job, io);
+    } finally {
+      for (const bm of opened) bm.close();
+    }
   }
 
   // Boot helper: fetch logos.json + fonts.css concurrently.
@@ -687,6 +802,6 @@
   }
 
   self.ClientRender = {
-    renderPreview, renderCaption, renderFinal, renderBitmaps, loadPhotos, loadBitmap, forgetBitmaps, loadAssets, VERSION_QUERY
+    renderPreview, renderCaption, renderFinal, loadBitmap, forgetBitmaps, loadAssets, VERSION_QUERY
   };
 })();

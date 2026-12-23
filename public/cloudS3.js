@@ -193,7 +193,7 @@
         ? new OffscreenCanvas(w, h)
         : Object.assign(document.createElement('canvas'), { width: w, height: h });
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(bm, 0, 0, w, h);
+      global.PhotoRender.drawSmall(ctx, bm, 0, 0, bm.width, bm.height, 0, 0, w, h);
       if (canvas.convertToBlob) {
         return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.7 });
       }

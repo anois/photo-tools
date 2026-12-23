@@ -61,9 +61,7 @@
   }
 
   // fx hook — runs in BOTH main thread (clientRender.js) and worker
-  // (worker.js). No DOM assumptions: OffscreenCanvas preferred, with a
-  // document.createElement fallback for old main-thread Safari (workers
-  // that exist at all always have OffscreenCanvas).
+  // (worker.js), so no DOM.
   function fxHalftone(ctx, layout, args) {
     const p = args && args.params && args.params.halftone;
     if (!p) return;
@@ -85,15 +83,7 @@
     const workW = Math.max(8, Math.round(rw / chunk));
     const workH = Math.max(8, Math.round(rh / chunk));
 
-    let work;
-    if (typeof OffscreenCanvas !== 'undefined') {
-      work = new OffscreenCanvas(workW, workH);
-    } else if (typeof document !== 'undefined') {
-      work = document.createElement('canvas');
-      work.width = workW; work.height = workH;
-    } else {
-      return;
-    }
+    const work = R.newCanvas(workW, workH);
     const wctx = work.getContext('2d', { willReadFrequently: true });
     if (!wctx) return;
     // Downscale-read the composed fg region (photo or collage cells —
@@ -139,7 +129,7 @@
     // farther away — so release/settle only sharpens, never restructures.
     ctx.imageSmoothingEnabled = chunk >= 1 ? false : true;
     if (chunk < 1) ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(work, 0, 0, workW, workH, rx, ry, rw, rh);
+    R.drawSmall(ctx, work, 0, 0, workW, workH, rx, ry, rw, rh);
     ctx.restore();
   }
 

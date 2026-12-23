@@ -34,7 +34,7 @@ When iterating on this project:
 3. **Browser verification — light by default, heavy only when warranted. The user does the final acceptance locally; don't push to cloud until they've signed off (rule 16).** No automated CI since the backend is gone, but that doesn't mean every change needs a full chrome-devtools MCP regression sweep. The previous "MCP-first, verify everything" stance produced too much process for a personal-use tool. New default:
 
    - **Default verification = `npm run dev` + leave it running for the user.** For most changes (UI tweaks, copy, frame/template edits, bug fixes the user reported), bring up `http://localhost:3000`, sanity-check that the dev server is healthy and the change compiles + boots, then hand off to the user for visual acceptance. The user is going to look at it anyway before approving a PR — duplicating that work via MCP is wasted motion.
-   - **`npm test`** (about four minutes, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Six suites in `tests/`: `golden` (235 renders, pixel by pixel, working tree against `main`), `parity` (batch export in workers against the main thread), `compat` (every historical preset / share-code shape), `undo` (one edit of every kind, each exactly one step, back and forth), `e2e` (import → look → frame → undo → export at 1440×900, 768×1024, 390×844 and 844×390; before that `texts`: both languages have the same keys, every key in use exists, none is left over), `layout` (nine screens in both languages: the photo is never covered or blurred, every control can be reached and hit; then typing, keys, gestures, Back and drop). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
+   - **`npm test`** (about three minutes, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Seven suites in `tests/`: `golden` (every case pixel by pixel, working tree against `main`; then the frosted and slide-mount cases drawn without `ctx.filter`, as Safari has to, against the picture with it), `parity` (batch export in workers against the main thread; standard, high and standard again give the same first and third file; the background of a 48 MP export), `webkit` (all frames and caption styles, single, batch and very large export in the engine of Safari against Chrome, with noise, stripes and memory; see "Safari" below), `compat` (every historical preset / share-code shape), `undo` (one edit of every kind, each exactly one step, back and forth), `e2e` (import → look → frame → undo → export at 1440×900, 768×1024, 390×844 and 844×390; before that `texts`: both languages have the same keys, every key in use exists, none is left over), `layout` (nine screens in both languages: the photo is never covered or blurred, every control can be reached and hit; then typing, keys, gestures, Back and drop). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
    - **`npm run smoke`** → `http://localhost:3001/smoke.html`. Run when you've touched the **render pipeline math** specifically: layout, rotation, collage cell rects, caption zone, padding, font subsetting, EXIF reattach. Visual-regression diff against `data/*_framed.jpg` baselines. ~0.5% baseline noise is expected; flag anything >3%. Skip for non-pipeline changes (CSS, copy, event wiring) — smoke won't catch those.
    - **chrome-devtools MCP — escalation only, not the default.** Reach for it when one of these is true: (a) the user is reporting a symptom you can't reproduce by reading the code and need to drive the UI to see it; (b) you've made a non-trivial render-path or PWA/service-worker change and want a quick scripted smoke; (c) you genuinely cannot tell whether the code is correct without observing rendered output. Don't reach for it because "it's the most thorough option" — thoroughness has a cost (rounds, tokens, time) the project doesn't want to pay by default.
    - **When you do use MCP, the gotchas still apply** (kept here so you don't re-learn them):
@@ -72,7 +72,7 @@ When iterating on this project:
    - Frame styles: one file per style under `public/frames/`. Each file calls `R.registerFrame(name, def)` to slot its definition into the shared `FRAMES` registry. shared/render.js holds only the registry + `resolveFrame()` fallback.
    - Render parameter resolution: `R.resolveRenderParams(frame, cfg)` in `public/shared/render.js`.
    - cfg → layout: `R.buildLayout(bitmap, cfg, opts)` in `public/shared/render.js`, for preview and exports.
-   - Pixel composition: `public/clientRender.js` (`compose()`; entry points `renderPreview()`, `renderFinal()`, `renderBitmaps()`). `public/worker.js` imports the same file for batch export and only brings its own image loading (`io`).
+   - Pixel composition: `public/clientRender.js` (`compose()`; entry points `renderPreview()` and `renderFinal()`). `public/worker.js` imports the same file for batch export and only brings its own image loading (`io`).
    - Export orchestration: `public/exporter.js` (single = main thread; batch = worker pool + JSZip).
    - Phone share sheet: `public/shareSheet.js` (`<dialog id="share-modal">` controller).
    - Undo / redo: `public/history.js` (what a step is, storage-free); labels, buttons and keys in the "Undo / redo" block of `public/app.js`.
@@ -134,7 +134,7 @@ When iterating on this project:
     - **Touch targets ≥ 44×44px** on any element a touch user can tap. Desktop hover affordances may be smaller, but the touch-reachable variant of every control must hit ≥44px (Apple HIG).
     - **Verify both surfaces via chrome-devtools MCP** (rule 3) — snapshot + screenshot at all three breakpoints, not just desktop.
     - **HEIC import is mobile-primary.** Every iPhone photo is HEIC by default; regressing `public/heic.js` breaks the primary mobile flow even if desktop JPEG/PNG still work.
-    - **iOS Safari pitfalls already in "Pitfalls discovered during build"** (`canvas.toBlob` silent downsizing >5MP, `OffscreenCanvas` 4096px cap, EXIF Orientation reset) need re-testing on every render-pipeline change — an iOS regression here means broken exports for the primary-use surface.
+    - **iOS Safari pitfalls already in "Pitfalls discovered during build"** (no `ctx.filter`, no shadow under SVG images, 67 MP canvas limit, EXIF Orientation reset) need re-testing on every render-pipeline change (`npm run test:webkit`) — an iOS regression here means broken exports for the primary-use surface.
     - **Modal dismissal**: tap-outside + visible close button on mobile (no Esc key), Esc additionally on desktop.
     - **Safe-area insets** (`var(--safe-top / -right / -bottom / -left)`; `env()` is read only where these are defined, in `:root` of styles.css, so tests can set them by hand) for any element pinned to viewport edges (notch, home indicator). PWA install to home screen exposes these directly.
 
@@ -233,24 +233,37 @@ These are authoring-time helpers, not part of the runtime path.
 | Entry | Canvas | Use |
 |-------|--------|-----|
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`, more on a large stage) | live UI preview while user adjusts sliders |
-| `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-res export, returns a Blob |
+| `renderFinal(args)` | a new canvas at `quality` scale; decodes the photos in full size and closes them afterwards | full-res export, on the page and in workers, returns a Blob |
 
 Browser GPU does the heavy lifting:
 - `createImageBitmap(file, { imageOrientation: 'from-image' })` decodes + applies EXIF Orientation on the GPU.
-- `ctx.filter = 'blur(Npx) saturate(...) brightness(...)'` is GPU-composited.
+- `ctx.filter = 'blur(Npx) saturate(...) brightness(...)'` is GPU-composited. Where it does not exist (Safari) or draws nothing (paper too large for the graphics chip, see "Canvas size limits" under the pitfalls), `drawWithoutFilter()` makes the background, see "Safari".
 - `ctx.drawImage` with scaling is GPU.
 - `ctx.shadowBlur` for the floating-card shadow under the rounded foreground is GPU.
 - `canvas.toBlob('image/jpeg', q)` / `OffscreenCanvas.convertToBlob` for encoding.
 
 The caption is an SVG (`R.buildCaptionSvg`), rasterized through an `<img>` and drawn with `drawImage`.
 
+### Safari (2.0.0)
+
+Every browser on an iPhone is WebKit, and that is where the owner uses the app. Checked with WebKit 27, in a WKWebView and in Mobile Safari of the simulator:
+
+- **`ctx.filter` does not exist**, neither on a page canvas nor on an `OffscreenCanvas`. Setting it does nothing and throws nothing, so until 2.0.0 the frosted background of the default frame was sharp, bright and unsaturated on every iPhone. `drawWithoutFilter()` draws the picture small (the blur is 2.5 to 5 small pixels wide), in strips of 1024 small rows, blurs it in JS, applies saturation and brightness as CSS defines them and enlarges it. One small pixel is always 1, 2, 4 … photo pixels (or 1/2, 1/4 …): at any other ratio a fine pattern in the photo, such as cloth or a fence, leaves faint stripes that no blur removes. Chrome uses this path only where its filter draws nothing; nothing else it draws may change because of Safari.
+- **It makes pictures smaller by leaving pixels out**, also with `imageSmoothingQuality = 'high'`: a photo drawn at less than half its size gets noisy (standard export of a 26 MP photo: a third rougher than in Chrome). Draw photos and other large pictures with **`R.drawSmall()`** instead of `drawImage`; in Safari it halves them first, in Chrome it is `drawImage`. An `<img>` that CSS makes smaller is fine, a canvas is not, so give a canvas about the pixels it is shown with.
+- **The filter also fades the paper's edge.** On the axis where the photo just covers the paper, the blur takes in the emptiness beyond it: a slight vignette in a JPEG, see-through in a PNG. That is how frosted-noir has always looked in Chrome, so the other path does the same.
+- **An SVG `<img>` casts no shadow** (a bitmap or canvas does). slide-mount's pressed-in text therefore draws a white copy of the caption, strip by strip on one canvas of 1024 rows: a copy of the whole paper is 250 MB in a large export.
+- **A canvas may hold 8192 × 8192 pixels, as an area.** One side can be longer. Above that nothing is drawn and encoding fails with `EncodingError`, so `renderFinal()` passes `maxPixels` to `R.buildLayout()` where there is no filter, and "original" ends at 66 MP. `toBlob` does not make pictures smaller.
+- **Use `R.newCanvas(w, h)`** for a working canvas, and set `width = 0` when a large one is done: WebKit frees the memory late.
+
+`npm run test:webkit` compiles `tests/lib/webkit.swift` (a WKWebView in a window nobody sees) into a temp folder and compares with Chrome. It says SKIPPED where there is no macOS or no `swiftc`. Text and thin lines are drawn differently by the two, so it compares averages of 16 × 16 pixels. That hides noise and stripes, which have checks of their own on made-up photos (`T.fineDetail()` in `tests/lib/page.mjs`). To look at a page in WebKit, use `launchWebKit()` from `tests/lib/webkit.mjs` in a script: it has `goto`, `eval`, `size` and `screenshot`. For Mobile Safari itself, `xcrun simctl` with a device set of its own (`--set <folder>`) leaves other simulators alone.
+
 ### Render caches (preview hot path)
 
-Three caches keep the preview render cheap when switching photos / dragging sliders. All live in `public/clientRender.js`. Caches are bypassed on the export path (`renderFinal`) — full-resolution renders are rare and would just bloat memory.
+Three caches keep the preview render cheap when switching photos / dragging sliders. All live in `public/clientRender.js`. Exports (`renderFinal`) use none of them: a phone has no room for full-size bitmaps that stay around.
 
 | cache | key | stores | when it hits |
 |---|---|---|---|
-| `bitmapCache` (WeakMap) | source `File` | decoded `ImageBitmap` | repeat select of same photo |
+| `bitmapCache` (WeakMap) | source `File` | `ImageBitmap` in preview size | repeat select of same photo |
 | `bgCache` (LRU, max 6) | `File + canvas dim + bg params` | bg-only `ImageBitmap` (post-blur, pre-fg) | switching back to a photo with same frame/aspect/padding |
 | `captionCache` (LRU, max 20) | `normExif + layout zone + template + textStyle + showFields` | rasterized caption `<img>` (with blob URL kept alive) | tweaking non-caption params on the same photo, or revisiting a photo |
 
@@ -747,7 +760,7 @@ Two languages, `zh-CN` and `en`, in one object `DICT` with dotted keys. `en` is 
 
 ### Big-photo path
 
-`createImageBitmap(file, { resizeWidth, resizeHeight, resizeQuality })` is used by `loadBitmap(file, maxEdge)` to deliver a **downsampled** ImageBitmap for preview (long edge ≤ 1440px). This keeps `ctx.filter='blur(...)'` and `drawImage` cheap even when the source JPEG is 6000+ px on long edge. The export path calls `loadBitmap(file)` without `maxEdge` to get the native bitmap. Both slots are cached per-File on the same WeakMap entry, so importing a 50-photo batch decodes 50 small bitmaps in the background (eager prefetch in `mergeFiles`) without blocking on full-resolution decodes.
+`createImageBitmap(file, { resizeWidth, resizeHeight, resizeQuality })` is used by `loadBitmap(file)` to deliver a **downsampled** ImageBitmap for preview (long edge ≤ 1440px). This keeps the blur and `drawImage` cheap even when the source JPEG is 6000+ px on long edge. `renderFinal()` decodes the full size itself and closes it when the picture is drawn. The small one is cached per File, so importing a 50-photo batch decodes 50 small bitmaps in the background (eager prefetch in `mergeFiles`) without blocking on full-resolution decodes.
 
 ### HEIC import (`public/heic.js`)
 
@@ -913,8 +926,8 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 - **`exif.flashFired` is the canonical flag**, not `exif.flash`. exifr emits `Flash` as a string (`"Flash fired"`), an object (`{ Fired: true, ... }`), or a numeric byte depending on source — `flashWasFired()` in `public/shared/render.js` collapses all three into the boolean `flashFired`. The string `flash` field is kept for display compatibility but templates should gate on `flashFired`.
 - **`createImageBitmap` with `imageOrientation: 'from-image'`** — Safari supported this since 17. On older Safari users would see un-rotated photos.
 - **Canvas `ctx.filter = 'blur(Npx)'`** only affects subsequent `drawImage` calls and must be reset to `'none'` (or `restore()` from a `save()`) before drawing non-blurred content.
-- **`OffscreenCanvas` size limits**: Chrome/Firefox cap at ~16384 px per side, Safari at ~4096 px per side as of 2025. `quality: original` on a very large source can exceed Safari's cap. Default to `standard` or `high` for cross-browser exports.
-- **`canvas.toBlob` on iOS Safari** silently downsizes images > ~5MP for memory. Test on actual device if iOS Safari is a target.
+- **Canvas size limits**: Safari on an iPhone 8192 × 8192 px of area (see "Safari"). Chrome takes larger ones, but its filter draws **nothing at all**, without an error, when `max(W, H) + 2 * ceil(3 * sigma) + 2` is over 16384, the largest texture of the graphics chip (other chips may hold less). A 48 MP photo in "original" on 9:16 paper got a black background that way. With a side over 16384 Chrome draws without the chip and the filter works again. So `filterDrewNothing()` in clientRender.js looks at the result instead of doing the sum.
+- **A property the browser does not have fails without a sound.** `ctx.filter = …` was ignored on every iPhone for as long as the app exists, while this file described it as working and listed two Safari limits nobody had measured (4096 px per side, `toBlob` shrinking pictures; both wrong). Before using a canvas feature, run `'name' in ctx` in WebKit, and write down only what was seen there.
 - **`createImageBitmap(svgBlob)` rejects SVGs without explicit `width` / `height` attrs** in Chrome — even when `viewBox` is present. Many hand-authored SVGs (Inkscape exports, simple-icons) ship with viewBox-only. `ensureSvgDimensions` in `public/app.js` adds them from the viewBox when a sticker is uploaded.
 - **EXIF Orientation must be reset to 1 on every export.** `createImageBitmap(file, { imageOrientation: 'from-image' })` bakes the source's rotation into the rendered pixels, so the output canvas already shows the photo upright. If `reattachExif` then re-injects the source's original Orientation tag (e.g. 6 = "rotate 90° CW for display"), any viewer that honors EXIF will rotate the already-rotated pixels a second time — landscape photos come out sideways. `reattachExif` must set `exifObj['0th'][274] = 1` (Orientation = Top-left) before `piexif.dump`.
 - **`overflow-x: hidden` + `overflow-y: visible` does not exist.** If one axis is `visible` and the other is not, browsers turn the visible one into `auto`, and an inner scrollbar appears. To undo a clipped axis in a media query, reset both (`overflow: visible`).
@@ -950,4 +963,4 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 - RAW inputs are not supported.
 - `brand-logo` template renders the brand as text when no SVG slug matches — bundle more SVGs to expand coverage.
 - Job batching is in-memory only; for very large batches (50+ photos at original quality) the browser may run out of memory.
-- `npm test` covers Chrome only: no Safari, Firefox or real phones, and the cloud gallery only with a store in memory: signing, CORS and the real providers are not tested. Its two fingers are made by Chrome, not by a hand.
+- `npm test` drives the interface in Chrome only; of Safari it tests drawing and export, on a Mac. Not covered: Firefox, real phones (memory with many large photos, speed, fingers, the share menu), and the cloud gallery only with a store in memory: signing, CORS and the real providers are not tested. Its two fingers are made by Chrome, not by a hand.
