@@ -625,13 +625,13 @@
 
   function buildLayoutAndCaption(bitmap, cfg, normExif, opts) {
     const { frame, rot, frameless, layout } = R.buildLayout(bitmap, cfg,
-      opts.quality ? { quality: opts.quality, maxPixels: opts.maxPixels } : { customScale: opts.customScale });
+      { normExif, ...(opts.quality ? { quality: opts.quality, maxPixels: opts.maxPixels } : { customScale: opts.customScale }) });
     const params = R.resolveRenderParams(frame, cfg);
     const effectiveTextStyle = layout.caption.placement === 'overlay' ? 'light' : frame.textStyle;
     // frame.noCaption (halftone): the frame renders no EXIF caption at all —
     // template / caption knobs are inert while it's active. Frameless skips
-    // the caption for every frame.
-    const captionSvg = (frameless || frame.noCaption) ? null : R.buildCaptionSvg(normExif, layout, {
+    // the caption for every frame. 'none': no field has anything to say.
+    const captionSvg = (frameless || frame.noCaption || layout.caption.placement === 'none') ? null : R.buildCaptionSvg(normExif, layout, {
       template: cfg.template,
       textStyle: effectiveTextStyle,
       showFields: cfg.showFields,
@@ -670,8 +670,8 @@
 
   // The picture has at least the pixels it is shown with, up to a short edge
   // of 1440. room: the CSS pixels it may take.
-  function scaleFor(room, bitmap, cfg) {
-    const { W, H } = R.buildLayout(bitmap, cfg, { customScale: PREVIEW_SCALE }).layout.canvas;
+  function scaleFor(room, bitmap, cfg, normExif) {
+    const { W, H } = R.buildLayout(bitmap, cfg, { customScale: PREVIEW_SCALE, normExif }).layout.canvas;
     return Math.min(1, PREVIEW_SCALE * Math.max(1, Math.min(room.width / W, room.height / H)));
   }
 
@@ -692,7 +692,7 @@
     // 1440 px), so the same cfg produces the right geometry at any scale.
     const useScale = (args.customScale != null && isFinite(args.customScale))
       ? Math.max(0.05, Math.min(2, Number(args.customScale)))
-      : args.room ? scaleFor(args.room, bitmap, cfg) : PREVIEW_SCALE;
+      : args.room ? scaleFor(args.room, bitmap, cfg, normExif) : PREVIEW_SCALE;
     // transient: a side render (look previews) that must not push the main
     // preview's entries out of the small bg / caption caches.
     const built = buildLayoutAndCaption(bitmap, cfg, normExif, {

@@ -220,6 +220,7 @@
       const m = (typeof DOMMatrix !== 'undefined') ? new DOMMatrix() : null;
       if (m) {
         m.a = s; m.d = s;
+        if (layout.fit) { m.e = fgL; m.f = fgT; }
         pattern.setTransform(m);
       }
     }
@@ -244,13 +245,16 @@
     // Scale-free + index-hashed (1.16.1, same treatment as torn/film-mf):
     // canvas-px seeds + a sequential rng stream made the 0.2× lights-down
     // drag frames place these patches differently from the 0.5× rest frame.
-    const patchSeed = hashGeom(
+    const M = 600 * s, fit = layout.fit;   // see film-mf.js
+    const area = fit ? { x: fgL - M, y: fgT - M, w: fgW + 2 * M, h: fgH + 2 * M } : { x: 0, y: 0, w: W, h: H };
+    const patchSeed = fit ? hashGeom(5, 3, 32, 32) : hashGeom(
       Math.round((fgL / W) * 32), Math.round((fgT / H) * 32), 32, 32);
+    const patches = fit ? Math.round((area.w / s) * (area.h / s) / 100000) : 15;
     {
       let placed = 0;
-      for (let k = 0; k < 80 && placed < 15; k++) {
-        const x = h01(patchSeed, 1, k) * W;
-        const y = h01(patchSeed, 2, k) * H;
+      for (let k = 0; k < (fit ? patches : 80) && placed < patches; k++) {
+        const x = area.x + h01(patchSeed, 1, k) * area.w;
+        const y = area.y + h01(patchSeed, 2, k) * area.h;
         const r = (60 + h01(patchSeed, 3, k) * 140) * s;
         const dx = Math.max(0, Math.max(fgL - x, x - (fgL + fgW)));
         const dy = Math.max(0, Math.max(fgT - y, y - (fgT + fgH)));
@@ -375,6 +379,8 @@
     bg: { type: 'solid', color: MOUNT_COLORS.cream },
     textStyle: 'dark',
     layout: { topPaddingBoost: 100, bottomPaddingBoost: 120 },
+    // The edge of the opening, and the ring around the mount.
+    fit: { add: { top: 60, right: 60, bottom: 60, left: 60 }, band: () => [8, 28] },
     minPadding: { top: 100, right: 80, bottom: 120, left: 80 },
     shadowDefault: { blur: 0, offsetY: 0, opacity: 0 },
     // Frame default values for the 1.7.0+ user-controllable knobs.

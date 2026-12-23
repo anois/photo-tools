@@ -83,7 +83,7 @@ export default async function undo(ctx) {
   ctx.check('nothing is left to undo', !left);
   ctx.check('redoing everything passes every later state', !forth.length, forth.join(' | '));
   ctx.check('a new edit clears redo', !after);
-  for (const [name, wrong] of await page.eval(`(${gestures})()`, 60000)) ctx.check(name, !wrong, wrong || '');
+  for (const [name, wrong] of await page.eval(`(${gestures})()`, 120000)) ctx.check(name, !wrong, wrong || '');
   for (const e of new Set(page.errors)) ctx.check('no errors in the page', false, e.slice(0, 300));
 }
 
@@ -234,6 +234,78 @@ async function gestures() {
     if (!/70/.test(app.marginWarning())) return 'no warning above the film holes';
     await drag(KNOBS.margin, [80]);
     return sides() === ',' && !app.marginWarning() ? null : 'the margin of all sides does not clear them';
+  });
+  for (const aspect of ['9:16', 'fit']) {
+    const name = aspect === 'fit' ? 'on paper that follows the photo' : 'with a fixed ratio';
+    await check(`the margin sliders are where the margins are, ${name}`, async () => {
+      const wrong = [];
+      const look = async (what, change) => {
+        await change(); await pause(20);
+        if (app.marginsWrong()) wrong.push(`${what}: ${app.marginsWrong()}`);
+      };
+      app.edits.reset(); app.set('aspect', aspect);
+      await look('at first', () => {});
+      app.readInfo(() => ['SLOW', 150]);
+      await app.settled();
+      const log = app.logRenders();
+      // Only those on the stage: tiles of the photo before may still be drawn.
+      const drawn = () => log.filter(([tile]) => !tile).length;
+      await look('while the info is read', async () => { await app.importFiles([await jpeg('read', 300, 200)]); while (app.photoCount() < 2) await pause(5); });
+      const early = drawn();
+      await look('when it is there', () => pause(300));
+      if (early || !drawn()) wrong.push(`${early} pictures before the info was read, ${drawn()} in all; tiles: ${log.length - drawn()}`);
+      for (const frame of ['gallery-white', 'film-35', 'instax', 'film-mf', 'slide-mount', 'torn', 'halftone', 'frosted-noir']) await look(frame, () => app.chooseFrame(frame));
+      await look('a lens is typed', () => app.type(FIELDS.lens, 'Summicron 35'));
+      await look('a make is cleared', () => app.leave(FIELDS.make) || app.input(FIELDS.make, ' '));
+      await look('and typed', () => app.type(FIELDS.make, 'LEICA'));
+      for (const template of ['brand-logo', 'spec-grid', 'wordmark', 'minimal-text']) await look(template, () => app.chooseTemplate(template));
+      await look('a field is switched', () => app.toggleField(FIELDS.make));
+      await look('and back', () => app.toggleField(FIELDS.make));
+      for (const side of ['left', 'top', 'photo', 'bottom']) await look('caption: ' + side, () => app.captionAt(side));
+      for (const badge of ['wordmark', 'none']) await look('badge: ' + badge, () => app.badge(badge));
+      app.chooseFrame('instax');
+      await look('the edge of instax', () => drag('#instax-slab', [300, 340]));
+      await look('the other photo', () => app.shows(0));
+      await app.shows(1);
+      await look('its info for all', async () => { app.edits.exifToAll(); await pause(20); await app.shows(0); });
+      await look('undone', undo);
+      return wrong.join(' | ');
+    });
+  }
+  await check('a side that is set alone leaves the other alone', async () => {
+    app.edits.reset(); app.chooseFrame('frosted-noir'); app.set('aspect', 'fit'); app.type(FIELDS.make, 'LEICA'); await pause(20);
+    const sides = () => [app.cfg().paddingLeft, app.cfg().paddingRight].join();
+    if (!app.sidesTogether()) return 'they are not together at first';
+    app.captionAt('left'); await pause(20);
+    if (app.sidesTogether()) return 'they are together with a caption on the left';
+    await drag('#padding-left', [120, 70, 90]);
+    if (sides() !== '90,') return 'next to the caption: ' + sides();
+    app.captionAt('bottom'); await drag(KNOBS.margin, [72, 70]); await pause(20);
+    if (!app.sidesTogether()) return 'the margin of all sides does not bring them together';
+    app.toggleSides();
+    await drag('#padding-left', [60, 70, 80]);
+    if (sides() !== '80,') return 'switched off: ' + sides();
+    app.toggleSides();
+    if (sides() !== '80,80') return 'switched on again: ' + sides();
+    await drag('#padding-right', [40]);
+    return sides() === '40,40' ? null : 'and then: ' + sides();
+  });
+  await check('a slider reaches every margin, and its end stays while it moves', async () => {
+    app.edits.reset(); app.chooseFrame('film-35'); app.chooseTemplate('brand-logo'); await pause(20);
+    const end = () => app.marginEnd('bottom');
+    if (end() !== 300) return 'with a fixed ratio it ends at ' + end();
+    app.set('aspect', 'fit');
+    for (const field of ['make', 'model', 'lens', 'author']) app.type(FIELDS[field], 'Something');
+    await drag(KNOBS.margin, [150, 200]); await pause(20);
+    const tall = end();
+    if (tall <= 400) return 'it ends at ' + tall;
+    await drag('#padding-bottom', [420]);
+    app.chooseTemplate('minimal-text'); await pause(20);
+    if (end() !== 420 || app.marginsWrong()) return `420 under another style: ends at ${end()}, ${app.marginsWrong()}`;
+    await drag('#padding-bottom', [410, 350]); await pause(20);
+    if (end() !== 420) return 'it moved to ' + end();
+    app.set('aspect', '3:4'); await app.shows(0);
+    return end() === 300 && !app.marginsWrong() ? null : `with a fixed ratio again: ${end()}, ${app.marginsWrong()}`;
   });
   await check('any other ratio can be typed', async () => {
     app.edits.aspect(); app.ownRatio(); await pause(20);

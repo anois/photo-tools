@@ -51,8 +51,10 @@
   function seedFor(x, y, layout, t) {
     const cw = Math.max(1, (layout.canvas && layout.canvas.W) || 1);
     const ch = Math.max(1, (layout.canvas && layout.canvas.H) || 1);
-    const relX = Math.round((x / cw) * 32);
-    const relY = Math.round((y / ch) * 32);
+    // On paper that follows the photo: by the place in the photo, so that
+    // pulling a margin does not tear the edge anew.
+    const relX = Math.round((layout.fit ? (x - layout.fgLeft) / layout.fgW : x / cw) * 32);
+    const relY = Math.round((layout.fit ? (y - layout.fgTop) / layout.fgH : y / ch) * 32);
     return (
       (relX * 73856093) ^
       (relY * 19349663) ^

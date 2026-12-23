@@ -34,7 +34,7 @@ When iterating on this project:
 3. **Browser verification — light by default, heavy only when warranted. The user does the final acceptance locally; don't push to cloud until they've signed off (rule 16).** No automated CI since the backend is gone, but that doesn't mean every change needs a full chrome-devtools MCP regression sweep. The previous "MCP-first, verify everything" stance produced too much process for a personal-use tool. New default:
 
    - **Default verification = `npm run dev` + leave it running for the user.** For most changes (UI tweaks, copy, frame/template edits, bug fixes the user reported), bring up `http://localhost:3000`, sanity-check that the dev server is healthy and the change compiles + boots, then hand off to the user for visual acceptance. The user is going to look at it anyway before approving a PR — duplicating that work via MCP is wasted motion.
-   - **`npm test`** (about three minutes, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Seven suites in `tests/`: `golden` (every case pixel by pixel, working tree against `main`; then the frosted and slide-mount cases drawn without `ctx.filter`, as Safari has to, against the picture with it), `parity` (batch export in workers against the main thread; standard, high and standard again give the same first and third file; the background of a 48 MP export), `webkit` (all frames and caption styles, single, batch and very large export in the engine of Safari against Chrome, with noise, stripes and memory; see "Safari" below), `compat` (every historical preset / share-code shape), `undo` (one edit of every kind, each exactly one step, back and forth), `e2e` (import → look → frame → undo → export at 1440×900, 768×1024, 390×844 and 844×390; before that `texts`: both languages have the same keys, every key in use exists, none is left over), `layout` (nine screens in both languages: the photo is never covered or blurred, every control can be reached and hit; then typing, keys, gestures, Back and drop). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
+   - **`npm test`** (about three minutes, needs Google Chrome, no dependencies) is the check for any change to rendering, export, looks or layout. Seven suites in `tests/`: `golden` (every case pixel by pixel, working tree against `main`; then the frosted and slide-mount cases drawn without `ctx.filter`, as Safari has to, against the picture with it), `parity` (batch export in workers against the main thread; standard, high and standard again give the same first and third file; the background of a 48 MP export; `paper`: on paper that follows the photo the margins are what the panel says, every caption style stays in its margin, and a margin moves nothing else), `webkit` (all frames and caption styles, single, batch and very large export in the engine of Safari against Chrome, with noise, stripes and memory; see "Safari" below), `compat` (every historical preset / share-code shape), `undo` (one edit of every kind, each exactly one step, back and forth), `e2e` (import → look → frame → undo → export at 1440×900, 768×1024, 390×844 and 844×390; before that `texts`: both languages have the same keys, every key in use exists, none is left over), `layout` (nine screens in both languages: the photo is never covered or blurred, every control can be reached and hit; then typing, keys, gestures, Back and drop). Run one with `npm run test:golden` etc. An intended picture change goes into `tests/allow.json` with its reason, in the same commit; `tests/compat.json` is frozen on purpose, because a mismatch there means someone's old look changes. Only `tests/lib/adapter.mjs` knows the app's globals and ids.
    - **`npm run smoke`** → `http://localhost:3001/smoke.html`. Run when you've touched the **render pipeline math** specifically: layout, rotation, collage cell rects, caption zone, padding, font subsetting, EXIF reattach. Visual-regression diff against `data/*_framed.jpg` baselines. ~0.5% baseline noise is expected; flag anything >3%. Skip for non-pipeline changes (CSS, copy, event wiring) — smoke won't catch those.
    - **chrome-devtools MCP — escalation only, not the default.** Reach for it when one of these is true: (a) the user is reporting a symptom you can't reproduce by reading the code and need to drive the UI to see it; (b) you've made a non-trivial render-path or PWA/service-worker change and want a quick scripted smoke; (c) you genuinely cannot tell whether the code is correct without observing rendered output. Don't reach for it because "it's the most thorough option" — thoroughness has a cost (rounds, tokens, time) the project doesn't want to pay by default.
    - **When you do use MCP, the gotchas still apply** (kept here so you don't re-learn them):
@@ -71,7 +71,7 @@ When iterating on this project:
    - Layout math + templates + caption SVG: `public/shared/render.js` (the original UMD module — module.exports branch is dead but harmless).
    - Frame styles: one file per style under `public/frames/`. Each file calls `R.registerFrame(name, def)` to slot its definition into the shared `FRAMES` registry. shared/render.js holds only the registry + `resolveFrame()` fallback.
    - Render parameter resolution: `R.resolveRenderParams(frame, cfg)` in `public/shared/render.js`.
-   - cfg → layout: `R.buildLayout(bitmap, cfg, opts)` in `public/shared/render.js`, for preview and exports.
+   - cfg → layout: `R.buildLayout(bitmap, cfg, opts)` in `public/shared/render.js`, for preview and exports. How wide the four margins are: `R.margins(cfg, normExif)`, also for the sliders.
    - Pixel composition: `public/clientRender.js` (`compose()`; entry points `renderPreview()` and `renderFinal()`). `public/worker.js` imports the same file for batch export and only brings its own image loading (`io`).
    - Export orchestration: `public/exporter.js` (single = main thread; batch = worker pool + JSZip).
    - Phone share sheet: `public/shareSheet.js` (`<dialog id="share-modal">` controller).
@@ -302,6 +302,8 @@ The GPS line is opt-in via the switch of the `gps` field — defaults to off so 
 - A frame with `patternOnTop: true` (film-35: holes and edge print) has no "above".
 - `paintSideNote()` compares the choice with the layout that was really drawn (`layoutShown`, what `renderPreview` returns) and says where the caption went instead, or that it only just fits.
 
+With `aspect: 'fit'` none of this runs: see "Paper that follows the photo".
+
 Templates draw into a local coordinate system where `layout.W × layout.H` is the zone; the outer wrapper handles translate/rotate. When adding a new template, don't hardcode canvas dimensions; use `layout.W` for centering and `layout.textBaselineY` for vertical position.
 
 ### Inter font (`public/fonts/` + `public/fonts.css`)
@@ -390,7 +392,7 @@ A line with the brand in the margin above the photo, independent of the caption 
 | `'brand-only'` | logo SVG alone |
 | `'wordmark'` | oversized uppercase brand name, no logo (channels the retired `kodak-pro` aesthetic onto any frame) |
 
-`R.buildTopBadgeSvg(exif, layout, opts)` returns an SVG as large as the canvas, drawn **before** `decorate`, so a frame with a pattern at the top (film-35) paints over it. It hides itself when the top margin is below ~30 base-px.
+`R.buildTopBadgeSvg(exif, layout, opts)` returns an SVG as large as the canvas, drawn **before** `decorate`, so a frame with a pattern at the top (film-35) paints over it. It hides itself when the top margin is below ~30 base-px. `R.badgeShows(topTemplate, exif)` is the one rule for whether there is anything to write.
 
 Its buttons are in the Caption tab. In LOOK_KEYS; a change of frame sets `'none'`.
 
@@ -425,10 +427,11 @@ Templates (in the interface: caption styles) come in 4 families, by the role the
 **Add a template**:
 1. Write a function inside `public/shared/render.js` and register it in the `TEMPLATES` map.
 2. Add its name to `TEMPLATES` in `public/app.js`, which builds the tiles, and `caption.templates.<name>` to both locales in `public/i18n.js`. If its lines don't fit below the photo in a frame, add it to `TIGHT_TEMPLATES`.
+3. Measure it and add it to `CAPTION_SIZE` in `public/shared/render.js`: height, middle and the fields it writes. `npm run test:parity -- --only paper` tells whether it stays in its margin.
 
 ### Sticker (`cfg.customLogo`, `public/shared/render.js → customLogoRect`, v2 since 1.11.0)
 
-The user interface says 贴纸 / sticker; code and stored data keep the older names (`customLogo`, `signature-*`, `seal-*`). Users upload one image (SVG or PNG) drawn as the very last layer of `compose()`. **It is NOT clipped to the photo** — it floats freely over the WHOLE canvas, so it can sit on the photo OR in the frame margin / border / caption band. It is placed by hand on the stage.
+The user interface says 贴纸 / sticker; code and stored data keep the older names (`customLogo`, `signature-*`, `seal-*`). Users upload one image (SVG or PNG) drawn as the very last layer of `compose()`. **It is NOT clipped to the photo** — it floats freely over the whole paper, so it can sit on the photo OR in the frame margin / border / caption band. It is placed by hand on the stage.
 
 **v2 schema** (`cfg.customLogo`):
 
@@ -436,20 +439,22 @@ The user interface says 贴纸 / sticker; code and stored data keep the older na
 |---|---|---|
 | `data` | dataURL | the uploaded SVG/PNG, base64-inlined |
 | `type` | `'svg'` / `'png'` | source format (MIME prefix at upload) |
-| `cx` / `cy` | 0–1 | normalized **center** position relative to the full canvas (`layout.canvas.W/H`) |
-| `scale` | 0.02–0.60 | width as a fraction of **canvas width** (was fg width in v1) |
+| `cx` / `cy` | 0–1 | normalized **center** position in `R.sealArea(layout)`; its middle never leaves the paper |
+| `scale` | 0.02–0.60 | width as a fraction of `unit` of the same area (was fg width in v1) |
 | `rotation` | deg | clockwise; applied around the seal center |
 | `flipH` | bool | horizontal mirror (applied after rotation in the seal's local x-axis) |
 | `blend` | enum | `'normal'\|'multiply'\|'screen'\|'overlay'\|'darken'\|'lighten'` → `customLogoRect` returns it pre-translated to a `globalCompositeOperation` string |
 | `opacity` | 0.2–1.0 | global alpha multiplier |
 
-**Render**: `customLogoRect(layout, customLogo, imgAspect)` returns `{x,y,w,h,rotation,flipH,blend,opacity}` (x/y = top-left of the UNROTATED box; longer edge capped at `0.8·max(canvasW,canvasH)`). `compose()` uses it as: `save → globalAlpha → globalCompositeOperation=blend → translate(center) → rotate → flipH ? scale(-1,1) → drawImage(-w/2,-h/2) → restore`. `restore()` resets the blend so it can't leak into later draws. No clip.
+**Render**: `customLogoRect(layout, customLogo, imgAspect)` returns `{x,y,w,h,rotation,flipH,blend,opacity}` (x/y = top-left of the UNROTATED box; longer edge capped at `0.8·max(unit, unitH)`). `compose()` uses it as: `save → globalAlpha → globalCompositeOperation=blend → translate(center) → rotate → flipH ? scale(-1,1) → drawImage(-w/2,-h/2) → restore`. `restore()` resets the blend so it can't leak into later draws. No clip.
+
+**The area** (`R.sealArea(layout)`). With a fixed ratio it is the whole canvas, frame included. On paper that follows the photo it is the photo with 70 base px around it, and `scale` counts from 1440: a margin that is pulled leaves the sticker where it is on the photo, and the sticker has the same size on every shape.
 
 **One sticker for all photos.** `applyCustomLogoEverywhere(payload)` is the only way it is written: to `draftCfg`, every loaded photo and `localStorage['phototools.customLogo']`. Everything on the Stickers page, the gestures on the stage and a saved look with a sticker go through it. `setSeal(sticker)` also repaints the page and the picture, `patchSeal(partial)` changes single fields.
 
 **The Stickers page** has everything as a control, also size and angle (`SEAL_KNOBS` in app.js); without a sticker only the upload field (`data-with-sticker`, `data-without-sticker`). The field stays a `<label>` with the thumbnail in it, so that a file can be dropped there both times. On upright screens replace, opacity and remove share one row, which is what the low panel shows.
 
-**On the stage** (`ui/stage-seal.js`, 2.0). `refreshTool()` in app.js gives the stage to the crop page or, while the Stickers page is open and there is a sticker, to `#stage-seal`; it runs with every `requestRender()`. The layer lies over the picture, which goes on rendering below it. cx, cy and scale are fractions of the canvas, so the box of `#preview-canvas` on the screen is the coordinate system and no layout is needed.
+**On the stage** (`ui/stage-seal.js`, 2.0). `refreshTool()` in app.js gives the stage to the crop page or, while the Stickers page is open and there is a sticker, to `#stage-seal`; it runs with every `requestRender()`. The layer lies over the picture, which goes on rendering below it. It works out where the sticker is from the layout of the picture that is shown (`layoutShown`) and the box of `#preview-canvas`. The photo can move while the picture keeps its size (margins 20/200 to 200/20 and undo), which no `ResizeObserver` reports, so `doRender()` calls `seal.paint()` once `layoutShown` is new.
 
 - **A drag anywhere on the stage moves it**, after 4px: the default sticker is 14 to 40px wide on a phone. So there is no photo swipe on this page while there is a sticker, two fingers and the wheel do not zoom, and one finger held still shows the original as elsewhere.
 - **Handles never overlap.** They stay at least `REACH` from the middle of the sticker, which is what can be hit (`--grip`) and a pixel. Below twice that size there is one size handle only, on the side towards the middle of the stage, with a line back to the sticker. The side is chosen at rest and kept during a gesture.
@@ -559,9 +564,27 @@ The only place to crop and rotate. `#crop-btn` opens the page `crop`, and `refre
 
 ### Margins
 
+`R.margins(cfg, normExif)` says how wide the four margins are in base px: the values of the sliders, the note about a frame's pattern, and with `fit` exactly what is drawn. Nothing else may work them out again. (`computeLayout()` still does for a fixed ratio, where they are the least there is and the photo sits in what is left.)
+
+`normExif` has three states: the photo's info, `{}` when there is none, `null` while it is not read yet (every field then counts as known). The app passes `currentInfo()`. The info comes late, so `doRender()` waits for it before a photo's first picture, or the paper would jump.
+
+**Sliders** (ui/knobs.js). `refreshKnobs()` runs with every `requestRender()` and repaints the margins when something else has changed them: the caption, its fields, the badge, the info. The sliders end at 300, or at a margin that is wider by itself (`setEnds()`); never move that end from `write()`, the handle would slip from under the finger. "Left and right together" is on when both are equal and nobody took them apart (`sidesTogether()`).
+
 A side set by hand (`paddingTop` and so on, not `null`) wins outright: `frame.topPaddingBoost` and `aspect.bottomPaddingBias` do not count on that side. `null` follows `padding` + frame + aspect. A change of frame sets all four to `null`.
 
 A frame may declare `minPadding: { top?, right?, bottom?, left? }` in base-1440 px, the room its decoration needs (film-35: 70 at the top for the sprocket holes). The Edit tab says it in words under the sliders (`tightSides()` in ui/knobs.js) and does not clamp. It warns below the smaller of `minPadding` and the frame's own default, because slide-mount asks for 80 at the sides but gives itself 70, and a frame must not warn about itself.
+
+### Paper that follows the photo (`cfg.aspect: 'fit'`, `fitLayout()`)
+
+The engine knows it since step 1 of 2.1; no control sets it yet. The photo has the area of a 1440 px square in its own shape, the four margins are added around it, and that is the paper. Text, margins, corners and shadow so weigh the same on a panorama and on an upright photo, and nothing is ever cut off.
+
+- `buildLayout()` returns `fitLayout()` before `computeLayout()` is reached. It returns the same keys and also `fit: true`, `margins`, `badgeBand`, and on `caption` `zoom`, `shade` and the placement `'none'` (nothing to write, so no strip for it). `frameless` wins over it.
+- **`opts.normExif` must be passed to every `buildLayout()`**: without a caption the bottom margin is narrower, so the size of the paper depends on it. Left out, the export would differ from the preview.
+- **Every part is rounded by itself and the canvas is their sum**, or the photo would move by a pixel while a margin is pulled. For the same reason a frame's pattern hangs on the photo with `layout.fit` (torn edge, foxing spots, leather patches and grain), not on the canvas; `parity --only paper` compares the picture before and after a margin has changed.
+- A margin is `padding` + the frame's `fit.add`, or the room its caption or badge needs if that is more. By itself or by hand it goes up to 600.
+- `frame.fit = { add: { top, … }, band: (side, cfg) => [next to the photo, at the edge of the paper] }` says what a pattern takes of a margin. Captions and badge stand between the two.
+- `CAPTION_SIZE` holds what each caption style measures. A style that is not in it, or whose drawing changes, stands off centre or gets too little room.
+- The caption keeps its size on wide margins, shrinks on narrow ones down to 0.6 and then goes onto the photo.
 
 ### Rotation (`cfg.rotation`)
 
@@ -885,7 +908,7 @@ If the source has no EXIF (social-platform-stripped images), the function silent
 **Add a new EXIF template:** see "Templates" section above.
 
 **Add a new frame style:**
-1. Create `public/frames/<slug>.js` — an IIFE that calls `PhotoRender.registerFrame('<slug>', { bg, textStyle, layout, shadowDefault, cfg })`. Copy any existing file under that directory as a starting point. The panel builds the frame's card from `cfg` (fields: top of `public/ui/knobs.js`); mark the two or three most used knobs `main: true`.
+1. Create `public/frames/<slug>.js` — an IIFE that calls `PhotoRender.registerFrame('<slug>', { bg, textStyle, layout, shadowDefault, cfg })`. Copy any existing file under that directory as a starting point. The panel builds the frame's card from `cfg` (fields: top of `public/ui/knobs.js`); mark the two or three most used knobs `main: true`. A pattern in the margins needs `fit: { add, band }` as well, and has to hang on the photo when `layout.fit` is set; see "Paper that follows the photo".
 2. Add a `<script src="frames/<slug>.js">` tag to `public/index.html`, immediately after the existing frame scripts and before `exifio.js`.
 3. Add the same path to the list in `worker.js` and to `VERSIONED` in `service-worker.js`, then run `npm run set-version <next version>`, which also puts the `?v=` on the new script tag.
 4. Add `<script src="public/frames/<slug>.js">` to `smoke.html` so the regression page can render fixtures using the new frame.

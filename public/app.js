@@ -311,6 +311,8 @@ function buildExifForFile(f) {
 function buildCurrentExif() {
   return buildExifForFile(state.files[state.activeIdx]);
 }
+// The same, or null while it is not known: no photo, or its file is being read.
+const currentInfo = () => state.files[state.activeIdx]?.normalized ? buildCurrentExif() : null;
 
 // ─── Rail (thumbnail strip) ──────────────────────────────────────────────
 let railEntries = [];   // the photos as last drawn
@@ -483,6 +485,9 @@ let layoutShown = null; // and where everything is on it
 async function doRender() {
   const active = state.files[state.activeIdx];
   if (!active || !state.logos || held || stage.tool === 'crop') return;
+  // How large the paper is can depend on the photo info. So nothing is drawn
+  // before it was read, or the picture would change its size right away.
+  if (!active.normalized) { active.exifReady.then(requestRender); return; }
   if (state.rendering) { state.pendingRender = true; return; }
   // Any external render repaints the canvas and destroys the strip pixels —
   // the strip state self-heals by exiting silently before the paint.
@@ -503,6 +508,8 @@ async function doRender() {
       // except during a mid-drag hold (pause-to-crisp renders full-res).
       ...(benchDrag.live && !benchDrag.crisp ? { customScale: BENCH_SCALE_DRAG } : { room: previewRoom() })
     });
+    // Its box was last painted by the layout before, see requestRender.
+    if (stage.tool === 'seal') seal.paint();
     markEmptyPlaces(active);
     // The last photo can be gone by the time its picture is ready.
     if (state.activeIdx < 0) clearActivePreview();
@@ -548,6 +555,7 @@ function requestRender() {
   // where the look button learns that the look was changed.
   syncLookValueDisplay();
   refreshPhotoControls();
+  refreshKnobs();
   HISTORY.noteSoon();
   refreshTool();
   if (state.activeIdx < 0 || !state.logos) return;
@@ -630,6 +638,7 @@ document.addEventListener('phototools:photo-switched', () => {
 
 const seal = window.createStageSeal({
   picture: els.canvas,
+  layout: () => layoutShown,
   image: els.signaturePreviewImg,
   current: () => activeCfg().customLogo,
   mayStart: () => stage.tool === 'seal' && !held && !__peekActive && !benchDrag.live && !benchStrip.busy,
@@ -1015,7 +1024,7 @@ const TESTSTRIP = (() => {
     input = benchDrag.lastInput;
     if (!input || state.activeIdx < 0) return;
     const active = state.files[state.activeIdx];
-    if (!active || !state.logos) return;
+    if (!active?.normalized || !state.logos) return;
     // A pending drag-settle render would race the composite — absorb it.
     if (benchDrag.settleTimer) { clearTimeout(benchDrag.settleTimer); benchDrag.settleTimer = 0; }
     // busy stays raised from ladder through composite: requestRender is
@@ -1132,8 +1141,9 @@ const TESTSTRIP = (() => {
 
 // ─── Panel controls ──────────────────────────────────────────────────────
 // The rows with a value label come from ui/knobs.js.
-const { writeKnobs, paintKnobs } = window.createKnobs({
+const { writeKnobs, paintKnobs, refreshKnobs } = window.createKnobs({
   activeCfg,
+  info: currentInfo,
   defaults: lookDefaults,
   paintOthers: paintSwitches,
   changed: requestRender,

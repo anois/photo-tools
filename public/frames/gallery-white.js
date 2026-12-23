@@ -80,6 +80,8 @@
     bg: { type: 'solid', color: '#f4f3ee' },
     textStyle: 'dark',
     layout: {},
+    // The lines around the photo.
+    fit: { add: { top: 20, right: 20, bottom: 20, left: 20 }, band: (side, cfg) => [cfg.galMatWidth ?? 26, 0] },
     shadowDefault: { blur: 60, offsetY: 18, opacity: 0.18 },
     // Frame default values for the user-controllable passe-partout knobs.
     // resolveRenderParams reads this when cfg.gal* is null.

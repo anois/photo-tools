@@ -66,6 +66,7 @@ export default async function layout(ctx) {
   await session('crop with a mouse', wide, cropMouse);
   await session('sticker', SCREENS[6], sticker);
   await session('sticker with a mouse', wide, stickerMouse);
+  for (const aspect of ['9:16', 'fit']) await session(`sticker on ${aspect === 'fit' ? 'paper that follows the photo' : aspect}`, phone, (t) => stickerPaper(t, aspect));
   await session('before', wide, before);
   await session('tiles', phone, tiles, 30);
   await session('back', phone, back);
@@ -915,6 +916,50 @@ async function stickerMouse({ page, check, key }) {
   await key('Delete');
   check('Delete removes the sticker, not the photo', !await now() && await page.eval('__app.photoCount() === 2 && __app.toast().undo'));
   check('and the focus stays on the page', await page.eval(`document.querySelector('${P.sealField}').contains(document.activeElement)`));
+}
+
+// The box stays on the drawn sticker whatever happens to the paper under it:
+// also when the picture keeps its size while the photo in it moves, and when
+// another photo comes. Uneven margins put the photo beside the middle.
+async function stickerPaper({ page, check }, aspect) {
+  const { line, middle, step } = stickers(page, check);
+  const fits = async (when) => {
+    await page.eval('L.rest()');
+    const off = await page.eval('__app.stickerOff()');
+    check(`${when}: the box fits the drawn sticker`, off < 1.6, `${off.toFixed(2)} px off`);
+  };
+  const size = () => page.eval(`(({ width, height }) => width + ',' + height)(document.querySelector('${P.photo}'))`);
+  await page.eval(`__app.openPage('stickers'); __app.panelHeight('high'); __app.sticker(120, 80).then(() => L.rest())`);
+  await page.eval(`__app.setAll({ aspect: '${aspect}', paddingLeft: 20, paddingRight: 200 }); L.rest()`);
+  await fits('more margin on the right');
+  const was = await size(), at = await middle();
+  await page.eval(`__app.beginStep(); __app.setAll({ paddingLeft: 200, paddingRight: 20 }); L.rest()`);
+  await fits('more margin on the left');
+  check('the picture has kept its size', await size() === was);
+  if (aspect === 'fit') check('the sticker has gone with the photo', (await middle()).x - at.x > 5);
+  for (const way of ['undo', 'redo']) { await page.eval(`__app.travel('${way}')`); await fits(way); }
+
+  const m = await middle();
+  await step('a drag', ['cx', 'cy'], () => page.drag(line(m.x, m.y, -60, -50)));
+  // Held in the middle, the lines go through it, and there it is on the photo.
+  const from = await middle();
+  const to = await page.eval(`(() => {
+    const { width, height } = L.box('${P.photo}'), { x, y } = L.box('${P.photo}');
+    const l = __app.layoutOf({ width: 600, height: 400 }, __app.cfg(), {}, { customScale: 1 });
+    return ${aspect === 'fit'} ? { x: x + (l.fgLeft + l.fgW / 2) / l.canvas.W * width, y: y + (l.fgTop + l.fgH / 2) / l.canvas.H * height } : { x: x + width / 2, y: y + height / 2 };
+  })()`);
+  await page.drag(line(from.x, from.y, to.x - from.x, to.y - from.y), { end: 'hold' });
+  await sleep(100);
+  const lines = await page.eval('__app.stickerLines()'), held = await middle();
+  await page.release();
+  check(`the lines go through the middle of ${aspect === 'fit' ? 'the photo' : 'the paper'}`, lines && Math.hypot(lines.x - to.x, lines.y - to.y) < 1.5 && Math.hypot(held.x - to.x, held.y - to.y) < 1.5,
+    JSON.stringify({ lines, held, to }));
+
+  await page.eval('__app.shows(1)');
+  await fits('another photo');
+  check('it is the other photo', await page.eval('__app.shown()') === 1);
+  await page.eval('__app.shows(0)');
+  await fits('and back');
 }
 
 async function before({ page, check, spot }) {

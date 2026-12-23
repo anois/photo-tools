@@ -6,7 +6,8 @@ export const TEMPLATES = ['minimal-text', 'tech-stack', 'spec-grid', 'spec-rail'
 
 const FIELDS = { brand: true, model: true, focal: true, aperture: true, shutter: true, iso: true,
   lens: false, date: false, author: true, flash: false, gps: false };
-const ALL_FIELDS = Object.fromEntries(Object.keys(FIELDS).map((k) => [k, true]));
+export const ALL_FIELDS = Object.fromEntries(Object.keys(FIELDS).map((k) => [k, true]));
+const NO_FIELDS = Object.fromEntries(Object.keys(FIELDS).map((k) => [k, false]));   // {} means all
 
 export const BASE = {
   aspect: '3:4', frame: 'frosted-noir', template: 'minimal-text', padding: 70, captionHeight: null,
@@ -113,6 +114,19 @@ add('exif-unknown-brand', { template: 'brand-logo' }, { exif: { Make: 'Acme <&> 
 
 for (const scale of [0.2, 0.5, 1]) on(FRAMES, `scale-${scale}`, {}, { scale });
 
+// Paper that follows the photo. `main` does not know the ratio.
+const fit = (id, cfg, opts) => add(`fit-${id}`, { aspect: 'fit', ...cfg }, { parityOnly: true, ...opts });
+for (const photo of ['wide', 'tall']) for (const frame of FRAMES) fit(`${photo}/${frame}`, { frame, showFields: ALL_FIELDS }, { photo });
+for (const frame of ['frosted-noir', 'slide-mount', 'film-mf']) fit(`margins/${frame}`, { frame, paddingLeft: 200, paddingTop: 10, paddingBottom: 180 });
+for (const captionSide of ['top', 'left', 'right']) fit(`side-${captionSide}/film-35`, { frame: 'film-35', captionSide });
+fit('on-photo', { captionForceOverlay: true, captionOverlayTextLift: 32 }, { photo: 'tall' });
+fit('no-caption/film-35', { frame: 'film-35', showFields: NO_FIELDS });
+fit('badge/slide-mount', { frame: 'slide-mount', topTemplate: 'brand-model' });
+fit('collage/torn', { frame: 'torn', collage: { layout: 'h3' } });
+fit('crop-rotation/gallery-white', { frame: 'gallery-white', crop, rotation: 7.5, customLogo: SEAL });
+fit('custom-bg', { customBg: { data: 'png:bg', type: 'png' } });
+fit('orientation-tag', {}, { photo: 'turned' });
+
 export const CASES = list;
 
 // What the app draws in another way where ctx.filter is missing: the blurred
@@ -120,7 +134,8 @@ export const CASES = list;
 export const FILTER_CASES = list.map((c) => c.id).filter((id) => /^(bg-|custom-bg|(scale-|aspect-|rotation-|crop\/).*frosted|(scale-|badge-|knobs-).*slide)/.test(id));
 // Enough to see that Safari draws like Chrome.
 export const WEBKIT_CASES = [...new Set([...FILTER_CASES.filter((id) => !/^(aspect|badge)/.test(id)), ...FRAMES.map((f) => `scale-0.5/${f}`), ...FRAMES.map((f, i) => `matrix/${f}/${TEMPLATES[i]}`),
-  ...TEMPLATES.slice(FRAMES.length).map((t) => `matrix/gallery-white/${t}`), 'side-caption/spec-rail', 'orientation-tag', 'collage-2x2/torn', 'seal-svg-turned', 'seal-multiply', 'badge-wordmark/slide-mount', 'frameless/film-35'])];
+  ...TEMPLATES.slice(FRAMES.length).map((t) => `matrix/gallery-white/${t}`), 'side-caption/spec-rail', 'orientation-tag', 'collage-2x2/torn', 'seal-svg-turned', 'seal-multiply', 'badge-wordmark/slide-mount', 'frameless/film-35',
+  'fit-wide/slide-mount', 'fit-tall/torn', 'fit-on-photo'])];
 
 // Full-size exports are slow, so parity takes each frame and each template
 // twice instead of all 88 pairs. Render scale does not apply to exports.

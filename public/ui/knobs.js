@@ -9,6 +9,7 @@
  *   main         a frame's knob that is always in view, the others are under "More"
  *   frameDefault what the control shows while cfg holds null ("follow the
  *                frame"): a value, or a function of frame and cfg
+ *   side         of a margin, in place of frameDefault: R.margins() works it out
  *   format       how a slider's number reads, a key of FORMATS
  *   label        i18n key, default 'frame.<key>'
  *   optionLabel  i18n prefix of the option names, default 'frame.<key>Opt.'
@@ -36,20 +37,17 @@
   };
 
   const EDGES = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
-  // `extra`: what the frame and the ratio add to the margin on this side.
-  const edge = (extra = () => 0) => ({
-    kind: 'slider', min: 0, max: 300, step: 1, format: 'px0',
-    frameDefault: (frame, cfg) => cfg.padding + extra(frame.layout, cfg)
-  });
+  const MARGIN_END = 300;   // of the sliders, more where a margin is wider by itself
+  const edge = (side) => ({ kind: 'slider', min: 0, max: MARGIN_END, step: 1, format: 'px0', side });
   const SHARED_KNOBS = {
     // Only in the cards of frames that change the photo itself (`fx`): those
     // make a picture of their own without the paper around it.
     frameless:              { kind: 'toggle', id: 'paper-margin', label: 'frame.paperMargin', flip: true },
     padding:                { kind: 'slider', min: 0, max: 200, step: 2, format: 'px0' },
-    paddingTop:             edge((layout) => layout.topPaddingBoost || 0),
-    paddingRight:           edge(),
-    paddingBottom:          edge((layout, cfg) => R.resolveAspectPreset(cfg.aspect).bottomPaddingBias + (layout.bottomPaddingBoost || 0)),
-    paddingLeft:            edge(),
+    paddingTop:             edge('top'),
+    paddingRight:           edge('right'),
+    paddingBottom:          edge('bottom'),
+    paddingLeft:            edge('left'),
     radiusOverride:         { kind: 'slider', min: 0, max: 72, step: 1, format: 'px0', id: 'radius', label: 'frame.radius',
                               frameDefault: (frame) => frame.layout.radiusOverride ?? 36 },
     shadowBlur:             { kind: 'slider', min: 0, max: 160, step: 2, format: 'px0',
@@ -66,16 +64,19 @@
     captionOverlayTextLift: { kind: 'slider', min: 0, max: 120, step: 2, format: 'px0', id: 'caption-overlay-lift', label: 'frame.captionOverlayLift',
                               frameDefault: 0, shown: (cfg) => !!cfg.captionForceOverlay }
   };
-  const marginOf = (cfg, side) => cfg[side] ?? SHARED_KNOBS[side].frameDefault(R.FRAMES[cfg.frame], cfg);
+  const NO_EDGES = Object.fromEntries(EDGES.map((k) => [k, null]));
+  // What the margins would be with no side set by hand.
+  const autoMargins = (cfg, info) => R.margins({ ...cfg, ...NO_EDGES }, info);
 
-  // The sides on which the frame's pattern has too little room: [side, needed].
+  // The sides on which the frame's pattern has too little room: [key, needed].
   // A frame may ask for more than it gives itself, that is no reason to warn.
-  function tightSides(cfg, defaults) {
+  function tightSides(cfg, defaults, info) {
     const { minPadding = {} } = R.FRAMES[cfg.frame];
-    const own = { ...defaults(cfg.frame), aspect: cfg.aspect };
+    const now = R.margins(cfg, info), own = R.margins({ ...defaults(cfg.frame), aspect: cfg.aspect }, info);
     return EDGES
-      .map((side) => [side, Math.min(minPadding[side.slice(7).toLowerCase()] || 0, marginOf(own, side))])
-      .filter(([side, needed]) => marginOf(cfg, side) < needed);
+      .map((key) => [key, SHARED_KNOBS[key].side])
+      .map(([key, side]) => [key, Math.min(minPadding[side] || 0, own[side]), now[side]])
+      .filter(([, needed, has]) => has < needed);
   }
 
   // Go into the element with this data-knobs, around what it already holds.
@@ -129,10 +130,11 @@
 
   // Painting only reads cfg. A slider can't always stand on the stored value
   // (0.45 on a 0.02 grid), so its position must never be written back.
-  function paintKnob(k, cfg) {
-    const own = k.flip ? !cfg[k.key] : cfg[k.key];
+  function paintKnob(k, cfg, info) {
+    const margin = k.side && R.margins(cfg, info)[k.side];
+    const own = k.flip ? !cfg[k.key] : k.side && cfg[k.key] != null ? margin : cfg[k.key];
     const rest = typeof k.frameDefault === 'function' ? k.frameDefault(R.FRAMES[cfg.frame], cfg) : k.frameDefault;
-    const v = own ?? rest;
+    const v = own ?? (k.side ? margin : rest);
     if (k.shown) k.row.hidden = !k.shown(cfg);
     if (k.kind === 'slider') k.control.value = v;
     else if (k.kind === 'toggle') k.control.setAttribute('aria-checked', !!v);
@@ -204,28 +206,36 @@
   }
 
   // activeCfg(): the cfg the controls edit
+  // info(): the photo info its caption is made of, null while it is not known
   // defaults(frameName): a cfg with every look field at that frame's default
   // paintOthers(cfg): paints the switches that have no row here
   // changed(): cfg was written
   // hold(slider): a finger has taken hold of a slider, see guardSliders
-  function createKnobs({ activeCfg, defaults, paintOthers, changed, hold }) {
+  function createKnobs({ activeCfg, info, defaults, paintOthers, changed, hold }) {
     const knobs = [];
     const cards = [];   // one per frame: { card, schema }
-    // Moving one of the two sides moves the other. Not stored: a photo whose
-    // sides are equal starts with it on.
-    let together = true;
-    const areEqual = (cfg) => marginOf(cfg, 'paddingLeft') === marginOf(cfg, 'paddingRight');
+
+    // Moving the left or the right side moves the other. On for a photo whose
+    // two sides are equal, unless they were taken apart by hand.
+    let apart = false;
+    const sidesTogether = () => {
+      const { left, right } = R.margins(activeCfg(), info());
+      return !apart && left === right;
+    };
 
     // The one place where the panel writes look fields.
     function write(values) {
       const cfg = activeCfg();
       const sides = ['paddingLeft', 'paddingRight'].filter((k) => k in values);
-      if (together && sides.length === 1) values = { ...values, paddingLeft: values[sides[0]], paddingRight: values[sides[0]] };
+      if (sides.length === 1) {
+        if (sidesTogether()) values = { ...values, paddingLeft: values[sides[0]], paddingRight: values[sides[0]] };
+        else apart = true;   // or this one would take the other along when it comes by its value
+      }
+      if ('padding' in values || sides.length === 2) apart = false;
       Object.assign(cfg, values);
       // The margin slider takes over from sides set one by one, otherwise it
       // would do nothing.
       if ('padding' in values) for (const k of EDGES) cfg[k] = null;
-      if ('padding' in values || sides.length === 2) together = areEqual(cfg);
       paint(cfg);
       changed();
     }
@@ -237,18 +247,41 @@
 
     // For a cfg that was changed elsewhere, or of another photo.
     function paintKnobs(cfg) {
-      together = areEqual(cfg);
+      apart = false;
       if (EDGES.some((k) => cfg[k] != null)) eachSide.open = true;
+      setEnds(cfg);
       paint(cfg);
+    }
+    // Where the sliders of the four sides end. Not from write(): it must not
+    // move under the finger that holds one of them.
+    let endsFor = '';   // the margins without those set by hand, at that time
+    function setEnds(cfg) {
+      const auto = autoMargins(cfg, info()), now = R.margins(cfg, info());
+      endsFor = JSON.stringify(auto);
+      for (const { side, control } of knobs) {
+        if (side) control.max = cfg.aspect === 'fit' ? Math.max(MARGIN_END, auto[side], now[side]) : MARGIN_END;
+      }
+    }
+    // After anything that may have changed the margins without touching them:
+    // the caption, its fields, the badge, the photo info, which comes late.
+    function refreshKnobs() {
+      const cfg = activeCfg();
+      if (JSON.stringify(autoMargins(cfg, info())) === endsFor) return;
+      setEnds(cfg);
+      paintMargins(cfg);
+    }
+    function paintMargins(cfg) {
+      for (const k of knobs) if (k.side) paintKnob(k, cfg, info());
+      togetherSwitch.setAttribute('aria-checked', sidesTogether());
+      const tight = tightSides(cfg, defaults, info());
+      marginNote.hidden = !tight.length;
+      marginNote.textContent = T('frame.marginTight', { sides: tight.map(([key, needed]) => `${T('frame.' + key)} ${needed}px`).join(' · ') });
     }
     function paint(cfg) {
       const { cfg: schema } = R.FRAMES[cfg.frame];
       for (const c of cards) c.card.hidden = c.schema !== schema;
-      for (const k of knobs) paintKnob(k, cfg);
-      togetherSwitch.setAttribute('aria-checked', together);
-      const tight = tightSides(cfg, defaults);
-      marginNote.hidden = !tight.length;
-      marginNote.textContent = T('frame.marginTight', { sides: tight.map(([side, needed]) => `${T('frame.' + side)} ${needed}px`).join(' · ') });
+      for (const k of knobs) if (!k.side) paintKnob(k, cfg);
+      paintMargins(cfg);
       paintOthers(cfg);
     }
 
@@ -284,9 +317,10 @@
     const togetherSwitch = el('button', { type: 'button', role: 'switch', class: 'knob-switch', id: 'sides-together', 'aria-labelledby': 'sides-together-label' });
     togetherSwitch.addEventListener('click', () => {
       const cfg = activeCfg();
-      together = !together;
-      if (together && !areEqual(cfg)) setKnob('paddingLeft', marginOf(cfg, 'paddingLeft'));
-      else paint(cfg);
+      apart = sidesTogether();
+      if (apart || sidesTogether()) { paint(cfg); return; }
+      const { left } = R.margins(cfg, info());
+      write({ paddingLeft: left, paddingRight: left });
     });
     eachSide.firstChild.after(el('div', { class: 'knob knob--toggle' }, el('span', { class: 'knob-label', id: 'sides-together-label', 'data-i18n': 'frame.sidesTogether' }), togetherSwitch));
     const marginNote = el('p', { class: 'field-note', role: 'status' });
@@ -303,7 +337,7 @@
     document.getElementById('frame-knobs').append(...cards.map((c) => c.card));
     guardSliders(document.getElementById('panel'), hold);
 
-    return { writeKnobs: write, paintKnobs };
+    return { writeKnobs: write, paintKnobs, refreshKnobs };
   }
 
   window.createKnobs = createKnobs;

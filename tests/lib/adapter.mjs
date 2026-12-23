@@ -127,7 +127,36 @@ export function adapt(win) {
     // ── rendering ──
     normalizeExif: (raw) => R().normalizeExif(raw),
     renderPreview: (canvas, job, scale) => win.ClientRender.renderPreview(canvas, { ...job, ...assets, customScale: scale }),
-    layout: async (file, cfg) => R().buildLayout(await win.createImageBitmap(file), cfg, { quality: 'standard' }).layout,
+    layout: async (file, cfg, normExif) => R().buildLayout(await win.createImageBitmap(file), cfg, { quality: 'standard', normExif }).layout,
+    // The same for a photo of { width, height }. how: { customScale } or { quality, maxPixels }.
+    layoutOf: (size, cfg, normExif, how) => R().buildLayout(size, cfg, { ...how, normExif }).layout,
+    margins: (cfg, normExif) => R().margins(cfg, normExif),
+    // By how much the text of the caption leaves the place it has in its margin
+    // or the paper, in base px. Infinity when nothing is drawn.
+    async captionOut(size, cfg, normExif) {
+      const frame = R().FRAMES[cfg.frame], { layout } = R().buildLayout(size, cfg, { customScale: 0.5, normExif });
+      const { canvas: { W, H }, fgLeft, fgTop, fgW, fgH, scale } = layout, { placement } = layout.caption;
+      if (placement !== (cfg.captionSide || 'bottom')) return `is at ${placement}`;
+      const img = new win.Image();
+      img.src = win.URL.createObjectURL(new win.Blob([R().buildCaptionSvg(normExif, layout, { ...cfg, ...assets, textStyle: frame.textStyle })], { type: 'image/svg+xml' }));
+      await img.decode();
+      const g = new win.OffscreenCanvas(W, H).getContext('2d');
+      g.drawImage(img, 0, 0);
+      win.URL.revokeObjectURL(img.src);
+      const { data } = g.getImageData(0, 0, W, H);
+      let [left, top, right, bottom] = [W, H, 0, 0];
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 24) {
+        const x = (i >> 2) % W, y = Math.floor((i >> 2) / W);
+        left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+      }
+      if (!right) return Infinity;
+      const [inner, outer] = (frame.fit?.band?.(placement, cfg) || [0, 0]).map((v) => v * scale);
+      const room = { left: 0, top: 0, right: W, bottom: H, ...{
+        top: { top: outer, bottom: fgTop - inner }, bottom: { top: fgTop + fgH + inner, bottom: H - outer },
+        left: { left: outer, right: fgLeft - inner }, right: { left: fgLeft + fgW + inner, right: W - outer }
+      }[placement] };
+      return Math.max(0, room.left - left, room.top - top, right - room.right, bottom - room.bottom) / scale;
+    },
     renderFinal: (job) => win.ClientRender.renderFinal({ ...job, ...assets, format: job.cfg.format, quality: job.cfg.quality }),
 
     // ── batch export: resolves with the ZIP blob the app would download ──
@@ -236,6 +265,14 @@ export function adapt(win) {
     paperMargin: () => press('#paper-margin'),
     marginWarning: () => { const note = $('[data-knobs="margins"] .field-note'); return note.hidden ? '' : note.textContent; },
     toggleSides: () => press('#sides-together'),
+    sidesTogether: () => $('#sides-together').getAttribute('aria-checked') === 'true',
+    // Do the sliders of the four sides stand where the margins are? '' or what is wrong.
+    marginsWrong() {
+      const f = app('state').files[self.shown()], due = R().margins(self.cfg(), f.normalized ? app('buildCurrentExif()') : null);
+      return Object.keys(due).filter((side) => Number($('#padding-' + side).value) !== due[side])
+        .map((side) => `${side} ${$('#padding-' + side).value}, not ${due[side]}`).join();
+    },
+    marginEnd: (side) => Number($('#padding-' + side).max),
     ownRatio: () => press('#aspect-seg [data-val="custom"]'),
     ratioFields: () => [$('#ratio-custom').hidden, $('#ratio-w').value, $('#ratio-h').value, $('#ratio-bad').hidden].join(),
 
@@ -271,13 +308,14 @@ export function adapt(win) {
       .concat(win.localStorage.getItem(KEPT_LS[0])),
     dragSticker,
     // How far the drawn sticker is from the box around it, in CSS pixels.
+    // What hangs over the edge of the paper is not drawn.
     async stickerOff() {
-      const photo = $('#preview-canvas'), b = photo.getBoundingClientRect(), box = $('#seal-box').getBoundingClientRect();
+      const photo = $('#preview-canvas'), b = photo.getBoundingClientRect(), box = $('#seal-box').getBoundingClientRect(), info = app('buildCurrentExif()');
       const f = app('state').files[app('state.activeIdx')], cfg = app('snapshotCfgForRender')(f.cfg);
       const w = Math.round(b.width * 2), h = Math.round(b.height * 2);
       const draw = async (customLogo) => {
         const c = win.document.createElement('canvas');
-        await self.renderPreview(c, { file: f.file, cfg: { ...cfg, customLogo }, normExif: {}, partnerFiles: [] }, 1);
+        await self.renderPreview(c, { file: f.file, cfg: { ...cfg, customLogo }, normExif: info, partnerFiles: [] }, 1);
         const small = new win.OffscreenCanvas(w, h), g = small.getContext('2d');
         g.drawImage(c, 0, 0, w, h);
         return g.getImageData(0, 0, w, h).data;
@@ -289,7 +327,13 @@ export function adapt(win) {
         const x = i / 4 % w, y = Math.floor(i / 4 / w);
         left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
       }
-      return Math.max(Math.abs(b.x + left / 2 - box.left), Math.abs(b.x + right / 2 - box.right), Math.abs(b.y + top / 2 - box.top), Math.abs(b.y + bottom / 2 - box.bottom));
+      return Math.max(Math.abs(b.x + left / 2 - Math.max(b.left, box.left)), Math.abs(b.x + right / 2 - Math.min(b.right, box.right)),
+        Math.abs(b.y + top / 2 - Math.max(b.top, box.top)), Math.abs(b.y + bottom / 2 - Math.min(b.bottom, box.bottom)));
+    },
+    // Where the two lines cross that show the middle, or null when they are not both there.
+    stickerLines() {
+      const layer = $('.stage-seal'), b = layer.getBoundingClientRect(), [x, y] = ['::before', '::after'].map((part) => win.getComputedStyle(layer, part));
+      return layer.classList.contains('is-mid-x') && layer.classList.contains('is-mid-y') ? { x: b.left + parseFloat(x.left) + 0.5, y: b.top + parseFloat(y.top) + 0.5 } : null;
     },
     async tryValues() { press(PLACES.strip); await wait(self.stripOpen); },
     async takeValue(n) {
@@ -364,7 +408,8 @@ export function adapt(win) {
     doubleClick(sel) { press(sel); press(sel); fire(at(sel), 'MouseEvent', 'dblclick'); },
     focus: (sel) => fire(at(sel), 'FocusEvent', 'focusin'),
     input: (sel, value) => set(at(sel), value),
-    set: (key, value) => { self.cfg()[key] = value; app('requestRender()'); },
+    set: (key, value) => self.setAll({ [key]: value }),
+    setAll(values) { Object.assign(self.cfg(), values); app('requestRender()'); },
     lookName: () => app('activeLook()')?.label || null,
     saveLook(name) { win.prompt = () => name; press('#look-save-btn'); },
     savedLook: () => press('#look-user-list .look-user-row-use'),   // the first

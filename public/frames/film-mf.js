@@ -153,14 +153,18 @@
     // between scales (rounded fg bounds differ by sub-px ratios) shifts
     // every subsequent draw and scatters the whole field. Indexed hashing
     // confines a borderline flip to that single spot.
-    const seed = hashGeom(
+    // On paper that follows the photo the spots lie on a sheet as large as the
+    // widest margins allow, fixed to the photo; a margin shows more or less of it.
+    const M = 600 * s, fit = layout.fit;
+    const area = fit ? { x: fgL - M, y: fgT - M, w: fgW + 2 * M, h: fgH + 2 * M } : { x: 0, y: 0, w: W, h: H };
+    const seed = fit ? hashGeom(5, 3, 32, 32) : hashGeom(
       Math.round((fgL / W) * 32), Math.round((fgT / H) * 32), 32, 32);
     const cap = layout.caption;
-    const numSpots = 18;
+    const numSpots = fit ? Math.round((area.w / s) * (area.h / s) / 60000) : 18;
     let placed = 0;
-    for (let k = 0; k < numSpots * 6 && placed < numSpots; k++) {
-      const x = h01(seed, 1, k) * W;
-      const y = h01(seed, 2, k) * H;
+    for (let k = 0; k < (fit ? numSpots : numSpots * 6) && placed < numSpots; k++) {
+      const x = area.x + h01(seed, 1, k) * area.w;
+      const y = area.y + h01(seed, 2, k) * area.h;
       // Reject if inside the photo (foxing only on paper, not on the
       // image — emulsion protects from foxing).
       if (x > fgL - 8 * s && x < fgL + fgW + 8 * s &&
@@ -222,6 +226,8 @@
     // top than the previous fresh-paper version because aged prints
     // sit in deeper mats.
     layout: { topPaddingBoost: 100, bottomPaddingBoost: 120 },
+    // The notation below the photo.
+    fit: { add: { top: 50, right: 50, bottom: 50, left: 50 }, band: (side) => side === 'bottom' ? [44, 0] : [0, 0] },
     // Soft minimum — aged paper margin, deckle hairline,
     // library notation, foxing speck zone all need the wide border.
     minPadding: { top: 100, right: 70, bottom: 120, left: 70 },

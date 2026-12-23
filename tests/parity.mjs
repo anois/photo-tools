@@ -43,6 +43,9 @@ export default async function parity(ctx) {
     const wrong = await page.eval(`T.captionSide(${JSON.stringify(sides)})`);
     ctx.check('the caption is on the chosen side', !wrong.length, wrong.join(' | '));
   }
+  if (ctx.wants('paper')) for (const [name, wrong] of await page.eval('T.paper()', 60000)) {
+    ctx.check(`paper: ${name}`, !wrong.length, `${wrong.length} wrong: ${wrong.slice(0, 6).join(' | ')}`);
+  }
   await sameAgain(ctx, page);
   // 48 megapixels: too large for the blur of the graphics chip.
   if (ctx.wants('large export')) {

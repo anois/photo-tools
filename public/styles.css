@@ -697,15 +697,15 @@ body[data-nav="keys"] .seal-box:focus::before { border-color: var(--wk-amber); b
   transform-origin: 0 0;
   transform: rotate(var(--to));
 }
-/* The middle of the picture, while the sticker stands on it */
+/* Where cx or cy is 0.5, while the sticker stands on it */
 .stage-seal::before, .stage-seal::after {
   content: '';
   position: absolute;
   background: var(--wk-amber);
   opacity: 0;
 }
-.stage-seal::before { left: calc(50% - 0.5px); top: 0; bottom: 0; width: 1px; }
-.stage-seal::after { top: calc(50% - 0.5px); left: 0; right: 0; height: 1px; }
+.stage-seal::before { left: calc(var(--mid-x) - 0.5px); top: 0; bottom: 0; width: 1px; }
+.stage-seal::after { top: calc(var(--mid-y) - 0.5px); left: 0; right: 0; height: 1px; }
 .stage-seal.is-mid-x::before, .stage-seal.is-mid-y::after { opacity: 0.8; }
 
 /* Loading pulse — a single red dot, shutter-style */

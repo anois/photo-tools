@@ -1,7 +1,7 @@
 // Browser side of the golden, parity and compat runs: hosts copies of the app
 // in same-origin iframes, makes the synthetic photos and compares pixels.
 import { adapt } from './adapter.mjs';
-import { BASE, CASES, EXIF } from './cases.mjs';
+import { ALL_FIELDS, BASE, CASES, EXIF, FRAMES, SEAL, TEMPLATES } from './cases.mjs';
 import { unzip } from './unzip.mjs';
 
 const apps = {};
@@ -172,7 +172,7 @@ globalThis.T = {
   // paths. Returns what is wrong.
   async captionSide(ids) {
     const app = apps.head, wrong = [];
-    const where = (job) => app.layout(job.file, job.cfg);
+    const where = (job) => app.layout(job.file, job.cfg, job.normExif);
     const off = Object.fromEntries(Object.keys(BASE.showFields).map((k) => [k, false]));
     for (const id of ids) {
       const j = await job(app, byId(id)), { captionSide, ...without } = j.cfg;
@@ -189,6 +189,75 @@ globalThis.T = {
       if (compare(shown, empty).max < 60) wrong.push(`${id}: no caption is drawn`);
     }
     return wrong;
+  },
+
+  // Paper that follows the photo: [check, what is wrong] pairs.
+  async paper() {
+    const app = apps.head, exif = app.normalizeExif(EXIF), out = [];
+    const sizes = [[3, 2], [2, 3], [4, 3], [1, 1], [21, 9], [9, 19.5]].map(([w, h]) => ({ width: 1000 * w, height: 1000 * h }));
+    const cfgOf = (cfg) => ({ ...BASE, aspect: 'fit', ...cfg });
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const say = (cfg, size, text) => `${cfg.frame} ${size.width}x${size.height}: ${text}`;
+
+    const apart = [], torn = [];
+    for (const frame of FRAMES) for (const own of [{}, { paddingLeft: 13, paddingTop: 333 }]) {
+      const cfg = cfgOf({ frame, ...own }), due = app.margins(cfg, exif);
+      for (const size of sizes) for (const customScale of [0.2, 0.5, 1, 2]) {
+        const l = app.layoutOf(size, cfg, exif, { customScale }), s = l.scale, shape = size.width / size.height;
+        const [w, h] = [1440 * Math.sqrt(shape), 1440 / Math.sqrt(shape)];
+        const off = Math.max(Math.abs(l.canvas.W - s * (w + due.left + due.right)), Math.abs(l.canvas.H - s * (h + due.top + due.bottom)),
+          Math.abs(l.fgLeft - s * due.left), Math.abs(l.fgTop - s * due.top), Math.abs(l.fgW - s * w), Math.abs(l.fgH - s * h));
+        if (!(off <= 2)) apart.push(say(cfg, size, `${off} px at ${s}`));
+        if (!same(l.margins, due)) torn.push(say(cfg, size, JSON.stringify(l.margins)));
+      }
+    }
+    out.push(['the paper is the photo and its four margins', apart], ['its margins are those the panel shows, for every shape', torn]);
+
+    const strips = [];
+    for (const frame of FRAMES) for (const badge of ['brand-model', 'brand-only', 'wordmark']) for (const [info, there] of [[{}, false], [{ model: 'X' }, badge === 'brand-model'], [{ make: 'X' }, true], [null, true]]) {
+      const plain = app.margins(cfgOf({ frame }), info).top, top = app.margins(cfgOf({ frame, topTemplate: badge }), info).top;
+      if (there ? top < 100 || top < plain : top !== plain) strips.push(`${frame} ${badge} ${JSON.stringify(info)}: ${plain} → ${top}`);
+      if (!there && info.model && app.layoutOf(sizes[0], cfgOf({ frame, topTemplate: badge }), info, { customScale: 1 }).fgTop !== plain) strips.push(`${frame} ${badge}: drawn`);
+    }
+    out.push(['a badge has room only where it is drawn', strips]);
+
+    const text = [];
+    for (const frame of ['gallery-white', 'slide-mount']) for (const template of TEMPLATES) for (const captionSide of [null, 'top', 'left', 'right']) for (const size of [sizes[0], sizes[5]]) {
+      const cfg = cfgOf({ frame, template, captionSide, showFields: ALL_FIELDS });
+      const by = await app.captionOut(size, cfg, exif);
+      if (!(by <= 1)) text.push(say(cfg, size, `${template} ${captionSide || 'bottom'} ${by}`));
+    }
+    out.push(['every caption stays in its margin', text]);
+
+    const large = [], max = 66e6;
+    for (const frame of FRAMES) for (const { width, height } of [...sizes, { width: 10000, height: 1000 }]) for (const quality of ['standard', 'high', 'original']) {
+      const size = { width: width * 1.2, height: height * 1.2 }, cfg = cfgOf({ frame, paddingTop: 600, paddingRight: 600, paddingBottom: 600, paddingLeft: 600 });
+      const { W, H } = app.layoutOf(size, cfg, exif, { quality, maxPixels: max }).canvas, free = app.layoutOf(size, cfg, exif, { quality });
+      if (W * H > max * 1.001 || Math.max(free.canvas.W, free.canvas.H) > 16384) large.push(say(cfg, size, `${quality} ${W}x${H}, without a limit ${free.canvas.W}x${free.canvas.H}`));
+    }
+    const full = app.layoutOf({ width: 6000, height: 4000 }, cfgOf({}), exif, { quality: 'original' }).fgW;
+    if (Math.abs(full - 6000) > 1) large.push(`6000 px wide in its original size: ${full}`);
+    out.push(['an export is as large as it may be', large]);
+
+    // The same photo with one wide margin: all else is where it was. The blurred
+    // background is stretched over the paper, and two frames draw on its edge.
+    const moved = [], photo = await job(app, { photo: 'wide', cfg: {} }), scale = 0.5;
+    for (const frame of FRAMES.slice(1)) for (const side of ['Left', 'Top']) {
+      const [a, b] = await Promise.all([{}, { ['padding' + side]: 280 }].map(async (own) => {
+        const cfg = cfgOf({ frame, customLogo: SEAL, ...own }), canvas = document.createElement('canvas');
+        await app.renderPreview(canvas, { ...photo, cfg }, scale);
+        return { canvas, l: app.layoutOf({ width: 1500, height: 1000 }, cfg, photo.normExif, { customScale: scale }) };
+      }));
+      const near = ['film-35', 'slide-mount'].includes(frame) ? 35 : 1e4;   // px around the photo that are compared
+      const least = (of) => Math.min(near, of(a.l), of(b.l));
+      const left = least((l) => l.fgLeft), top = least((l) => l.fgTop), right = least((l) => l.canvas.W - l.fgLeft - l.fgW);
+      const w = left + a.l.fgW + right, h = top + a.l.fgH + least((l) => l.canvas.H - l.fgTop - l.fgH);
+      const part = ({ canvas, l }) => canvas.getContext('2d').getImageData(l.fgLeft - left, l.fgTop - top, w, h);
+      const by = blocks(part(a), part(b));   // not the smoothed edge of the sticker, pixel by pixel
+      if (by > 1.5) moved.push(`${frame} ${side}: ${by}`);
+    }
+    out.push(['a margin moves nothing else', moved]);
+    return out;
   },
 
   // ── compat ──
