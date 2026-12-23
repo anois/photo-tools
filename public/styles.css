@@ -532,6 +532,7 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
   cursor: grab;
 }
 .pane-canvas[data-zoomed="true"]:active #preview-canvas { cursor: grabbing; }
+.pane-canvas.on-part :is(#preview-canvas, .stage-seal) { cursor: pointer; }   /* a click there opens its settings */
 .canvas-stage:has(.empty:not([hidden])) #preview-canvas { display: none; }
 
 @keyframes prev-in {
@@ -2169,6 +2170,9 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
 /* ── Contents ──────────────────────────────────────────── */
 .group { min-width: 0; }
 .group-title { margin: 0 0 8px; font: 600 12px/1.3 var(--f-ui); color: var(--wk-text); }
+.is-lit { animation: lit 1.2s; }   /* where a press on the picture has led, see showControl() */
+@keyframes lit { 0%, 70% { color: var(--wk-amber); } }
+@media (prefers-reduced-motion: reduce) { .is-lit { animation: none; } }
 .btn-wide { width: 100%; justify-content: center; }
 
 .page-note { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--wk-mute); }

@@ -72,6 +72,9 @@ export default async function layout(ctx) {
   for (const aspect of ['9:16', 'fit']) await session(`sticker on ${aspect === 'fit' ? 'paper that follows the photo' : aspect}`, phone, (t) => stickerPaper(t, aspect));
   await session('before', wide, before);
   await session('tiles', phone, tiles, 30);
+  await Promise.all([wide, SCREENS[1], phone, SCREENS[4]].map((screen) => session(`presses at ${label(screen)}`, screen, (t) => presses(t, screen))));
+  await Promise.all([['what a press hits', partsOnNumbers], ['presses with a mouse', pressesMouse], ['crop by key and double click', cropKeys]]
+    .map(([name, run]) => session(name, wide, run)));
   await session('back', phone, back);
   await session('several photos', wide, severalMouse, 5);
   await session('several photos by touch', phone, severalTouch, 5);
@@ -94,10 +97,14 @@ function tools(page) {
     await page.tap(x, y);
     await sleep(60);
   }
-  async function key(key, { ctrl = false } = {}) {
+  async function key(key, { ctrl = false, repeat = 0 } = {}) {
     const code = key.length === 1 ? 'Key' + key.toUpperCase() : key;
-    const windowsVirtualKeyCode = { Tab: 9, ArrowRight: 39, ArrowLeft: 37, Delete: 46, Escape: 27 }[key] || key.toUpperCase().charCodeAt(0);
-    for (const type of ['rawKeyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers: ctrl ? 2 : 0 });
+    const windowsVirtualKeyCode = { Tab: 9, ArrowRight: 39, ArrowLeft: 37, Delete: 46, Escape: 27, Enter: 13 }[key] || key.toUpperCase().charCodeAt(0);
+    const send = (type, more) => page.cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers: ctrl ? 2 : 0, ...more });
+    const down = key === 'Enter' ? { text: '\r' } : {};   // without it Enter presses no button
+    await send(down.text ? 'keyDown' : 'rawKeyDown', down);
+    for (let n = 0; n < repeat; n++) await send(down.text ? 'keyDown' : 'rawKeyDown', { ...down, autoRepeat: true });
+    await send('keyUp');
     await sleep(60);
   }
   return { spot, tap, key };
@@ -168,7 +175,7 @@ async function lab({ P, HIDDEN, insets }) {
     // Nothing moves and nothing is being drawn.
     async rest() {
       await pause(30);
-      await Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+      await Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity && !a.effect.target?.matches(P.lit)).map((a) => a.finished.catch(() => {})));
       await app.settled();
       await pause(30);
     },
@@ -1144,6 +1151,273 @@ async function tiles({ page, check, key }) {
   await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   check('nor while a finger is down', !held, `${held} drawn`);
   await all(count);
+}
+
+async function partsOnNumbers({ page, check }) {
+  const above = '(l) => [l.canvas.W / 2, l.fgTop / 2]', below = '(l) => [l.canvas.W / 2, (l.fgTop + l.fgH + l.canvas.H) / 2]';
+  const at = async (what, want, cfg, where, how = {}) => {
+    const got = await page.eval(`__app.partAt(${JSON.stringify(cfg)}, ${where}, ${JSON.stringify(how)})`);
+    check(what, String(got) === String(want), `${got}, not ${want}`);
+  };
+  // The middle of its text, and some px into the photo from there. On a small
+  // picture the caption takes more of it, to be large enough for a finger.
+  const SIDES = (into) => ({
+    bottom: [below, `(l, px) => [l.canvas.W / 2, l.fgTop + l.fgH - ${into} * px]`],
+    top: [above, `(l, px) => [l.canvas.W / 2, l.fgTop + ${into} * px]`],
+    left: ['(l) => [l.fgLeft / 2, l.fgTop + l.fgH / 2]', `(l, px) => [l.fgLeft + ${into} * px, l.fgTop + l.fgH / 2]`],
+    right: ['(l) => [(l.fgLeft + l.fgW + l.canvas.W) / 2, l.fgTop + l.fgH / 2]', `(l, px) => [l.fgLeft + l.fgW - ${into} * px, l.fgTop + l.fgH / 2]`]
+  });
+  for (const zoom of [1, 3]) for (const [captionSide, [middle, photo]] of Object.entries(SIDES(zoom > 1 ? 14 : 30))) {
+    const how = zoom > 1 ? ', zoomed' : '';
+    await at(`the caption at the ${captionSide}${how}`, 'caption', { captionSide }, middle, { zoom });
+    await at(`the photo next to it${how}`, 'photo', { captionSide }, photo, { zoom });
+  }
+  await at('the caption at the bottom of 9:16', 'caption', { aspect: '9:16' }, '(l) => [l.canvas.W / 2, l.caption.y + l.caption.height / 2]');
+  await at('the caption on the photo', 'caption', { captionForceOverlay: true }, '(l, px) => [l.canvas.W / 2, l.fgTop + l.fgH - 15 * px]');
+  await at('the photo above it', 'photo', { captionForceOverlay: true }, '(l) => [l.canvas.W / 2, l.fgTop + l.fgH / 2]');
+  // 14 px high: only with its margin and some of the photo it is large enough.
+  await at('a low caption takes some of the photo', 'caption', { captionSide: 'bottom', paddingBottom: 60 }, '(l, px) => [l.canvas.W / 2, l.canvas.H - 43 * px]');
+  await at('but not more', 'photo', { captionSide: 'bottom', paddingBottom: 60 }, '(l, px) => [l.canvas.W / 2, l.canvas.H - 46 * px]');
+  await at('no photo info: nothing is written there', 'paper', {}, below, { exif: {} });
+  await at('a frame without a caption', 'paper', { frame: 'halftone' }, '(l) => [l.canvas.W / 2, l.canvas.H - 2]');
+  await at('without a frame there is only the photo', 'photo', { frameless: true, topTemplate: 'wordmark' }, '(l) => [l.canvas.W / 2, l.canvas.H - 2]');
+  await at('also at the top', 'photo', { frameless: true, topTemplate: 'wordmark' }, '(l) => [l.canvas.W / 2, 2]');
+
+  const badge = { topTemplate: 'wordmark' };
+  await at('the badge', 'badge', badge, above);
+  await at('beside it the paper', 'paper', badge, '(l) => [l.fgLeft + 0.1 * l.fgW, l.fgTop / 2]');
+  await at('no badge', 'paper', {}, above);
+  await at('a badge without photo info', 'paper', badge, above, { exif: {} });
+
+  // 864 x 576 base px, turned by 45 degrees: 368 from its middle one is still
+  // on it along the long side, and not across it.
+  const customLogo = { data: 'data:,', cx: 0.5, cy: 0.5, scale: 0.6, rotation: 45 };
+  const along = (sign) => `(l) => [l.canvas.W / 2 + 260 * l.scale, l.fgTop + l.fgH / 2 + ${sign * 260} * l.scale]`;
+  await at('a turned sticker, along it', 'sticker', { customLogo }, along(1));
+  await at('and across it', 'photo', { customLogo }, along(-1));
+  await at('a tiny one can be hit too', 'sticker', { customLogo: { ...customLogo, scale: 0.02 } }, '(l, px) => [l.canvas.W / 2 + 14 * px, l.fgTop + l.fgH / 2 - 14 * px]');
+  await at('it lies above the caption', 'sticker', { customLogo: { ...customLogo, cy: 0.98 } }, below);
+
+  const collage = { layout: '2x2' };
+  for (const [n, x, y] of [[0, 0.2, 0.2], [1, 0.8, 0.2], [2, 0.2, 0.8], [3, 0.8, 0.8]]) {
+    await at(`photo ${n + 1} of a collage`, `cell${n}`, { collage }, `(l) => [l.fgLeft + ${x} * l.fgW, l.fgTop + ${y} * l.fgH]`, { zoom: n % 2 ? 2 : 1 });
+  }
+  await at('the paper', 'paper', {}, '(l) => [l.fgLeft / 2, l.fgTop + l.fgH / 2]');
+  for (const [side, where] of [['left', '(l, px) => [-px, 50]'], ['right', '(l, px) => [l.canvas.W + px, 50]'], ['above', '(l, px) => [50, -px]'], ['below', '(l, px) => [50, l.canvas.H + px]']]) await at(`${side} of the picture`, null, {}, where);
+}
+
+// What a press opens, by hand: page, place and height of the panel.
+function pressing(page, touch) {
+  const at = (part) => page.eval(`__app.partPoint('${part}')`);
+  const look = () => page.eval(`[__app.pageOpen(), document.querySelector('${P.body}').scrollTop, L.box('${P.panel}').height].join()`);
+  const remember = () => page.eval(`window.before = JSON.stringify(__app.everything()); window.step = __app.newestStep(); 0`);
+  const untouched = () => page.eval(`JSON.stringify(__app.everything()) === before && __app.newestStep() === step`);
+  async function twice({ x, y }, gap) {
+    if (touch) {
+      // From the end of the first: a page that is busy answers late.
+      const finger = (type, touchPoints) => page.cdp('Input.dispatchTouchEvent', { type, touchPoints });
+      await finger('touchStart', [{ x, y }]);
+      await Promise.all([finger('touchEnd', []), sleep(gap)]);
+      await page.tap(x, y);
+      return;
+    }
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+  }
+  // Longer than the wait for a second tap.
+  const settle = async () => { await sleep(touch ? 400 : 60); await page.eval('L.rest()'); };
+  return { at, look, remember, untouched, twice, settle };
+}
+
+const PARTS = { sticker: 'stickers', caption: 'caption', badge: 'caption', cell0: 'collage', cell1: 'collage', cell2: 'collage' };
+
+async function presses({ page, check }, screen) {
+  const touch = screen.width !== 1440, upright = screen.width < 560;
+  const { at, look, remember, untouched, twice, settle } = pressing(page, touch);
+  await page.eval(`__app.openPage('caption'); __app.type('${FIELDS.make}', 'SONY'); __app.badge('wordmark'); __app.sticker(120, 80)
+    .then(() => { __app.setAll({ customLogo: { ...__app.cfg().customLogo, cx: 0.6, cy: 0.3 } }); return L.rest(); })`);
+  const collage = () => page.eval(`__app.setAll({ customLogo: null }); document.querySelector('${P.layout('h3')}').click(); __app.fillSlot(new File([L.pictures[1]], 'second.jpg', { type: 'image/jpeg' })).then(() => L.rest())`);
+
+  for (const part of Object.keys(PARTS)) {
+    if (part === 'cell0') await collage();
+    for (const from of ['edit', 'looks']) for (const height of upright ? ['low', 'high'] : ['']) {
+      const name = `${part.replace(/\d/, (n) => ' ' + (Number(n) + 1))} from ${from}${height && ', ' + height}`;
+      // The panel was high on the tabs and is low now, or the other way round.
+      if (height) await page.eval(`__app.openPage('edit'); __app.panelHeight('${height === 'low' && from === 'looks' ? 'high' : 'low'}')`);
+      await page.eval(`__app.openPage('${from}')`);
+      if (height) await page.eval(`__app.panelHeight('${height}')`);
+      await page.eval(`document.querySelector('${P.body}').scrollTop = 1e4; L.rest()`);
+      await remember();
+      const [, , tall] = (await look()).split(','), { x, y } = await at(part);
+      const choosing = part === 'cell2' && page.once('Page.fileChooserOpened', 2000).then(() => true, () => false);
+      if (choosing) await page.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
+      await page.tap(x, y);
+      if (choosing) check(`${name}: the file chooser opens`, await choosing);
+      await settle();
+      const [opened, , nowTall] = (await look()).split(',');
+      check(`${name}: opens its page`, opened === PARTS[part], opened);
+      // Scrolled there by the app: L.offScreen does not scroll.
+      const control = await page.eval(`__app.partControl('${part}')`), off = await page.eval(`(() => {
+        const c = L.box('${control}'), b = L.box('${P.body}');
+        return c.y >= b.y - 0.5 && c.bottom <= b.bottom + 0.5 ? L.offScreen('${control}') : [c.y, c.bottom, 'in', b.y, b.bottom].join(' ');
+      })()`);
+      check(`${name}: its first control is in full view`, !off, off);
+      check(`${name}: the panel keeps its height`, nowTall === tall, `${tall} → ${nowTall}`);
+      check(`${name}: no undo step`, await untouched());
+    }
+  }
+
+  // Photo and paper: nothing, on every page, also when pressed twice.
+  await page.eval(`__app.setAll({ collage: null }); __app.sticker(120, 80).then(() => { __app.setAll({ customLogo: { ...__app.cfg().customLogo, cx: 0.9, cy: 0.1, scale: 0.05 } }); return L.rest(); })`);
+  for (const from of screen.width === 390 || !touch ? [...TABS, 'looks', 'export'] : ['edit', 'stickers']) {
+    await page.eval(`__app.openPage('${from}'); document.querySelector('${P.body}').scrollTop = 40; L.rest()`);
+    await remember();
+    const before = await look();
+    for (const part of from === 'export' ? ['photo', 'paper', 'caption', 'badge', 'sticker'] : ['photo', 'paper']) {
+      const { x, y } = await at(part);
+      await page.tap(x, y);
+      await settle();
+      check(`${from}: a press on the ${part} changes nothing`, await look() === before && await untouched(), await look());
+    }
+    if (!touch) continue;
+    for (const part of ['photo', 'caption']) for (const gap of [150, 280]) {
+      await twice(await at(part), gap);
+      await settle();
+      const zoomed = await page.eval('__app.zoomedIn()');
+      check(`${from}: two taps on the ${part}, ${gap} ms apart, leave the page`, await look() === before && await untouched(), `${before} → ${await look()}`);
+      check(`${from}: and ${from === 'stickers' ? 'do not zoom' : 'zoom'} (${part}, ${gap} ms)`, zoomed === (from !== 'stickers'));
+      if (zoomed) { await twice(await at('photo'), gap); await settle(); }
+      check(`${from}: and back (${part}, ${gap} ms)`, !await page.eval('__app.zoomedIn()') && await look() === before);
+    }
+  }
+  if (!touch) return;
+
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  const photo = await at('photo'), caption = await at('caption');
+  await twice({ x: photo.x + 40, y: photo.y - 20 }, 150);
+  await settle();
+  const moved = await at('photo');
+  check('two taps enlarge around the finger', Math.abs(moved.x - photo.x + 40) < 41 && moved.x < photo.x && await page.eval('__app.zoomedIn()'), JSON.stringify([photo, moved]));
+  await twice(photo, 150);
+  await settle();
+  await page.tap(caption.x, caption.y);
+  await page.drag(Array.from({ length: 6 }, (_, i) => ({ x: photo.x + 80 - 25 * i, y: photo.y })));
+  await settle();
+  check('a swipe changes the photo, and a tap before it opens nothing', await page.eval(`__app.shown() === 1 && __app.pageOpen() === 'edit'`));
+}
+
+async function pressesMouse({ page, check }) {
+  const { at, look, remember, untouched, settle } = pressing(page, false);
+  const over = async (part) => { const p = await at(part); await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p, button: 'none', buttons: 0 }); await sleep(30); return page.eval('__app.pointsAtPart()'); };
+  await page.eval(`__app.language('en'); __app.openPage('caption'); __app.type('${FIELDS.make}', 'SONY'); __app.badge('wordmark'); __app.openPage('edit'); L.rest()`);
+  check('the pointer says what can be pressed', await over('caption') && await over('badge') && !await over('photo') && !await over('paper'));
+  const badge = await at('badge');
+  await page.tap(badge.x, badge.y);
+  await settle();
+  const title = await page.eval('__app.litTitle()');
+  await sleep(1300);
+  check('the title is amber for a moment', title === 'Top badge' && !await page.eval('__app.litTitle()'), title);
+
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  const c = await at('caption');
+  await page.drag([c, { x: c.x + 30, y: c.y }, c]);
+  await settle();
+  check('a drag is no press', await page.eval('__app.pageOpen()') === 'edit');
+  await page.wheel(await at('photo'), -300);
+  await settle();
+  const large = await at('photo');
+  await page.drag([large, { x: large.x, y: large.y - 60 }, { x: large.x, y: large.y - 400 }]);
+  const low = await at('caption');
+  await page.tap(low.x, low.y);
+  await settle();
+  check('the caption can be pressed on the enlarged picture', await page.eval(`__app.zoomedIn() && __app.pageOpen() === 'caption'`), JSON.stringify(low));
+  await page.wheel(await at('photo'), 2000);
+  await settle();
+
+  // One turn of the wheel by a hair.
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  const photo = await at('photo');
+  await page.wheel(photo, -10);
+  await sleep(500);
+  await page.eval('L.rest()');
+  const wrong = await page.eval('L.fills()');
+  check('almost 1x is 1x', !wrong && !await page.eval('__app.zoomedIn()'), wrong);
+  await page.wheel(photo, -100);
+  await sleep(500);
+  check('more than that stays', await page.eval('__app.zoomedIn()'));
+  await page.wheel(photo, 2000);
+
+  // A pinch on a trackpad as Safari reports it: always as many times the start.
+  const small = (await page.eval(`L.box('${P.photo}')`)).width;
+  await page.eval('L.rest()');
+  const pinch = (...scales) => page.eval(`${JSON.stringify([['gesturestart', 1], ...scales.map((s) => ['gesturechange', s]), ['gestureend', scales.at(-1)]])}
+    .map(([type, scale]) => document.querySelector('${P.photo}').dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: ${photo.x}, clientY: ${photo.y} })))`);
+  const taken = !(await pinch(1.2, 1.5, 2)).includes(true);
+  const twofold = (await page.eval(`L.box('${P.photo}')`)).width / small;
+  check('a pinch in Safari on a Mac enlarges the photo, not the page', taken && Math.abs(twofold - 2) < 0.01, `${taken}, ${twofold}`);
+  await pinch(0.8, 0.51);
+  await sleep(500);
+  check('and back', !await page.eval('__app.zoomedIn()'));
+
+  // On the photo with the sticker's box around it.
+  await page.eval(`__app.openPage('stickers'); __app.sticker(120, 80).then(() => L.rest())`);
+  await remember();
+  await page.tap(c.x, c.y);
+  await settle();
+  check('beside the sticker a press counts like any other', await page.eval('__app.pageOpen()') === 'caption' && await untouched());
+
+  await page.eval(`__app.openPage('edit'); __app.edits.margins(); L.rest()`);
+  await page.eval('__app.tryValues()');
+  const first = await at('photo');
+  await page.tap(first.x - 60, first.y);
+  await settle();
+  check('with the strip open a press takes a value', !await page.eval('__app.stripOpen()') && await page.eval('__app.pageOpen()') === 'edit');
+  await page.eval(`__app.openMenuAt('${P.menus[0]}'); L.rest()`);
+  const last = await at('caption');
+  await page.tap(last.x, last.y);
+  await settle();
+  check('a press that closes a menu does only that', !await page.eval('__app.menuShown()') && await page.eval('__app.pageOpen()') === 'edit', await look());
+}
+
+async function cropKeys({ page, check, key, tap }) {
+  const { at, twice, settle } = pressing(page, false);
+  const open = () => page.eval('__app.pageOpen()');
+  const angle = () => page.eval('__app.cfg().rotation');
+  const ready = async () => { await page.waitFor('__app.cropReady()'); await page.eval('L.rest()'); };
+  await page.eval(`__app.openPage('edit'); L.rest()`);
+  await key('c');
+  await ready();
+  await tap(P.cropTurn);
+  await key('Enter', { repeat: 3 });
+  await page.eval('L.rest()');
+  check('after a click on turn Enter is Done', await open() === 'edit' && await angle() === 90, `${await open()}, ${await angle()}`);
+  await page.eval(`__app.travel('undo'); L.rest()`);
+
+  await key('c');
+  await ready();
+  await key('Tab');
+  await page.eval(`document.querySelector('${P.cropTurn}').focus()`);
+  for (let n = 0; n < 2; n++) await key('Enter');
+  check('reached with Tab it presses the button', await open() === 'crop' && await angle() === 180, `${await open()}, ${await angle()}`);
+  await page.eval(`document.querySelector('${KNOBS.angle}').focus()`);
+  await key('Enter');
+  check('on the slider it is Done', await open() === 'edit');
+  await page.eval(`__app.travel('undo'); __app.openPage('looks'); L.rest()`);
+
+  await twice(await at('photo'));
+  await ready();
+  check('a double click on the photo opens crop', await open() === 'crop');
+  await twice(await page.eval(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(L.box('${P.cropFrame}'))`));
+  await key('Escape');
+  await page.eval('L.rest()');
+  check('and leaving it leads back to where it was opened', await open() === 'looks', await open());
+  await page.wheel(await at('photo'), -300);
+  await settle();
+  await twice(await at('photo'));
+  await sleep(400);
+  check('when enlarged, back to all of it', await open() === 'looks' && !await page.eval('__app.zoomedIn()'));
+  await page.eval(`__app.openPage('caption'); document.querySelector('${FIELDS.make}').focus()`);
+  await key('c');
+  check('C in a text field is a letter', await open() === 'caption');
 }
 
 async function back({ page, check, tap }) {

@@ -36,8 +36,8 @@ export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-l
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button:not([hidden])',
-  ratioRow: '#aspect-seg', ratio: '#ratio-custom', marginNote: '[data-knobs="margins"] .field-note', field: '.field-row', fieldReset: '.is-typed .field-reset',
-  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
+  ratioRow: '#aspect-seg', ratio: '#ratio-custom', marginNote: '[data-knobs="margins"] .field-note', field: '.field-row', fieldReset: '.is-typed .field-reset', lit: '.is-lit',
+  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropTurn: '#crop-right', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
   sealGrip: { size: '#seal-box > :not([hidden], [data-grip=turn])', turn: '#seal-box > [data-grip=turn]' },
   sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`, rollMore: '#rail-more', rollMenu: '#roll-menu', picked: '#rail-selected', onlyThis: '#look-only',
@@ -424,6 +424,35 @@ export function adapt(win) {
       win.document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...at }));
     },
     originalShown: () => 'held' in $('#canvas-pane').dataset,
+
+    // ── pressing the picture ──
+    // What is hit there on paper of this photo, shown 360 px wide, or `zoom`
+    // times that. where(layout, px): the point in canvas px; px: how many of
+    // them one on the screen is.
+    partAt(values, where, { exif = { make: 'SONY', model: 'A7' }, zoom = 1, size = { width: 600, height: 400 } } = {}) {
+      const cfg = { ...self.startCfg(), ...values }, layout = self.layoutOf(size, cfg, exif, { customScale: 0.5 });
+      const box = { x: 50 - 90 * zoom, y: 60 - 20 * zoom, width: 360 * zoom }, k = box.width / layout.canvas.W, [x, y] = where(layout, 1 / k);
+      const found = win.partAt(layout, box, cfg, box.x + x * k, box.y + y * k, { exif, stickerRatio: 1.5 });
+      return found && found.part + (found.cell ?? '');
+    },
+    // Where a part of the picture is on the screen: its middle.
+    partPoint(name) {
+      const l = app('layoutShown'), b = $('#preview-canvas').getBoundingClientRect(), k = b.width / l.canvas.W, { caption: c, fgLeft: x, fgTop: y, fgW: w, fgH: h } = l;
+      const seal = self.cfg().customLogo && R().customLogoRect(l, self.cfg().customLogo, 1.5);
+      const r = {
+        sticker: seal, photo: { x, y, w, h }, paper: { x: 0, y, w: x, h }, badge: { x, y: 0, w, h: y },
+        caption: c.placement === 'bottom' ? { x: c.x, y: y + h, w: c.width, h: l.canvas.H - y - h } : { x: c.x, y: c.y, w: c.width, h: c.height }
+      }[name] || R().collageCellRects(self.cfg().collage, l)[Number(name.slice(4))];
+      return { x: b.x + (r.x + r.w / 2) * k, y: b.y + (r.y + r.h / 2) * k };
+    },
+    // The first control that a press on it leads to.
+    partControl: (name) => ({ sticker: '#signature-drop', caption: '#template-strip > :first-child', badge: '#top-template-seg > :first-child', cell0: '#collage-layout > :first-child' })[name]
+      || PLACES.slot(name.slice(4)),
+    // The title that is amber for a moment, or ''.
+    litTitle: () => [...win.document.querySelectorAll(PLACES.lit)].filter((e) => e.offsetParent).map((e) => e.textContent).join(),
+    pointsAtPart: () => $('#canvas-pane').matches('.on-part'),
+    newestStep: () => app('HISTORY').top(),
+    zoomedIn: () => app('__isZoomed()'),
 
     // A sticker with text in it, as a drawing program saves it.
     async textSticker(text) {

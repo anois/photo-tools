@@ -2707,6 +2707,7 @@
     computeLayout: computeLayout,
     captionSide: function (cfg, exif) { return captionSideOf(cfg, captionSize(cfg, exif)); },
     margins: margins,
+    captionShows: function (cfg, exif) { return !!captionSize(cfg, exif); },
     badgeShows: badgeShows,
     computeCaptionZone: computeCaptionZone,
 

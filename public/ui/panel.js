@@ -12,6 +12,8 @@
   const TEXT_FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=file]), select, textarea';
   const DRAG_PX = 24, PULL_PX = 40, EDGE_PX = 8;
   const KEYBOARD_PX = 120;   // less than this is a browser bar
+  const ABOVE_PX = 6;        // over a control that was scrolled to
+  const LIT_MS = 1200;
 
   // sideDock, phone: media queries, the same as in styles.css
   // hasPhotos(): something would be lost by leaving
@@ -32,6 +34,7 @@
     let page = 'edit';
     let height = 'low';      // only upright phones have two
     let before = null;       // what to go back to: { page, height }
+    let croppedFrom = null;  // the page that crop was opened from: a tab, or another
     let opener = null;
     const scrolled = {};     // page → scroll position
 
@@ -52,7 +55,8 @@
     }
     // There is more to do further down.
     function raise() { if (twoHeights()) setHeight('high'); }
-    function show(next) {
+    // keepHeight: from a page that is not a tab, too
+    function show(next, { keepHeight = false } = {}) {
       if (next === page) return;
       leaving();
       closeMenu();
@@ -62,8 +66,9 @@
         before = { page, height };
         opener = document.activeElement;
       }
+      if (next === 'crop') croppedFrom = page;
       if (isTab && before) {
-        height = before.height;
+        if (!keepHeight) height = before.height;
         before = null;
       }
       page = next;
@@ -75,9 +80,26 @@
     // Leaves a page that is not a tab. False when there is nothing to leave.
     function close() {
       if (!before) return false;
-      show(before.page);
-      if (byKeys() && opener?.isConnected) opener.focus();
+      show(page === 'crop' ? croppedFrom : before.page);
+      if (byKeys() && !before && opener?.isConnected) opener.focus();
       return true;
+    }
+    // Opens the page of a control and scrolls to it: to its title, or only to
+    // the control when there is no room for both. The panel keeps its height.
+    let lit = null, litTimer = 0;
+    function showControl(control, title) {
+      show(control.closest('[data-page]').dataset.page, { keepHeight: true });
+      const top = (e) => e.getBoundingClientRect().top;
+      const above = title?.offsetParent && top(title) < top(control)
+        && control.getBoundingClientRect().bottom - top(title) + 2 * ABOVE_PX <= body.clientHeight;
+      body.scrollTop += top(above ? title : control) - top(body) - ABOVE_PX;
+      clearTimeout(litTimer);
+      lit?.classList.remove('is-lit');
+      lit = title || null;
+      if (!lit) return;
+      void lit.offsetWidth;   // starts it again, also for the same one
+      lit.classList.add('is-lit');
+      litTimer = setTimeout(() => lit.classList.remove('is-lit'), LIT_MS);
     }
 
     let dragged = false;     // the click after a drag is no press
@@ -280,7 +302,7 @@
 
     paint();
     return {
-      show, close, setHeight, raise, typing, openMenu, closeMenu, toggleMenu, guard,
+      show, showControl, close, setHeight, raise, typing, openMenu, closeMenu, toggleMenu, guard,
       menuOpen: () => !!menu,
       page: () => page
     };

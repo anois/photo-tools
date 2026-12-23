@@ -2618,6 +2618,10 @@ document.addEventListener('keydown', (e) => {
   travel(direction);
 });
 
+// A clicked button keeps the focus, so Space and Enter only press buttons once
+// Tab says that the keyboard moves through the page.
+const keysOnControl = (t) => document.body.dataset.nav === 'keys' && !!t.closest?.('button, a, input:not([type=range]), summary');
+
 document.addEventListener('keydown', (e) => {
   // An open dialog edits one photo. Switching photos behind it would make its
   // Apply land on the wrong one.
@@ -2654,6 +2658,12 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); moveSelection(1);
   } else if (key === 'k' || key === 'arrowup' || key === 'arrowleft') {
     e.preventDefault(); moveSelection(-1);
+  } else if (key === 'c') {
+    if (state.activeIdx >= 0) panel.show('crop');
+  } else if (key === 'enter' && panel.page() === 'crop') {
+    if (keysOnControl(t)) return;
+    e.preventDefault();   // or the button that was clicked last is pressed again
+    if (!e.repeat) panel.close();
   } else if (key >= '1' && key <= '4' && key.length === 1) {
     panel.show(['edit', 'caption', 'stickers', 'collage'][key - 1]);
   } else if (key === 'delete' || key === 'backspace') {
@@ -2688,22 +2698,53 @@ function exitPeek() {
 }
 document.addEventListener('phototools:photo-switched', exitPeek);
 
-// ─── Canvas touch gestures: pinch-zoom + swipe + long-press peek ────────
-// Three coordinated gestures on the preview canvas, multiplexed by touch
-// count + zoom state:
+// ─── A press on the picture opens the settings of what is there ─────────
+// What is under a point on the screen, see ui/stage-parts.js, or null: beside
+// the picture, on the export page and while something else has the stage.
+function partBelow(x, y) {
+  const f = state.files[state.activeIdx], page = panel.page();
+  if (!f || pictureOf !== f || !layoutShown || held || __peekActive || benchStrip.active || benchStrip.busy
+    || page === 'export' || page === 'crop') return null;
+  const img = els.signaturePreviewImg;
+  return window.partAt(layoutShown, els.canvas.getBoundingClientRect(), f.cfg, x, y,
+    { exif: currentInfo(), stickerRatio: img.naturalWidth / img.naturalHeight });
+}
+// The place of a collage photo that was not chosen yet: its file field.
+function emptyField({ part, cell }) {
+  if (part !== 'cell' || !cell || state.files[state.activeIdx].partnerFiles[cell - 1]) return null;
+  return els.collageSlots.children[cell - 1]?.querySelector('input');
+}
+// Only the panel shows what was pressed. On the photo and the paper nothing happens.
+function pressPart(found) {
+  const { part, cell } = found;
+  if (part === 'sticker') panel.showControl(document.getElementById('signature-drop'));
+  if (part === 'caption') panel.showControl(els.templateStrip, els.templateStrip.closest('.group').querySelector('.group-title'));
+  if (part === 'badge') panel.showControl(els.topTemplateSeg, els.topTemplateSeg.closest('.group').querySelector('.group-title'));
+  if (part !== 'cell') return;
+  const slot = els.collageSlots.children[cell - 1];   // the photo itself has none
+  if (slot) panel.showControl(slot, slot.querySelector('strong'));
+  else panel.showControl(els.collageLayout);
+  // Within the event of the press, or the browser blocks it.
+  emptyField(found)?.click();
+}
+
+// ─── Gestures on the picture ─────────────────────────────────────────────
 //
-//  1. Two-finger pinch → zoom canvas (1x–4x) around the centroid; centroid
-//     drift pans simultaneously. Double-tap snaps back to 1x.
-//  2. One-finger horizontal swipe (dx ≥ 50px, ≤ 800ms, |dy| ≤ |dx|·0.7)
-//     → prev/next photo. SUPPRESSED while zoomed (would conflict with pan)
-//     and from the edge of the screen (the system's own back gesture).
-//  3. One-finger drag while zoomed → pan the zoomed canvas.
-//  4. One-finger long-press (≥ 500ms, < 10px movement) → enterPeek().
+// Fingers:
+//  1. Two → zoom (1x to 4x) and move.
+//  2. One sideways (50px or more within 800ms, not steeper than 0.7) → the
+//     next or previous photo. Not while zoomed, and not from the edge of the
+//     screen, which is the system's own Back.
+//  3. One while zoomed → moves the picture.
+//  4. One held still for 500ms → the original, enterPeek().
+//  5. A tap (under TAP_MS) → pressPart(), once TAP_MS have passed without a
+//     second one; a second one zooms to 2x there, or back to 1x.
+// Mouse: wheel, dragging, click → pressPart() at once, double click → crop,
+// or back to 1x. With the sticker's box on the stage only taps and clicks and 4
+// remain, the rest is its own; crop has a stage of its own.
 //
-// The mouse has the wheel, dragging and a double click for 1 and 3.
-//
-// touchmove/touchend live on document so a finger that started on canvas
-// and moves/lifts elsewhere still resolves the gesture cleanly.
+// touchmove and touchend are bound to the document, so that a finger that
+// leaves the stage still ends its gesture.
 
 const __zoom = { scale: 1, tx: 0, ty: 0 };
 function __isZoomed() { return __zoom.scale > 1.02; }
@@ -2749,17 +2790,32 @@ function __resetZoom(animated) {
   observer.observe(els.canvas);
 }
 
+// z: how many times as large as now. What is below the point stays there.
+function zoomAt(z, clientX, clientY) {
+  const r = els.canvasPane.getBoundingClientRect();
+  const x = clientX - r.left - r.width / 2, y = clientY - r.top - r.height / 2;
+  const scale = Math.max(1, Math.min(4, __zoom.scale * z)), f = scale / __zoom.scale;
+  __zoom.tx = x - (x - __zoom.tx) * f;
+  __zoom.ty = y - (y - __zoom.ty) * f;
+  __zoom.scale = scale;
+  __clampPan();
+  __applyZoomTransform();
+}
+
 (function wireCanvasGestures() {
   const pane = els.canvasPane;
-  if (!pane) return;
   const PEEK_DELAY_MS = 500;
   const EDGE_PX = 24;
-  const TAP_MS = 300, TAP_PX = 8;
-  let startX = 0, startY = 0, startTime = 0, active = false;
+  const TAP_MS = 300, TAP_PX = 8, CLICK_PX = 4;   // the sticker moves from 4px on
+  const ALMOST_1X = 1.05;   // nobody sees that it is zoomed, so it is not
+  const WHEEL_REST_MS = 150;
+  let touch = null;     // the finger that is down: { x, y, at, far, on, second, zoomed, startTx, startTy }
   let peekTimer = 0;
   let pinch = null;     // { startDist, startCenter, startScale, startTx, startTy }
-  let pan = null;       // { startX, startY, startTx, startTy, at, moved }
-  let lastTap = 0;      // when, on the zoomed picture
+  let lastTap = 0;      // when, for the second one
+  let waiting = 0;      // timer of what the first one opens
+  let menuWasOpen = false;   // this press only closes it
+  window.addEventListener('pointerdown', () => { menuWasOpen = panel.menuOpen(); }, true);
 
   function dist(t1, t2) {
     const dx = t1.clientX - t2.clientX, dy = t1.clientY - t2.clientY;
@@ -2768,19 +2824,35 @@ function __resetZoom(animated) {
   function center(t1, t2) {
     return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
   }
+  function toggleZoom(x, y) {
+    if (__isZoomed()) { __resetZoom(true); return; }
+    els.canvas.style.transition = 'transform 260ms cubic-bezier(0.32,0.72,0,1)';
+    setTimeout(() => { els.canvas.style.transition = ''; }, 280);
+    zoomAt(2, x, y);
+  }
+  // x, y: a press that landed on `on`. A handle of the sticker is the sticker.
+  function pressed(x, y, on) {
+    if (menuWasOpen || on.closest('button')) return null;
+    const found = partBelow(x, y);
+    return found && on.closest('#seal-box') ? { part: 'sticker' } : found;
+  }
+
+  function cancelTouch() {
+    touch = null;
+    clearTimeout(peekTimer);
+  }
+  function cancelTap() {
+    clearTimeout(waiting);
+    lastTap = 0;
+  }
   pane.addEventListener('touchstart', (e) => {
+    // The time of the events: a picture that is being drawn delays them.
+    const second = lastTap > 0 && e.timeStamp - lastTap < TAP_MS;
+    cancelTap();
+    cancelTouch();
     if (stage.tool === 'crop') return;
-    // Two fingers belong to the sticker; one held still shows the original.
-    if (stage.tool === 'seal' && e.touches.length > 1) {
-      active = false;
-      clearTimeout(peekTimer);
-      return;
-    }
-    if (e.touches.length === 2) {
-      // Begin pinch — cancel any in-progress single-finger gesture.
-      active = false;
-      pan = null;
-      clearTimeout(peekTimer);
+    if (e.touches.length > 1) {
+      if (stage.tool === 'seal') return;   // two fingers belong to the sticker
       pinch = {
         startDist: dist(e.touches[0], e.touches[1]),
         startCenter: center(e.touches[0], e.touches[1]),
@@ -2791,26 +2863,10 @@ function __resetZoom(animated) {
       els.canvas.style.transition = 'none';
       return;
     }
-    if (e.touches.length !== 1) { active = false; return; }
-    if (__isZoomed()) {
-      // One finger on a zoomed canvas → pan, not swipe/peek.
-      pan = {
-        startX: e.touches[0].clientX,
-        startY: e.touches[0].clientY,
-        startTx: __zoom.tx,
-        startTy: __zoom.ty,
-        at: Date.now(),
-        moved: false
-      };
-      els.canvas.style.transition = 'none';
-      return;
-    }
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-    startTime = Date.now();
-    active = true;
-    clearTimeout(peekTimer);
-    peekTimer = setTimeout(() => { if (active) enterPeek(); }, PEEK_DELAY_MS);
+    const { clientX: x, clientY: y } = e.touches[0];
+    touch = { x, y, at: e.timeStamp, far: 0, on: e.target, second, zoomed: __isZoomed(), startTx: __zoom.tx, startTy: __zoom.ty };
+    if (touch.zoomed) els.canvas.style.transition = 'none';
+    else peekTimer = setTimeout(enterPeek, PEEK_DELAY_MS);
   }, { passive: true });
 
   pane.addEventListener('touchmove', (e) => {
@@ -2826,32 +2882,26 @@ function __resetZoom(animated) {
       e.preventDefault();
       return;
     }
-    if (pan && e.touches.length === 1) {
-      const dx = e.touches[0].clientX - pan.startX, dy = e.touches[0].clientY - pan.startY;
-      if (Math.hypot(dx, dy) > TAP_PX) pan.moved = true;
-      __zoom.tx = pan.startTx + dx;
-      __zoom.ty = pan.startTy + dy;
+    if (touch?.zoomed && e.touches.length === 1) {
+      __zoom.tx = touch.startTx + e.touches[0].clientX - touch.x;
+      __zoom.ty = touch.startTy + e.touches[0].clientY - touch.y;
       __clampPan();
       __applyZoomTransform();
       e.preventDefault();
-      return;
     }
   }, { passive: false });
 
   document.addEventListener('touchmove', (e) => {
-    if (!active || __peekActive) return;
-    if (!e.changedTouches.length) return;
-    const t = e.changedTouches[0];
-    if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) {
-      clearTimeout(peekTimer);
-    }
+    if (!touch) return;
+    const { clientX, clientY } = e.touches[0];
+    touch.far = Math.max(touch.far, Math.hypot(clientX - touch.x, clientY - touch.y));
+    if (touch.far > 10) clearTimeout(peekTimer);
   }, { passive: true });
 
   document.addEventListener('touchcancel', () => {
-    active = false;
+    cancelTouch();
+    cancelTap();
     pinch = null;
-    pan = null;
-    clearTimeout(peekTimer);
     exitPeek();
   });
 
@@ -2860,87 +2910,118 @@ function __resetZoom(animated) {
     if (pinch && e.touches.length < 2) {
       pinch = null;
       els.canvas.style.transition = '';
-      if (__zoom.scale < 1.05) {
-        __resetZoom(true);
-      } else {
-        __clampPan();
-        __applyZoomTransform();
-      }
+      if (__zoom.scale < ALMOST_1X) __resetZoom(true);
       return;
     }
-    if (pan && e.touches.length === 0) {
-      const now = Date.now();
-      const tap = !pan.moved && now - pan.at < TAP_MS;
-      pan = null;
-      els.canvas.style.transition = '';
-      if (tap && now - lastTap < TAP_MS) __resetZoom(true);
-      lastTap = tap ? now : 0;
-      return;
-    }
-    if (!active) return;
-    active = false;
-    clearTimeout(peekTimer);
+    if (!touch) return;
+    const { x, y, at, far, on, second, zoomed } = touch, time = e.timeStamp - at;
+    cancelTouch();
+    if (zoomed) els.canvas.style.transition = '';
     if (__peekActive) { exitPeek(); return; }
-    if (stage.tool === 'seal' || !e.changedTouches.length) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - startX;
-    const dy = t.clientY - startY;
-    const dt = Date.now() - startTime;
-    if (dt > 800) return;
-    if (Math.abs(dx) < 50) return;
-    if (startX < EDGE_PX || startX > innerWidth - EDGE_PX) return;
-    if (Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    if (time < TAP_MS && far < (stage.tool ? CLICK_PX : TAP_PX)) { tapped(x, y, on, second, e.timeStamp); return; }
+    if (zoomed || stage.tool) return;
+    const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+    if (time > 800 || Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    if (x < EDGE_PX || x > innerWidth - EDGE_PX) return;
     moveSelection(dx < 0 ? 1 : -1);
   }, { passive: true });
 
-  // A trackpad pinch arrives as a wheel with ctrlKey, in smaller steps. Not
-  // passive: the browser would zoom the page.
+  function tapped(x, y, on, second, now) {
+    if (state.activeIdx < 0 || benchStrip.active || benchStrip.busy) return;
+    if (second) {
+      if (!stage.tool) toggleZoom(x, y);
+      return;
+    }
+    const found = pressed(x, y, on), page = panel.page();
+    if (found && emptyField(found)) { pressPart(found); return; }
+    lastTap = now;
+    if (!found || found.part === 'photo' || found.part === 'paper') return;
+    waiting = setTimeout(() => {
+      lastTap = 0;
+      if (page === panel.page() && !dialogOpen()) pressPart(found);
+    }, TAP_MS);
+  }
+
+  // The wheel, a pinch on a trackpad (a wheel with ctrlKey, in smaller steps)
+  // and Safari's own events for it. Not passive: the browser would zoom the page.
+  let restTimer = 0;
+  function zoomBy(z, e) {
+    if (state.activeIdx < 0 || benchStrip.active || stage.tool === 'seal') return;
+    if (stage.tool === 'crop') { crop.wheel(z, e); return; }
+    zoomAt(z, e.clientX, e.clientY);
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => { if (__zoom.scale > 1 && __zoom.scale < ALMOST_1X && !pinch) __resetZoom(true); }, WHEEL_REST_MS);
+  }
   els.canvasStage.addEventListener('wheel', (e) => {
     if (state.activeIdx < 0) return;
     e.preventDefault();
-    if (benchStrip.active || stage.tool === 'seal') return;
     const by = -e.deltaY * (e.deltaMode ? 30 : 1) * (e.ctrlKey ? 0.01 : 0.002);
-    const z = Math.exp(Math.max(-0.25, Math.min(0.25, by)));
-    if (stage.tool === 'crop') { crop.wheel(z, e); return; }
-    const r = pane.getBoundingClientRect();
-    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-    const scale = Math.max(1, Math.min(4, __zoom.scale * z)), f = scale / __zoom.scale;
-    __zoom.tx = x - (x - __zoom.tx) * f;   // what is below the pointer stays there
-    __zoom.ty = y - (y - __zoom.ty) * f;
-    __zoom.scale = scale;
-    __clampPan();
-    __applyZoomTransform();
+    zoomBy(Math.exp(Math.max(-0.25, Math.min(0.25, by))), e);
   }, { passive: false });
+  let lastScale = 1;
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    els.canvasStage.addEventListener(type, (e) => {
+      if (hands.fingers || state.activeIdx < 0) return;   // iPhones send them too, beside the touch events
+      e.preventDefault();
+      if (type === 'gesturestart') { lastScale = 1; return; }
+      if (type === 'gesturechange') zoomBy(e.scale / lastScale, e);
+      lastScale = e.scale;
+    }, { passive: false });
+  }
 
-  let grip = null;      // the mouse holds the zoomed picture
+  // A click comes after a tap as well, so it only counts when a mouse was down.
+  let mouse = null;     // its last press: { x, y, far, on, strip, afterStrip, pan }
   pane.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || e.button || stage.tool || benchStrip.active || !__isZoomed()) return;
-    grip = { x: e.clientX - __zoom.tx, y: e.clientY - __zoom.ty };
-    pane.setPointerCapture(e.pointerId);
+    if (e.pointerType !== 'mouse') { mouse = null; return; }
+    if (e.button) return;
+    mouse = { x: e.clientX, y: e.clientY, far: 0, on: e.target, strip: benchStrip.active, afterStrip: !!mouse?.strip };
+    if (stage.tool || benchStrip.active || !__isZoomed()) return;
+    mouse.pan = { x: e.clientX - __zoom.tx, y: e.clientY - __zoom.ty };   // it holds the zoomed picture
+    try { pane.setPointerCapture(e.pointerId); } catch (_) {}   // throws for a pointer that is gone
   });
   pane.addEventListener('pointermove', (e) => {
-    if (!grip) return;
-    __zoom.tx = e.clientX - grip.x;
-    __zoom.ty = e.clientY - grip.y;
+    if (e.pointerType !== 'mouse') return;
+    if (!e.buttons) {
+      menuWasOpen = panel.menuOpen();
+      const part = pressed(e.clientX, e.clientY, e.target)?.part;
+      pane.classList.toggle('on-part', ['caption', 'badge', 'cell'].includes(part) || part === 'sticker' && !stage.tool);
+      return;
+    }
+    if (!mouse) return;
+    mouse.far = Math.max(mouse.far, Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y));
+    if (!mouse.pan) return;
+    __zoom.tx = e.clientX - mouse.pan.x;
+    __zoom.ty = e.clientY - mouse.pan.y;
     __clampPan();
     __applyZoomTransform();
   });
-  for (const type of ['pointerup', 'pointercancel']) pane.addEventListener(type, () => { grip = null; });
-  pane.addEventListener('dblclick', () => { if (!stage.tool && __isZoomed()) __resetZoom(true); });
+  for (const type of ['pointerup', 'pointercancel']) pane.addEventListener(type, () => { if (mouse) mouse.pan = null; });
+  pane.addEventListener('click', (e) => {
+    if (!mouse || !e.detail || mouse.strip || mouse.far >= CLICK_PX) return;
+    const found = pressed(mouse.x, mouse.y, mouse.on);
+    if (found) pressPart(found);
+  });
+  pane.addEventListener('dblclick', (e) => {
+    if (!mouse || stage.tool || mouse.strip || mouse.afterStrip) return;
+    if (__isZoomed()) { __resetZoom(true); return; }
+    const found = pressed(e.clientX, e.clientY, mouse.on);
+    if (found?.part === 'photo' || found?.cell === 0) panel.show('crop');
+  });
 
   // Reset zoom when switching photos — keeps the new photo unzoomed.
-  document.addEventListener('phototools:photo-switched', () => __resetZoom(false));
+  document.addEventListener('phototools:photo-switched', () => {
+    cancelTap();
+    __resetZoom(false);
+  });
 })();
 
 // ─── Hold Space to peek at original (desktop equivalent) ───────────────
-// Photoshop / Lightroom convention. A clicked button keeps the focus, so Space
-// only presses buttons once Tab says that the keyboard moves through the page.
+// Photoshop / Lightroom convention.
 // window.blur releases peek to avoid a stuck state if the user alt-tabs.
 (function wireKeyboardPeek() {
   let spaceHeld = false;
   function keepsSpace(t) {
-    if (isTextField(t) || dialogOpen() || t.closest?.('.menu')) return true;
-    return document.body.dataset.nav === 'keys' && !!t.closest?.('button, a, input:not([type=range]), summary');
+    return isTextField(t) || dialogOpen() || !!t.closest?.('.menu') || keysOnControl(t);
   }
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space') return;
