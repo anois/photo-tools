@@ -493,24 +493,20 @@
       </section>
       <section class="panel-page" tabindex="-1" id="page-export" data-page="export" aria-labelledby="export-title" hidden>
         <section class="group">
-          <label class="select-row">
-            <span class="group-title" data-i18n="export.quality">Quality</span>
-            <select id="quality">
-              <option value="standard" data-i18n="export.qualities.standard">Standard</option>
-              <option value="high" data-i18n="export.qualities.high">High</option>
-              <option value="original" data-i18n="export.qualities.original">Original</option>
-            </select>
-          </label>
-          <p class="metadata-help" id="quality-help"></p>
+          <h3 class="group-title" data-i18n="export.quality">Quality</h3>
+          <div class="seg" id="quality" role="radiogroup" data-i18n-aria-label="export.quality">
+            <button data-val="standard" type="button" role="radio" data-i18n="export.qualities.standard">Standard</button>
+            <button data-val="high" type="button" role="radio" data-i18n="export.qualities.high">High</button>
+            <button data-val="original" type="button" role="radio" data-i18n="export.qualities.original">Original</button>
+          </div>
+          <p class="page-note" id="quality-help"></p>
         </section>
         <section class="group">
-          <label class="select-row">
-            <span class="group-title" data-i18n="export.format">Format</span>
-            <select id="format">
-              <option value="jpeg">JPEG</option>
-              <option value="png">PNG</option>
-            </select>
-          </label>
+          <h3 class="group-title" data-i18n="export.format">Format</h3>
+          <div class="seg" id="format" role="radiogroup" data-i18n-aria-label="export.format">
+            <button data-val="jpeg" type="button" role="radio">JPEG</button>
+            <button data-val="png" type="button" role="radio">PNG</button>
+          </div>
         </section>
         <section class="group">
           <h3 class="group-title" data-i18n="export.metadata.head">Photo info</h3>
@@ -519,7 +515,7 @@
             <button data-val="noGps" type="button" role="radio" data-i18n="export.metadata.noGps">No location</button>
             <button data-val="none" type="button" role="radio" data-i18n="export.metadata.none">Remove all</button>
           </div>
-          <p class="metadata-help" id="metadata-help"></p>
+          <p class="page-note" id="metadata-help"></p>
         </section>
       </section>
     </div>
@@ -539,6 +535,7 @@
       </button>
     </div>
     <div class="panel-actions">
+      <button id="export-selected" type="button" class="btn btn-primary" hidden></button>
       <button id="export-one" type="button" class="btn btn-primary" disabled data-i18n="export.one">Export this photo</button>
       <button id="export-all" type="button" class="btn" disabled>Export all</button>
     </div>

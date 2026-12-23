@@ -332,11 +332,12 @@
           original: '原始'
         },
         qualityHelp: {
-          standard: '社交分享。文件最小、导出最快。',
-          high: '打印 / 大屏。约 3× 文件体积。',
-          original: '源分辨率。像素级精度，最慢。iOS Safari 可能上限 4096px。'
+          standard: '发给朋友、发社交平台。文件最小，导出最快。',
+          high: '打印或在大屏幕上看。文件约大 3 倍。',
+          original: '和原片一样大，最慢。iPhone 上可能会小一些。'
         },
         one: '导出这张',
+        selected: '导出选中 ({n})',
         all: '导出全部 ({n})',
         openTitle: '导出（⌘E）',
         exportCurrent: '导出',
@@ -359,7 +360,8 @@
           help: {
             keep: 'JPEG 会带上相机、镜头、时间和拍摄位置。',
             noGps: 'JPEG 会带上相机、镜头和时间，不带拍摄位置。',
-            none: '文件里不写任何拍摄信息。画面上的文字不受影响。'
+            none: '文件里不写任何拍摄信息。画面上的文字不受影响。',
+            png: 'PNG 文件里不带照片信息。画面上的文字不受影响。'
           }
         }
       },
@@ -883,11 +885,12 @@
           original: 'Original'
         },
         qualityHelp: {
-          standard: 'Web sharing & messaging.',
-          high: 'Print & large displays.',
-          original: 'Source-resolution. iOS Safari may cap at 4096px.'
+          standard: 'For messages and social media. Small and fast.',
+          high: 'For prints and large screens. About 3× the size.',
+          original: 'As large as the photo. Slow, smaller on iPhones.'
         },
         one: 'Export this photo',
+        selected: 'Export selected ({n})',
         all: 'Export all ({n})',
         openTitle: 'Export (⌘E)',
         exportCurrent: 'Export',
@@ -910,7 +913,8 @@
           help: {
             keep: 'JPEGs carry the camera, lens, time and where the photo was taken.',
             noGps: 'JPEGs carry the camera, lens and time, but not the location.',
-            none: 'Nothing about the shot is written to the file. Text on the picture stays.'
+            none: 'Nothing about the shot is written to the file. Text on the picture stays.',
+            png: 'PNG files never carry photo info. Text on the picture stays.'
           }
         }
       },

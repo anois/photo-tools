@@ -8,6 +8,7 @@ export const SELECTORS = {
   exportBtn: '#export-btn',   // opens the export page
   exportOne: '#export-one',
   exportAll: '#export-all',
+  exportSelected: '#export-selected',
   tab: (name) => `#tab-${name}`,
   frameTile: (name) => `#frame-strip [data-val="${name}"]`,
   frames: '#frame-strip',
@@ -33,7 +34,7 @@ export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-l
 // Where things are, for the layout suite.
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
-  tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
+  tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button:not([hidden])',
   ratio: '#ratio-custom', field: '.field-row', fieldReset: '.is-typed .field-reset',
   cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
@@ -51,7 +52,7 @@ export const HIDDEN = [
   '.field-reset',                                  // only with a value of your own
   '#template-strip [data-val="passport"]',         // only on photos that have it from before 2.0
   '#custom-bg-clear-btn',                          // nothing to remove yet
-  '#rail-selected[hidden]',                        // only with photos selected
+  '#rail-selected[hidden]', '#export-selected[hidden]',   // only with photos selected
   '[data-with-sticker][hidden], [data-with-sticker][hidden] *'
 ];
 // Not on every screen: only upright phones have two heights, and phones have
@@ -361,6 +362,7 @@ export function adapt(win) {
     pressPhoto: (n, keys = {}) => $(PLACES.rollItem(n)).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...keys })),
     picked: () => [...win.document.querySelectorAll('#thumb-rail [aria-selected=true]')].map((e) => Number(e.dataset.idx)).join(),
     pickedText: () => { const b = $(PLACES.picked); return b.hidden ? '' : b.innerText.trim(); },
+    exportOption: (value) => press(`#page-export [data-val="${value}"]`),
     menuText: () => $('#roll-menu').innerText,
     menuPress: (action) => { const b = $(`#roll-menu [data-action="${action}"]`); if (b.hidden || b.disabled) throw new Error(`no ${action} in the menu`); b.click(); },
     moreMenu: () => press(PLACES.rollMore),
@@ -419,7 +421,7 @@ export function adapt(win) {
     painted: () => app('!state.rendering && !state.pendingRender && !renderRAF') && $('#preview-canvas').width > 300 && $('#empty').hidden,
     showDialog: (on) => $('#changelog-modal')[on ? 'showModal' : 'close'](),
     shareSheetOpen: () => $('#share-modal').open,
-    exportBusy: () => $(SELECTORS.exportOne).disabled || $(SELECTORS.exportAll).disabled
+    exportBusy: () => [SELECTORS.exportOne, SELECTORS.exportAll, SELECTORS.exportSelected].some((sel) => $(sel).disabled)
   };
   return self;
 }

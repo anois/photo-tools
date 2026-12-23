@@ -205,6 +205,7 @@ const els = {
   customBgClearBtn: document.getElementById('custom-bg-clear-btn'),
   exportBtn: document.getElementById('export-btn'),
   exportOneBtn: document.getElementById('export-one'),
+  exportSelectedBtn: document.getElementById('export-selected'),
   exportAllBtn: document.getElementById('export-all'),
   exportFile: document.getElementById('export-file'),
   peekBtn: document.getElementById('peek-btn'),
@@ -267,7 +268,7 @@ function refreshLocaleSensitive() {
   renderLookUserList();
   syncLookValueDisplay();
   syncMetadata();
-  syncQualityHelp();
+  syncQuality();
   syncCollageFromActive();
   paintTemplates(cfg);
 }
@@ -420,6 +421,10 @@ function paintSelection() {
   els.railSelected.setAttribute('aria-label', `${T('rail.selected', { n })}, ${T('rail.endSelection')}`);
   els.railRemove.title = n > 1 ? T('rail.removeMany', { n }) : T('rail.removeOne');
   els.railRemove.setAttribute('aria-label', els.railRemove.title);
+  // Whoever selected photos wants those exported.
+  els.exportSelectedBtn.hidden = !n;
+  els.exportSelectedBtn.textContent = T('export.selected', { n });
+  els.exportOneBtn.classList.toggle('btn-primary', !n);
 }
 els.railSelected.addEventListener('click', endSelection);
 
@@ -2030,12 +2035,21 @@ function paintDetected() {
 // Initialize UI to the draft cfg's frame defaults.
 syncControlsFromCfg(state.draftCfg);
 
-els.format.addEventListener('change',   () => { state.format = els.format.value; });
-els.quality.addEventListener('change',  () => { state.quality = els.quality.value; syncQualityHelp(); });
-function syncQualityHelp() {
+// ─── Export page: the same for every photo ───────────────────────────────
+function onChoice(seg, choose) {
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) choose(btn.dataset.val);
+  });
+}
+function syncQuality() {
+  setSegActive(els.quality, state.quality);
   document.getElementById('quality-help').textContent = T('export.qualityHelp.' + state.quality);
 }
-syncQualityHelp();
+onChoice(els.quality, (quality) => { state.quality = quality; syncQuality(); });
+syncQuality();
+onChoice(els.format, (format) => { state.format = format; setSegActive(els.format, format); syncMetadata(); });
+setSegActive(els.format, state.format);
 
 // What an exported JPEG says about the shot: 'keep' | 'noGps' | 'none'.
 // Remembered on this device; it isn't part of a look.
@@ -2043,17 +2057,14 @@ const METADATA_KEY = 'phototools.metadata';
 const metadataSeg = document.getElementById('metadata-seg');
 function syncMetadata() {
   setSegActive(metadataSeg, state.metadata);
-  document.getElementById('metadata-help').textContent = T('export.metadata.help.' + state.metadata);
+  document.getElementById('metadata-help').textContent = T('export.metadata.help.' + (state.format === 'png' ? 'png' : state.metadata));
 }
 function setMetadata(mode) {
   state.metadata = mode;
   try { localStorage.setItem(METADATA_KEY, mode); } catch (_) {}
   syncMetadata();
 }
-metadataSeg.addEventListener('click', (e) => {
-  const btn = e.target.closest('button');
-  if (btn) setMetadata(btn.dataset.val);
-});
+onChoice(metadataSeg, setMetadata);
 try {
   const saved = localStorage.getItem(METADATA_KEY);
   if (['keep', 'noGps', 'none'].includes(saved)) state.metadata = saved;
@@ -2943,7 +2954,7 @@ let exporting = false;   // one export at a time
 function refreshExportButtons() {
   const none = state.activeIdx < 0;
   els.exportBtn.disabled = els.peekBtn.disabled = none;
-  els.exportOneBtn.disabled = els.exportAllBtn.disabled = exporting || none;
+  for (const b of [els.exportOneBtn, els.exportSelectedBtn, els.exportAllBtn]) b.disabled = exporting || none;
 }
 
 async function runExport(active = state.files[state.activeIdx]) {
@@ -2975,15 +2986,15 @@ async function runExport(active = state.files[state.activeIdx]) {
 els.exportBtn.addEventListener('click', () => panel.show('export'));
 els.exportOneBtn.addEventListener('click', () => runExport());
 
-async function runBatch() {
+async function runBatch(photos = state.files) {
   endGestures();
-  if (state.files.length === 0 || exporting) return;
+  if (!photos.length || exporting) return;
   exporting = true;
   refreshExportButtons();
   try {
     // Exporting right after an import must not drop captions still parsing.
-    await Promise.all(state.files.map((f) => f.exifReady));
-    const entries = state.files.map((f) => ({
+    await Promise.all(photos.map((f) => f.exifReady));
+    const entries = photos.map((f) => ({
       file: f.file,
       normExif: buildExifForFile(f),
       cfg: buildConfigForFile(f),
@@ -2994,7 +3005,7 @@ async function runBatch() {
     // reported here.
     const { errors, sheet } = await window.Exporter.exportBatch(entries, assets(), () => {
       setMetadata('noGps');
-      runBatch();
+      runBatch(photos);
     });
     if (sheet) return;
     if (errors.length) setStatus('status.batchDone', 'err', { n: errors.length });
@@ -3007,7 +3018,12 @@ async function runBatch() {
     refreshExportButtons();
   }
 }
-els.exportAllBtn.addEventListener('click', runBatch);
+els.exportAllBtn.addEventListener('click', () => runBatch());
+els.exportSelectedBtn.addEventListener('click', () => {
+  const photos = chosenPhotos();
+  if (photos.length === 1) runExport(photos[0]);   // no ZIP around a single file
+  else runBatch(photos);
+});
 
 // ─── Menus ───────────────────────────────────────────────────────────────
 // The roll menu, by right click, long press or its button. The button acts on

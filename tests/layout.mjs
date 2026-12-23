@@ -362,7 +362,10 @@ async function states(screen, controls, { page, check, tap }) {
     await page.eval(`__app.moreMenu(); L.rest()`);
     const menu = await page.eval(`L.unusable(${touch}, '${P.rollMenu}') || L.offScreen('${P.rollMenu}')`);
     check(`and in its menu in ${language}`, !menu, menu);
-    await page.eval('__app.closeMenu()');
+    await page.eval(`__app.closeMenu(); __app.openPage('export'); L.rest()`);
+    const out = await page.eval(`L.offScreen('${P.actions}') || L.photo() || L.unusable(${touch}, '${P.panel}') || L.tooWide(${strict})`);
+    check(`and exported in ${language}`, !out && await page.eval(`document.querySelectorAll('${P.actions}').length`) === 3, out);
+    await page.eval(`__app.openPage('collage'); L.rest()`);
   }
   await tap(P.picked);
   check('one press ends the selection', await page.eval(`!__app.picked() && !__app.pickedText()`));

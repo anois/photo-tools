@@ -42,7 +42,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 | `renderPreview(canvas, args)` | the visible `<canvas>` (`customScale=0.5`, more on a large stage) | live UI preview while the user adjusts sliders |
 | `renderFinal(args)` | a freshly-allocated `OffscreenCanvas` at `quality` scale | full-resolution export, returns a Blob |
 
-Batch export goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG stickers. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
+Batch export (all photos, or those selected in the roll) goes off the main thread via a Worker pool ([`public/worker.js`](../public/worker.js)); it imports the same `clientRender.js`, so batch and preview share one `compose()`. Pool size = `min(3, hardwareConcurrency - 1)`. Workers cannot decode SVG, so they ask the main thread to rasterize captions, badges and SVG stickers. A job that fails in a worker is redone on the main thread, which is also the path used when `new Worker()` throws.
 
 Browser GPU does the heavy lifting:
 

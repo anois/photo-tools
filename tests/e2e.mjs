@@ -197,7 +197,7 @@ export default async function e2e(ctx) {
       // ── batch export ──
       await page.waitFor('!__app.exportBusy()', 'the export buttons');
       await press(S.exportAll);
-      const zip = await unzip(fs.readFileSync(await saved(/\.zip$/, 'batch export')));
+      const zip = await zipOf('batch export');
       check('the ZIP holds every photo', zip.size === files.length && !zip.has('_errors.txt'), [...zip.keys()].join(', '));
       const byModel = new Map();
       for (const [name, bytes] of zip) if (/\.jpe?g$/.test(name)) byModel.set((await readExif(bytes))?.Model, bytes);
@@ -213,6 +213,28 @@ export default async function e2e(ctx) {
         if (r.png) ctx.savePng(`${screen.name} single vs batch`, r.png);
       }
       if (!screen.touch) await press(S.modalClose);
+
+      // ── a selection: only those, and as one file when it is one ──
+      await page.waitFor('!__app.exportBusy()', 'the export buttons');
+      await page.eval(`__app.pressPhoto(1, { ctrlKey: true }); __app.pressPhoto(2, { ctrlKey: true })`);
+      await usable(S.exportSelected, 'export selected');
+      await press(S.exportSelected);
+      const some = await zipOf('export of two selected photos');
+      const models = await Promise.all([...some.values()].map(async (bytes) => (await readExif(bytes)).Model));
+      check('a selection exports those photos only', models.join() === [PHOTOS[1], PHOTOS[2]].map((p) => p.tags.Model).join(), models.join());
+      if (!screen.touch) {
+        await press(S.modalClose);
+        await page.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'E', code: 'KeyE', windowsVirtualKeyCode: 69, modifiers: 2 | 8 });
+        const all = await zipOf('Shift Ctrl E');
+        check('Shift Ctrl E exports all, whatever is selected', all.size === files.length, [...all.keys()].join(', '));
+        await press(S.modalClose);
+        await page.waitFor('!__app.exportBusy()', 'the export buttons');
+        fs.rmSync(single);
+        fs.rmSync(path.join(downloads, 'batch.jpg'));
+        await page.eval(`__app.pressPhoto(1, { ctrlKey: true }); __app.exportOption('png')`);
+        await press(S.exportSelected);
+        check('one selected photo is one file', /IMG_0001_framed\.png$/.test(await saved(/\.(zip|png)$/, 'export of one selected photo')));
+      }
 
       // Where the centre of a control is, and whether a click there reaches it.
       function spot(sel) {
@@ -267,6 +289,13 @@ export default async function e2e(ctx) {
         const f = await downloaded(pattern);
         await press(S.shareClose);
         return f;
+      }
+      // Gone afterwards, so that the next one is not mistaken for it.
+      async function zipOf(what) {
+        const file = await saved(/\.zip$/, what);
+        const zip = await unzip(fs.readFileSync(file));
+        fs.rmSync(file);
+        return zip;
       }
       async function downloaded(pattern) {
         // Chrome first creates an empty file, then renames the .crdownload over it.

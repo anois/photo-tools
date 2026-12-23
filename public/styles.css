@@ -1149,11 +1149,6 @@ input[type="range"]::-moz-range-thumb {
 .modal-x:active { transform: scale(0.92); }
 .modal-x:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 2px; }
 
-/* Photo info choice, in the export options and the progress dialog */
-.metadata-help { margin: 8px 0 0; font: 400 11px/1.5 var(--f-ui); color: var(--text-muted); }
-#metadata-seg { width: 100%; }
-#metadata-seg button { flex: 1; padding-inline: 6px; }
-
 /* ── Generated rows (ui/knobs.js): label, control, value ──
    Amber marks what the user can touch. A frame keeps its accent as a thin
    bar on the left of its card. */
@@ -2338,9 +2333,11 @@ body[data-panel="high"] .panel-size svg { transform: rotate(180deg); }
 .panel-foot button:is(.is-holding, .is-active) { color: var(--wk-amber-hi); background: var(--wk-amber-faint); }
 .panel-foot button:disabled { opacity: 0.4; cursor: default; }
 
-.panel-actions { display: none; gap: 8px; flex: 0 0 auto; padding: 8px var(--pad); border-top: 1px solid var(--wk-line); }
-.panel-actions .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 8px; justify-content: center; text-align: center; font-size: 13px; }
-body[data-page="export"] .panel-actions { display: flex; }
+.panel-actions { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 0 0 auto; padding: 8px var(--pad); border-top: 1px solid var(--wk-line); }
+.panel-actions .btn { min-height: 48px; padding: 0 8px; justify-content: center; text-align: center; font-size: 13px; }
+.panel-actions .btn[hidden] { display: none; }
+#export-selected { grid-column: 1 / -1; }
+body[data-page="export"] .panel-actions { display: grid; }
 body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.panel-tabs, .panel-foot) { display: none; }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2369,12 +2366,14 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
   .panel { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
   .panel-head { grid-area: 1 / 1 / auto / -1; }
   .panel-body { grid-area: 2 / 1 / auto / -1; }
-  .panel-actions { grid-area: 3 / 1 / auto / -1; }
+  .panel-actions { grid-area: 3 / 1 / auto / -1; grid-template: auto / none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  #export-selected { grid-column: auto; }
   .panel-tabs { grid-area: 3 / 1; padding-left: 12px; }
   .panel-tabs [role="tablist"] { grid-template-columns: repeat(4, 92px); justify-content: start; }
   .panel-foot { grid-area: 3 / 2; grid-template-columns: repeat(3, 116px); height: auto; padding-right: 12px; }
   .panel-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 24px; }
   .page-col { gap: 12px; }
+  #page-export > :nth-child(2) { order: 1; }   /* the two with a note side by side */
   .panel-page > :is(.group-frames, .group-first, .group-wide, .tiles, .page-note) { grid-column: 1 / -1; }
 }
 /* Upright phones: two heights */
@@ -2398,10 +2397,10 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
 .group { min-width: 0; }
 .group-title { margin: 0 0 8px; font: 600 12px/1.3 var(--f-ui); color: var(--wk-text); }
 .btn-wide { width: 100%; justify-content: center; }
-.select-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 12px; }
-.select-row .group-title { margin: 0; }
 
 .page-note { margin: 0; font: 400 12px/1.5 var(--f-ui); color: var(--wk-mute); }
+.seg + .page-note { margin-top: 8px; }
+:where(#page-export) .seg button { min-height: 36px; }   /* :where: the touch size must win */
 .field-note { margin: 4px 0 6px; font: 400 11px/1.5 var(--f-ui); color: var(--wk-amber); }
 
 .seg-wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
