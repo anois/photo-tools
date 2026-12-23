@@ -814,9 +814,11 @@ The original HEIC `File` is kept on `entry.heicSource` so `uploadForExif` can fe
 
 The lazy load means non-HEIC users never download the wasm bundle.
 
-### S3 cloud gallery (`public/cloudS3.js` + `<dialog id="s3-modal">`, 0.24+)
+### S3 cloud gallery (`public/cloudS3.js`, `<dialog id="cloud-dialog">`, `<dialog id="s3-modal">`)
 
 Optional cloud branch: upload the current rail to a user-owned S3-compatible bucket, share the bucket via a credential-bearing URL hash, and let recipients pull thumbnails + originals back into their rail. Pure-frontend — every PUT / GET / LIST is browser-signed via SigV4 (vendored `aws4fetch`). Three providers: **AWS S3**, **Cloudflare R2**, **Aliyun OSS** (S3-compat mode).
+
+**Two dialogs.** The cloud button opens `#cloud-dialog`, a file picker: a press on a photo selects it, "Import selected" closes the dialog, imports and shows the first of them. Without usable settings the button opens `#s3-modal` (settings) instead; the gear opens it above the gallery, which lists again when the settings changed. There is no large view and no ZIP. **Download original** gives back one file as it was uploaded, for exactly one selected photo; it is the only way to get an original back. One line (`tell()` / `paintFoot()`) says what happens: below the photos, or in their place while there are none. Closing the dialog cancels an import that is still fetching. In the markup it stands before the dialogs that open over it, because Back closes the last open one.
 
 **Module surface** (`window.CloudS3`):
 - `ensureLoaded()` — lazy-injects `vendor/aws4fetch.js` (~12KB UMD) on first use. Never enters service-worker precache; users who skip the cloud feature pay zero bytes.
@@ -826,7 +828,7 @@ Optional cloud branch: upload the current rail to a user-owned S3-compatible buc
 - `makeThumb(file)` — 480px long-edge JPEG q=0.7 thumbnail blob (same recipe as `compressBgImage`).
 - `encodeShareCode / decodeShareCode` — base64url(JSON) for the `#s3=` URL hash. Same pattern as preset `#p=`.
 
-**Data model** (`state.s3Config`, NOT in `LOOK_KEYS` and NOT in preset/share-code):
+**Data model** (`liveCfg` in the `wireS3` block of app.js, NOT in `LOOK_KEYS` and NOT in preset/share-code):
 ```js
 { v: 1, provider: 'aws'|'r2'|'aliyun', endpoint, region, bucket, prefix,
   accountId, accessKeyId, secretAccessKey }
@@ -840,11 +842,11 @@ localStorage key: `phototools.s3Config`. Persisted on Save / Test-success / Shar
 <prefix>/_thumbs/<filename>.jpg      ← 480px JPEG q=0.7 thumbnail
 ```
 
-Gallery refresh lists `<prefix>/_thumbs/`, derives each original key by stripping the `_thumbs/` segment + `.jpg` suffix, and renders cells lazily — thumbnail blob URLs populate as GETs resolve. Clicking "Load selected" GETs each original, wraps in `new File([blob], name, { type, lastModified: Date.now() })`, and feeds the array to `mergeFiles()`. mergeFiles' dedup key uses `name + size + lastModified`; from-cloud loads stamp `lastModified` with `Date.now()` so a re-load of the same name doesn't silently dedup.
+The gallery lists `<prefix>/`, shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. "Import selected" GETs each original, wraps in `new File([blob], name, { type, lastModified: Date.now() })`, and feeds the array to `importFiles()`. mergeFiles' dedup key uses `name + size + lastModified`; from-cloud loads stamp `lastModified` with `Date.now()` so a re-load of the same name doesn't silently dedup.
 
 **Share URL semantics** (`#s3=<base64url(JSON)>`):
 - Bundles the full config object including read/write credentials. The UI surfaces a hard warning on copy ("此链接含读写凭证") so the user isn't surprised.
-- Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash from the URL via `history.replaceState` → opens the gallery pane (it replaces the canvas; the modal is configuration only) → triggers `refreshGallery()`.
+- Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash from the URL via `history.replaceState` → opens the cloud gallery.
 - Coexists with `#p=` preset-share independently — they're separate boot calls. Cannot combine both in one URL.
 
 **Provider quirks (handled in `resolveEndpoint` + `signingRegion`)**:
@@ -858,8 +860,6 @@ Gallery refresh lists `<prefix>/_thumbs/`, derives each original key by strippin
 **Upload-related caveats** (single-file PUT, no multipart):
 - For files >50MB AWS S3 recommends multipart; we don't implement it. Single-file PUT works up to several hundred MB on modern browsers but stalls if the connection drops mid-stream.
 - Thumbnail is generated client-side via `createImageBitmap` → OffscreenCanvas.convertToBlob; if the source can't be decoded (corrupt JPEG, unsupported format) the upload aborts before the original PUT so the bucket never ends up with an original-without-thumbnail.
-
-**Original download** exists only in the cloud gallery. There is no "RAW" button in the export group.
 
 ### PWA / offline (`public/service-worker.js` + `public/manifest.json`)
 
@@ -991,4 +991,4 @@ To promote a ratio into the seg as a first-class preset (gets its own button + t
 - RAW inputs are not supported.
 - `brand-logo` template renders the brand as text when no SVG slug matches — bundle more SVGs to expand coverage.
 - Job batching is in-memory only; for very large batches (50+ photos at original quality) the browser may run out of memory.
-- `npm test` covers Chrome only: no Safari, Firefox or real phones, no cloud. Its two fingers are made by Chrome, not by a hand.
+- `npm test` covers Chrome only: no Safari, Firefox or real phones, and the cloud gallery only with a store in memory: signing, CORS and the real providers are not tested. Its two fingers are made by Chrome, not by a hand.

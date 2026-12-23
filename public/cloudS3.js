@@ -214,7 +214,7 @@
   function describeError(err) {
     const msg = (err && err.message) || String(err);
     if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
-      return 'network/CORS — likely the bucket CORS rules do not allow this origin, or the endpoint is wrong';
+      return global.I18N.t('s3.unreachable');
     }
     return msg;
   }

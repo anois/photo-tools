@@ -241,9 +241,9 @@ Storage layout in the bucket:
 <prefix>/_thumbs/<filename>.jpg      ← 480px JPEG q=0.7 thumbnail
 ```
 
-Gallery refresh lists `<prefix>/_thumbs/`, derives each original key by stripping the `_thumbs/` segment + `.jpg` suffix, renders cells lazily — thumbnail blob URLs populate as GETs resolve. Clicking "Load selected" GETs each original, wraps in a fresh `File` (with `lastModified` stamped to `Date.now()` so a re-load doesn't dedup against a same-name local file), and feeds the array to `mergeFiles()`.
+The cloud gallery is a dialog that works like a file picker. It lists `<prefix>/` and shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. A press selects a photo. "Import selected" GETs each original, wraps in a fresh `File` (with `lastModified` stamped to `Date.now()` so a re-load doesn't dedup against a same-name local file), and imports them; "Download original" saves a single one as it was uploaded.
 
-Share URL semantics — `#s3=<base64url(JSON)>` bundles the full config object including read/write credentials. The UI surfaces a hard warning on copy ("此链接含读写凭证") so the user isn't surprised. Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash → auto-opens the gallery → triggers `refreshGallery()`.
+Share URL semantics — `#s3=<base64url(JSON)>` bundles the full config object including read/write credentials. The UI surfaces a hard warning on copy ("此链接含读写凭证") so the user isn't surprised. Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash → opens the gallery.
 
 The most common failure mode is CORS misconfiguration on the bucket (browser fetch can't tell CORS failure from network failure — both surface as `TypeError: Failed to fetch`). The modal's collapsible "CORS help" panel renders a provider-specific config template inline that the user can copy into their bucket console.
 

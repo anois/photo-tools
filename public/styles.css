@@ -497,7 +497,6 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
   /* Pinch zooms the photo, not the page. */
   touch-action: pan-x pan-y;
 }
-.pane-canvas[hidden] { display: none; }   /* the cloud gallery is open */
 .canvas-stage {
   position: relative;
   display: flex;
@@ -1118,6 +1117,9 @@ input[type="range"]::-moz-range-thumb {
   border-color: #f05a4b;
 }
 
+/* The main command of a place that does not export. Red is for the export. */
+.btn-main { justify-content: center; color: #0a0a0a; background: var(--wk-amber); border-color: var(--wk-amber); font-weight: 600; }
+.btn-main:hover:not(:disabled) { background: var(--wk-amber-hi); border-color: var(--wk-amber-hi); }
 
 /* btn-secondary — same visual size as .btn / .btn-primary, transparent
    bg + outlined. Used as the non-primary partner in modal foots so
@@ -1653,11 +1655,7 @@ input[type="range"]::-moz-range-thumb {
   .export-counter { font-size: 36px; }
 }
 
-/* ── S3 cloud gallery modal ────────────────────────────────────────────── */
-/* S3 config modal — now narrower since it's single-purpose (config only).
-   Gallery moved to its own pane (.cloud-gallery-pane) — this dialog is
-   the lightweight "right corner" surface for credentials + provider +
-   setup guide. */
+/* ── Cloud settings ────────────────────────────────────────────────────── */
 .s3-modal {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -1828,7 +1826,7 @@ input[type="range"]::-moz-range-thumb {
   flex: 0 0 auto;
 }
 .s3-pane-foot .btn { padding: 9px 16px; font-size: 12px; min-width: 76px; }
-.s3-pane-foot .btn-primary { padding: 9px 22px; font-weight: 600; }
+.s3-pane-foot .btn-main { padding: 9px 22px; }
 
 @media (max-width: 700px) {
   .s3-modal {
@@ -1842,315 +1840,108 @@ input[type="range"]::-moz-range-thumb {
   .s3-pane-foot { flex-wrap: wrap; }
 }
 
-/* ── Cloud gallery pane: takes the place of the stage ─────────────────── */
-.cloud-gallery-pane {
-  grid-area: stage;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-base);
-}
-.cloud-gallery-pane[hidden] { display: none; }
-.gallery-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
-  flex: 0 0 auto;
-}
-.gallery-back {
-  appearance: none;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--text-dim);
-  padding: 7px 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 500 11px/1 var(--f-mono);
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  transition: border-color 120ms, color 120ms, background 120ms;
-}
-.gallery-back:hover { border-color: var(--accent-line); color: var(--text); }
-.gallery-title {
-  flex: 1 1 auto;
-  margin: 0;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 10px;
-  font: 400 18px/1 var(--f-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  color: var(--text);
-}
-.gallery-title-mark {
-  align-self: center;
-  color: var(--accent);
-  display: inline-flex;
-}
-.gallery-path {
-  font: 500 11px/1 var(--f-mono);
-  color: var(--text-dim);
-  letter-spacing: 0.04em;
-}
-.gallery-path:empty { display: none; }
-.gallery-config-btn {
-  appearance: none;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  width: 32px; height: 32px;
-  color: var(--text-dim);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color 120ms, color 120ms;
-}
-.gallery-config-btn:hover { border-color: var(--accent-line); color: var(--accent); }
-
-.gallery-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.18);
-  flex-wrap: wrap;
-  flex: 0 0 auto;
-}
-.gallery-toolbar .btn { padding: 7px 12px; font-size: 11px; min-width: 0; }
-.gallery-toolbar-spacer { flex: 1 1 auto; }
-.gallery-status {
-  font: 500 11px/1 var(--f-mono);
-  color: var(--text-dim);
-  min-width: 0;
-}
-.gallery-count {
-  font: 500 11px/1 var(--f-mono);
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-.gallery-grid {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: 18px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 14px;
-  align-content: start;
-}
-.gallery-cell {
-  position: relative;
-  appearance: none;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-elev);
-  cursor: pointer;
+/* ── Cloud gallery: a file picker over everything ─────── */
+.cloud-dialog {
+  width: min(900px, 94vw);
+  max-width: none;
+  height: 80vh;
+  max-height: none;
   padding: 0;
   overflow: hidden;
-  aspect-ratio: 4 / 5;
-  display: block;
-  transition: border-color 120ms, transform 100ms, box-shadow 120ms;
+  color: var(--text);
+  background: var(--bg-base);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
 }
-.gallery-cell:hover {
-  border-color: var(--line-strong);
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-.gallery-cell img {
-  width: 100%; height: 100%; object-fit: cover; display: block;
-  background: linear-gradient(135deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
-}
-.gallery-cell-name {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  padding: 8px 10px;
-  font: 500 11px/1.25 var(--f-mono);
-  background: linear-gradient(0deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.4) 60%, transparent);
-  color: #fff;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-  text-align: left;
-}
-/* Checkbox-style affordance lives in the top-right; click on the badge
-   toggles selection without entering the lightbox. The cell body itself
-   opens the lightbox — keeps the two interactions visually distinct. */
-.gallery-cell-checkbox {
-  position: absolute;
-  top: 8px; right: 8px;
-  width: 22px; height: 22px;
-  border-radius: 6px;
-  background: rgba(0,0,0,0.55);
-  border: 1.5px solid rgba(255,255,255,0.65);
+.cloud-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.cloud-inner { --pad: 18px; display: flex; flex-direction: column; height: 100%; }
+.cloud-head {
+  flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  color: transparent;
-  font: 700 14px/1 var(--f-mono);
-  cursor: pointer;
-  transition: background 120ms, border-color 120ms, color 120ms;
-  z-index: 2;
+  gap: 6px 10px;
+  padding: 6px 6px 6px var(--pad);
+  border-bottom: 1px solid var(--line);
 }
-.gallery-cell-checkbox:hover {
-  border-color: var(--accent);
-  background: rgba(0,0,0,0.75);
-}
-.gallery-cell[aria-selected="true"] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--accent), 0 8px 24px var(--accent-glow);
-}
-.gallery-cell[aria-selected="true"] .gallery-cell-checkbox {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0a0a0a;
-}
-.gallery-empty {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 48px 12px;
-  font: 500 12px/1.5 var(--f-mono);
-  color: var(--text-dim);
-}
-
-@media (max-width: 700px) {
-  .gallery-head { flex-wrap: wrap; padding: 10px 14px; }
-  .gallery-title { font-size: 16px; gap: 6px; }
-  .gallery-path { display: none; }
-  .gallery-toolbar { padding: 10px 14px; }
-  .gallery-grid { padding: 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-}
-
-/* ── Lightbox ────────────────────────────────────────────────────────────
-   Fills the whole gallery pane with a dimmed backdrop + center-staged
-   image + prev/next nav + bottom action bar. Body-level keyboard handler
-   (Esc / arrows) is wired in app.js while the lightbox is open. */
-.gallery-lightbox {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
+.cloud-head h2 { margin: 0; font: 600 14px/1.3 var(--f-ui); outline: none; }   /* has the focus at first */
+.cloud-head .panel-head-file { flex: 1; }
+.cloud-upload { display: flex; gap: 8px; }
+.cloud-tools { display: flex; }
+.cloud-tools form { display: contents; }
+.cloud-tools button {
   display: grid;
-  grid-template-columns: 56px 1fr 56px;
-  grid-template-rows: 1fr 60px;
-  background: rgba(8, 9, 11, 0.92);
-  backdrop-filter: blur(4px);
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
-.gallery-lightbox[hidden] { display: none; }
-.lightbox-stage {
-  grid-column: 2;
-  grid-row: 1;
+.cloud-tools button:disabled { opacity: 0.35; cursor: default; }
+.gallery-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-auto-rows: max-content;   /* or the names are cut off */
+  gap: 12px;
+  align-content: start;
+  padding: 14px var(--pad);
+}
+.gallery-grid[hidden], .gallery-nothing[hidden] { display: none; }
+.gallery-cell {
   position: relative;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-}
-.lightbox-stage img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  display: block;
-  background: var(--bg-base);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  box-shadow: 0 16px 48px rgba(0,0,0,0.55);
-}
-.lightbox-loading {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 12px;
-  background: rgba(0,0,0,0.6);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font: 500 11px/1 var(--f-mono);
-  color: var(--text-dim);
-  letter-spacing: 0.06em;
-}
-.lightbox-nav {
-  appearance: none;
-  background: rgba(0,0,0,0.4);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  width: 40px; height: 40px;
-  color: var(--text);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  justify-self: center;
-  transition: background 120ms, border-color 120ms, transform 100ms;
-}
-.lightbox-nav:hover { background: var(--accent); border-color: var(--accent); color: #0a0a0a; }
-.lightbox-nav:active { transform: scale(0.94); }
-.lightbox-nav-prev { grid-column: 1; grid-row: 1; }
-.lightbox-nav-next { grid-column: 3; grid-row: 1; }
-.lightbox-close {
-  appearance: none;
-  position: absolute;
-  top: 12px; right: 12px;
-  z-index: 1;
-  width: 36px; height: 36px;
-  background: rgba(0,0,0,0.55);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--text);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.lightbox-close:hover { background: var(--accent); border-color: var(--accent); color: #0a0a0a; }
-.lightbox-footer {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  border-top: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.4);
-}
-.lightbox-meta {
-  flex: 1 1 auto;
-  display: flex;
   flex-direction: column;
-  gap: 3px;
   min-width: 0;
-}
-.lightbox-name {
-  font: 500 13px/1.25 var(--f-mono);
-  color: var(--text);
-  white-space: nowrap;
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--text-muted);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
 }
-.lightbox-size {
-  font: 500 10px/1 var(--f-mono);
-  color: var(--text-dim);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+/* The whole photo: there is no larger view of it. */
+.gallery-cell img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.gallery-cell-name { padding: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/1.3 var(--f-mono); text-align: left; }
+.gallery-cell .rail-check { right: 6px; top: 6px; bottom: auto; width: 22px; height: 22px; }
+.gallery-cell[aria-selected="true"] { color: var(--text); border-color: var(--wk-amber); }
+.gallery-cell[aria-selected="true"]::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--wk-amber); }   /* over the photo */
+.gallery-nothing { flex: 1; display: grid; place-content: center; margin: 0; padding: 24px; font: 400 13px/1.6 var(--f-ui); color: var(--text-muted); text-align: center; text-wrap: balance; }
+.gallery-nothing.is-bad, .cloud-foot .is-bad { color: #ff8a7a; }
+.cloud-foot {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--pad);
+  border-top: 1px solid var(--line);
 }
-.lightbox-footer .btn { padding: 9px 16px; font-size: 12px; }
-.lightbox-footer .btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0a0a0a;
+.cloud-foot p { margin: 0; font: 400 12px/1.4 var(--f-ui); color: var(--text-muted); overflow-wrap: anywhere; }
+:where(.cloud-foot) .btn { min-height: 36px; }   /* :where: the touch size must win */
+@media (hover: hover) {
+  .cloud-tools button:hover:not(:disabled) { color: var(--text); }
+  .gallery-cell:not([aria-selected="true"]):hover { border-color: var(--line-strong); }
 }
-
-@media (max-width: 700px) {
-  .gallery-lightbox { grid-template-columns: 44px 1fr 44px; grid-template-rows: 1fr auto; }
-  .lightbox-stage { padding: 10px; }
-  .lightbox-nav { width: 32px; height: 32px; }
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .cloud-dialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+  .cloud-inner { --pad: 12px; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+  .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; padding-block: 8px; }
+  .cloud-foot { padding-block: 8px; }
+}
+@media (max-width: 700px) and (orientation: portrait), (max-width: 559px) {
+  .cloud-upload { order: 1; width: 100%; padding-right: 6px; }
+  .cloud-upload .btn { flex: 1; padding-inline: 8px; }
+  .cloud-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cloud-foot p { grid-column: span 2; min-height: 17px; }
 }
 
 /* ── Photo info: a switch and a value in one line ────────
@@ -2436,9 +2227,7 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
 #crop-note, #crop-bad { grid-area: note; margin: 0; line-height: 16px; }
 #crop-bad { justify-self: center; }
 #crop-reset { grid-area: reset; }
-/* The main command here. Red is for the export beside it. */
-#crop-done { grid-area: done; color: #0a0a0a; background: var(--wk-amber); border-color: var(--wk-amber); font-weight: 600; }
-#crop-done:hover { background: var(--wk-amber-hi); border-color: var(--wk-amber-hi); }
+#crop-done { grid-area: done; }
 .crop-page .btn { justify-content: center; padding: 0 12px; white-space: nowrap; }
 .crop-chips, .crop-custom { grid-area: ratio; }
 .crop-chips[hidden] { visibility: hidden; }   /* keeps its height, so nothing moves */
@@ -2695,7 +2484,7 @@ body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: min
 }
 
 /* Moving through the panel with the keyboard */
-body[data-nav="keys"] :is(.topbar, .pane-rail, .panel, .menu) :focus-visible,
+body[data-nav="keys"] :is(.topbar, .pane-rail, .panel, .menu, .cloud-dialog) :focus-visible,
 body[data-nav="keys"] .file-drop:has(:focus-visible) {   /* its input cannot be seen */
   outline: 2px solid var(--wk-amber);
   outline-offset: -2px;
@@ -2839,11 +2628,10 @@ body[data-nav="keys"] .file-drop:has(:focus-visible) {   /* its input cannot be 
   .update-banner-btn, .update-banner-dismiss { min-width: 44px; min-height: 44px; }
   .toast button { min-height: 44px; }
 
-  .s3-provider-seg button, .gallery-back { min-height: 44px; }
+  .s3-provider-seg button { min-height: 44px; }
   .s3-guide summary { padding: 17px 0; }
   .s3-secret-wrap input[type] { padding-right: 44px; }
   .s3-secret-toggle { right: 0; width: 44px; height: 44px; }
-  .gallery-config-btn { width: 44px; height: 44px; }
 
   .topbar-btn { min-width: 44px; height: 44px; }
   .look-btn { height: 44px; }

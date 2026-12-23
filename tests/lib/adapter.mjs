@@ -42,6 +42,8 @@ export const PLACES = {
   sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`, rollMore: '#rail-more', rollMenu: '#roll-menu', picked: '#rail-selected', onlyThis: '#look-only',
   menuItem: (action) => `#roll-menu [data-action="${action}"]`, layout: (name) => `#collage-layout [data-val="${name}"]`, slot: (n) => `#collage-slots > :nth-child(${n})`,
   menus: ['#more-menu', '#roll-menu'],
+  cloud: '#cloud-dialog', cloudParts: '.cloud-head > *, #gallery-grid, .cloud-foot, .cloud-foot > *', cloudMain: '.cloud-tools button, .cloud-upload button, .cloud-foot button', cloudCell: (n) => `#gallery-grid > :nth-child(${n + 1})`,
+  cloudOriginal: '#gallery-download-selected', cloudImport: '#gallery-load-selected',
   dialogs: ['#changelog-modal', '#share-modal', '#s3-modal']
 };
 // Controls that are not on the screen, on purpose.
@@ -396,13 +398,24 @@ export function adapt(win) {
     // Texts that are put together while the app runs.
     builtTexts: () => ['#look-btn', '#collage-slots', SELECTORS.toast].map((sel) => $(sel).innerText).join(' '),
 
-    // ── the cloud gallery, with a store that has nothing in it ──
-    openGallery() {
-      Object.assign(win.CloudS3, { ensureLoaded: async () => {}, buildClient: () => ({}), listObjects: async () => [] });
+    // ── the cloud gallery, with a store that has these files in it ──
+    async openCloud(files = []) {
+      const store = new Map(files.flatMap((f) => [[f.name, f], [`_thumbs/${f.name}.jpg`, f]]));
+      Object.assign(win.CloudS3, {
+        ensureLoaded: async () => {}, buildClient: () => ({}),
+        listObjects: async () => [...store].map(([key, f]) => ({ key, size: f.size })),
+        getObject: async (client, endpoint, key) => ({ blob: store.get(key), contentType: 'image/jpeg' })
+      });
       win.localStorage.setItem('phototools.s3Config', JSON.stringify({ v: 1, provider: 'aws', endpoint: 'https://example.invalid', region: 'r', bucket: 'b', prefix: '', accessKeyId: 'k', secretAccessKey: 's' }));
       press('#s3-trigger');
+      await wait(() => win.document.querySelectorAll('#gallery-grid img[src]').length === files.length);
     },
-    galleryOpen: () => !$('#cloud-gallery-pane').hidden,
+    cloudOpen: () => $('#cloud-dialog').open,
+    closeCloud: () => press('#cloud-dialog form button'),
+    cloudCan: () => ({ original: !$(PLACES.cloudOriginal).disabled, load: !$(PLACES.cloudImport).disabled }),
+    cloudNames: () => [...win.document.querySelectorAll('.gallery-cell-name')].map((e) => e.textContent),
+    // What the page saves instead of putting it on the disk.
+    saves() { const saved = []; win.Exporter.downloadBlob = (blob, name) => saved.push(`${name} ${blob.size}`); return saved; },
 
     // ── UI state for the end-to-end run ──
     language: (locale) => win.I18N.setLocale(locale),

@@ -163,7 +163,7 @@
     // ─── Keys ────────────────────────────────────────────────────────────
     // A click leaves the focus on what was clicked. The arrow keys must not
     // act there until Tab says that the keyboard moves through the page.
-    const GROUPS = '#panel [role=tablist], #panel [role=radiogroup], #thumb-rail';
+    const GROUPS = '#panel [role=tablist], #panel [role=radiogroup], #thumb-rail, #gallery-grid';
     const items = (group) => [...group.querySelectorAll('button, a, [role=radio]')].filter((b) => !b.disabled && b.offsetParent);
 
     // Each group is one Tab stop: its chosen item, or the one with the focus.

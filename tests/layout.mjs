@@ -72,6 +72,8 @@ export default async function layout(ctx) {
   await session('several photos', wide, severalMouse, 5);
   await session('several photos by touch', phone, severalTouch, 5);
   await session('collage without a photo', phone, collageEmpty, 0);
+  await session('cloud', wide, cloud);
+  await session('cloud by touch', phone, cloud);
   await session('drop', wide, (t) => drop(t, dir));
 }
 
@@ -107,7 +109,7 @@ async function lab({ P, HIDDEN, insets }) {
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const name = (e) => e.id ? '#' + e.id : (e.closest('[id]')?.id || '') + ' ' + (e.dataset.val || e.dataset.loc || e.dataset.action || e.dataset.history || e.className || e.tagName);
   // A check box, a file or a color field is used through its label.
-  const face = (e) => e.matches('[type=checkbox], [type=radio], [type=file], [type=color]') ? e.closest('label') : e;
+  const face = (e) => e.matches('[type=checkbox], [type=radio], [type=file], [type=color]') ? e.closest('label') || e : e;
   const reach = (e) => { const b = box(face(e)); return b.width > 0 && b.height > 0 && getComputedStyle(face(e)).visibility === 'visible' && getComputedStyle(face(e)).opacity > 0; };
   // Not what is folded away, and not links in running text.
   const list = (root) => [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [role=option]')]
@@ -140,6 +142,14 @@ async function lab({ P, HIDDEN, insets }) {
       while (app.photoCount() < want) await pause(20);
       await L.rest();
     },
+    // Opens the cloud gallery; `L.saved` collects what it saves.
+    async cloud(count) {
+      L.saved = app.saves();
+      await app.openCloud(Array.from({ length: count }, (_, i) => new File([L.pictures[i % 2]], `cloud-${i}-with-a-long-name-from-a-camera.jpg`)));
+      await L.rest();
+    },
+    // Content wider than its place.
+    wider: (sel) => [...document.querySelectorAll(sel)].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => `${name(e)} ${e.scrollWidth} > ${e.clientWidth}`).join(' | '),
     // Nothing moves and nothing is being drawn.
     async rest() {
       await pause(30);
@@ -309,6 +319,14 @@ async function states(screen, controls, { page, check, tap }) {
       await page.eval(`${close}; L.rest()`);
     }
   }
+  // The cloud gallery with photos in it.
+  await page.eval(`L.cloud(9)`);
+  for (const language of LANGUAGES) {
+    await page.eval(`__app.language('${language}'); L.rest()`);
+    const wrong = await page.eval(`L.offScreen('${P.cloudMain}') || L.unusable(${touch}, '${P.cloud}') || L.wider('${P.cloudParts}')`);
+    check(`the cloud gallery fits in ${language}`, !wrong, wrong);
+  }
+  await page.eval(`__app.closeCloud(); L.rest()`);
   controls.set(label(screen), [...seen]);
 
   // What Edit shows only for a ratio of your own, or without a frame.
@@ -533,11 +551,38 @@ async function keys({ page, check, tap, key }) {
   await tap(P.rollItem(3));
   check('a press on the photo closes its menu', !await page.eval('__app.menuShown()') && await shown() === 3);
 
-  await page.eval(`__app.openGallery(); __app.openPage('looks'); L.rest()`);
+  await page.eval(`__app.openPage('looks'); __app.openCloud(); L.rest()`);
+  const behind = await shown();
+  await key('j');
+  await key('2');
+  check('keys do nothing behind the cloud gallery', await shown() === behind && await page.eval('__app.pageOpen()') === 'looks');
   await key('Escape');
-  check('Esc closes the page over the gallery first', await page.eval('__app.galleryOpen()') && await page.eval('__app.pageOpen()') === 'edit');
-  await key('Escape');
-  check('and then the gallery', !await page.eval('__app.galleryOpen()'));
+  check('Esc closes the cloud gallery and leaves the page open', !await page.eval('__app.cloudOpen()') && await page.eval('__app.pageOpen()') === 'looks');
+}
+
+async function cloud({ page, check, tap }) {
+  const can = () => page.eval('Object.entries(__app.cloudCan()).filter(([, on]) => on).map(([k]) => k).join()');
+  const before = await page.eval('__app.photoCount()');
+  await page.eval('L.cloud(5)');
+  const names = await page.eval('__app.cloudNames()');
+  check('it lists the photos', names.length === 5, names.join());
+  check('nothing is selected at first', await can() === '', await can());
+  await tap(P.cloudCell(1));
+  check('a press selects a photo, for both commands', await can() === 'original,load', await can());
+  await tap(P.cloudOriginal);
+  await page.eval('L.rest()');
+  const saved = await page.eval('L.saved');
+  check('its original is saved as it is', saved.length === 1 && saved[0] === `${names[1]} ${await page.eval('L.pictures[1].size')}`, saved.join());
+  await tap(P.cloudCell(3));
+  check('originals come one at a time', await can() === 'load', await can());
+  await tap(P.cloudCell(1));
+  check('another press takes it back', await can() === 'original,load', await can());
+  await tap(P.cloudCell(2));
+  await tap(P.cloudImport);
+  await page.waitFor(`__app.photoCount() === ${before + 2}`);
+  await page.eval('L.rest()');
+  check('importing closes the gallery', !await page.eval('__app.cloudOpen()'));
+  check('and shows the first of them', await page.eval('__app.shown()') === before && await page.eval(`__app.everything().roll[${before}]`) === names[2], await page.eval('__app.everything().roll.join()'));
 }
 
 async function gestures({ page, check, spot, tap }) {

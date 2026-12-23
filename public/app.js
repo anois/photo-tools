@@ -4053,9 +4053,9 @@ function showUpdateBanner(waitingSw) {
   syncActive();
 })();
 
-// ─── S3 cloud gallery — config, upload, gallery, share ──
+// ─── S3 cloud gallery — settings, upload, choosing photos, share ──
 // Self-contained block. Reuses outer-scope helpers (setStatus, T, state,
-// activeCfg, mergeFiles). All DOM lookups are local to keep `els` lean.
+// importFiles). All DOM lookups are local to keep `els` lean.
 // Storage / dataflow / share-code semantics are documented in CLAUDE.md.
 (function wireS3() {
   const CS = window.CloudS3;
@@ -4069,11 +4069,12 @@ function showUpdateBanner(waitingSw) {
   const THUMB_PREFIX = '_thumbs/';
 
   const modal = document.getElementById('s3-modal');
+  const cloud = document.getElementById('cloud-dialog');
   const trigger = document.getElementById('s3-trigger');
   if (!modal || !trigger) return;
 
   const el = {
-    // ── Config modal (single-pane, no tabs) ────────────────────────────
+    // ── Settings ──────────────────────────────────────────────────────
     close: document.getElementById('s3-close'),
     providerSeg: document.getElementById('s3-provider-seg'),
     region: document.getElementById('s3-region'),
@@ -4090,48 +4091,30 @@ function showUpdateBanner(waitingSw) {
     save: document.getElementById('s3-save'),
     test: document.getElementById('s3-test'),
     share: document.getElementById('s3-share'),
-    // ── Gallery pane (top-level, sibling of canvas-pane) ──────────────
-    galleryPane: document.getElementById('cloud-gallery-pane'),
-    canvasPane: document.getElementById('canvas-pane'),
-    galleryBack: document.getElementById('gallery-back'),
-    galleryConfig: document.getElementById('gallery-config'),
-    galleryPath: document.getElementById('gallery-path'),
+    // ── The cloud dialog ──────────────────────────────────────────────
+    path: document.getElementById('gallery-path'),
+    settings: document.getElementById('gallery-config'),
     uploadCurrent: document.getElementById('gallery-upload-current'),
     uploadLocal: document.getElementById('gallery-upload-local'),
     localInput: document.getElementById('gallery-local-input'),
     refresh: document.getElementById('gallery-refresh'),
-    galleryStatus: document.getElementById('gallery-status'),
-    galleryGrid: document.getElementById('gallery-grid'),
-    galleryCount: document.getElementById('gallery-count'),
-    loadSelected: document.getElementById('gallery-load-selected'),
-    downloadSelected: document.getElementById('gallery-download-selected'),
-    // ── Lightbox (overlay inside gallery pane) ────────────────────────
-    lightbox: document.getElementById('gallery-lightbox'),
-    lightboxImg: document.getElementById('lightbox-img'),
-    lightboxLoading: document.getElementById('lightbox-loading'),
-    lightboxPrev: document.getElementById('lightbox-prev'),
-    lightboxNext: document.getElementById('lightbox-next'),
-    lightboxClose: document.getElementById('lightbox-close'),
-    lightboxName: document.getElementById('lightbox-name'),
-    lightboxSize: document.getElementById('lightbox-size'),
-    lightboxToggleSelect: document.getElementById('lightbox-toggle-select'),
-    lightboxDownload: document.getElementById('lightbox-download')
+    grid: document.getElementById('gallery-grid'),
+    nothing: document.getElementById('gallery-nothing'),
+    status: document.getElementById('gallery-status'),
+    download: document.getElementById('gallery-download-selected'),
+    load: document.getElementById('gallery-load-selected')
   };
 
-  // Module-local state.
-  // formCfg / liveCfg / endpointDirty — config-modal form state.
-  // gallery — current list of remote items.
-  // lightboxIdx — currently-previewed item index in `gallery`; -1 when closed.
-  // lightboxOriginalUrl — blob URL for the swap-in original; revoked on next nav.
   let formCfg = CS.normalizeConfig({ provider: 'aws' });
-  let liveCfg = null;
+  let liveCfg = null;        // the settings in use
   let endpointDirty = false;
-  let gallery = []; // [{ key, name, size, thumbUrl, selected }]
-  const thumbBlobUrls = []; // for cleanup on refresh
-  let lightboxIdx = -1;
-  let lightboxOriginalUrl = null;
-  let lightboxClient = null; // memoized AwsClient for lightbox-original GETs
-  state.s3Config = null;
+  let listedCfg = null;      // the settings the cloud dialog shows photos of
+  let gallery = [];          // [{ thumbKey, origKey, name, selected, cell }]
+  let thumbUrls = [];
+  let listRun = 0;           // a newer list is on its way when it changed
+  let visit = 0;             // the dialog was closed when it changed
+  let note = null;           // { key, vars, bad } said instead of the count
+  let busy = false;          // originals are being fetched
 
   function renderGuide(provider) {
     if (!el.guideBody) return;
@@ -4152,7 +4135,8 @@ function showUpdateBanner(waitingSw) {
     } catch (_) { return null; }
   }
 
-  function saveToStorage(cfg) {
+  function adopt(cfg) {
+    liveCfg = cfg;
     try { localStorage.setItem(S3_STORAGE_KEY, JSON.stringify(cfg)); }
     catch (_) { /* quota; ignore */ }
   }
@@ -4210,7 +4194,7 @@ function showUpdateBanner(waitingSw) {
     el.configError.textContent = msg;
   }
 
-  // ── Config modal (lightweight; bucket / credentials / guide only) ──────
+  // ── Settings ────────────────────────────────────────────────────────────
   function openConfigModal() {
     CS.ensureLoaded().catch((err) => console.warn('[s3] aws4fetch load failed', err));
     const stored = loadFromStorage();
@@ -4226,62 +4210,17 @@ function showUpdateBanner(waitingSw) {
     else modal.removeAttribute('open');
   }
 
-  // ── Cloud gallery pane (sibling of canvas pane; toggles via hidden attr).
-  // Canvas-pane gets hidden too so the user is on one surface at a time;
-  // the rest of the page stays. ──
-  function showGalleryPane() {
+  // ── The cloud dialog: choose photos, like in a file picker ──────────────
+  // The first use has no settings yet, so it asks for them.
+  function openCloud() {
     const cfg = liveCfg || loadFromStorage();
-    if (!CS.isUsable(cfg)) {
-      // No usable config yet — drop into the config modal first; user can
-      // re-trigger the gallery once credentials land.
-      openConfigModal();
-      setStatus('status.s3MissingFields', 'err');
-      return;
-    }
-    // Pin liveCfg before downstream paths consult it — refreshGallery and
-    // the lightbox both read liveCfg directly, so an explicit assignment here
-    // saves them from re-walking localStorage.
-    liveCfg = cfg;
-    state.s3Config = cfg;
-    if (el.canvasPane) el.canvasPane.hidden = true;
-    if (el.galleryPane) el.galleryPane.hidden = false;
-    updatePathLabel(cfg);
-    refreshGallery().catch((err) => console.warn('[s3] auto-refresh failed', err));
-    // Wire global keyboard handler while the pane is visible (Esc closes
-    // lightbox or pane; arrows nav lightbox).
-    document.addEventListener('keydown', onGalleryKeydown, true);
-  }
-
-  function hideGalleryPane() {
-    closeLightbox();
-    if (el.galleryPane) el.galleryPane.hidden = true;
-    if (el.canvasPane) el.canvasPane.hidden = false;
-    document.removeEventListener('keydown', onGalleryKeydown, true);
-  }
-
-  function updatePathLabel(cfg) {
-    if (!el.galleryPath) return;
-    const path = (cfg.bucket || '?') + (cfg.prefix ? '/' + cfg.prefix : '') + '/';
-    el.galleryPath.textContent = path;
-  }
-
-  function onGalleryKeydown(e) {
-    if (!el.galleryPane || el.galleryPane.hidden) return;
-    // A menu, a dialog or a page of the panel lies above: Esc is for them.
-    if (lightboxIdx < 0 && (e.key !== 'Escape' || dialogOpen() || panel.menuOpen() || !panel.isTab())) return;
-    // Don't hijack typing in text inputs.
-    const tag = (e.target && e.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
-    const run = lightboxIdx < 0 ? hideGalleryPane : {
-      Escape: closeLightbox,
-      ArrowLeft: () => navLightbox(-1),
-      ArrowRight: () => navLightbox(1),
-      ' '() { toggleSelectedAt(lightboxIdx); paintLightboxSelectState(); }
-    }[e.key];
-    if (!run) return;
-    e.preventDefault();
-    e.stopPropagation();   // or the page behind acts on the same key
-    run();
+    if (!CS.isUsable(cfg)) { openConfigModal(); return; }
+    liveCfg = listedCfg = cfg;
+    el.path.textContent = (cfg.bucket || '?') + (cfg.prefix ? '/' + cfg.prefix : '') + '/';
+    el.uploadCurrent.disabled = !state.files.length;
+    showList([]);
+    if (!cloud.open) cloud.showModal();
+    refreshGallery();
   }
 
   // ── Hash boot: #s3=<base64url(JSON)> ────────────────────────────────────
@@ -4298,15 +4237,11 @@ function showUpdateBanner(waitingSw) {
       setStatus('status.s3HashBad', 'err');
       return;
     }
-    saveToStorage(cfg);
-    state.s3Config = cfg;
-    liveCfg = cfg;
+    adopt(cfg);
     writeForm(cfg);
     history.replaceState(null, '', location.pathname + location.search);
-    setStatus('status.s3HashApplied');
-    // Auto-open the gallery pane so the receiver immediately sees the
-    // shared photos — the whole point of the share flow.
-    setTimeout(() => { showGalleryPane(); }, 100);
+    // Photos to look at are what the link was sent for.
+    openCloud();
   }
 
   // ── Form wiring ─────────────────────────────────────────────────────────
@@ -4330,16 +4265,11 @@ function showUpdateBanner(waitingSw) {
     if (e.target === modal) closeModal();
   });
 
-  // ── Surface routing ─────────────────────────────────────────────────────
-  // The cloud button opens the gallery, or the settings while there are none.
-  function openCloudEntry() {
-    const cfg = liveCfg || loadFromStorage();
-    if (CS.isUsable(cfg)) showGalleryPane();
-    else openConfigModal();
-  }
-  trigger.addEventListener('click', openCloudEntry);
-  if (el.galleryBack) el.galleryBack.addEventListener('click', hideGalleryPane);
-  if (el.galleryConfig) el.galleryConfig.addEventListener('click', openConfigModal);
+  trigger.addEventListener('click', openCloud);
+  el.settings.addEventListener('click', openConfigModal);
+  cloud.addEventListener('click', (e) => { if (e.target === cloud) cloud.close(); });
+  cloud.addEventListener('close', () => { visit++; });
+  modal.addEventListener('close', () => { if (cloud.open && liveCfg !== listedCfg) openCloud(); });
 
   // ── Save / Test / Share ─────────────────────────────────────────────────
   el.save.addEventListener('click', () => {
@@ -4349,12 +4279,7 @@ function showUpdateBanner(waitingSw) {
       return;
     }
     showConfigError('');
-    saveToStorage(cfg);
-    state.s3Config = cfg;
-    liveCfg = cfg;
-    // Credentials may have changed — drop the cached signer so the next
-    // gallery action rebuilds it against the new cfg.
-    lightboxClient = null;
+    adopt(cfg);
     setStatus('status.s3Saved');
     closeModal();
   });
@@ -4367,7 +4292,7 @@ function showUpdateBanner(waitingSw) {
     }
     showConfigError('');
     el.test.disabled = true;
-    setStatus('status.s3Listing', 'busy');
+    setStatus('s3.testing', 'busy');
     try {
       await CS.ensureLoaded();
       const client = CS.buildClient(cfg);
@@ -4375,9 +4300,7 @@ function showUpdateBanner(waitingSw) {
       setStatus('status.s3TestOk');
       // After a successful test, treat the form values as live so subsequent
       // gallery actions don't require a separate Save click.
-      saveToStorage(cfg);
-      state.s3Config = cfg;
-      liveCfg = cfg;
+      adopt(cfg);
     } catch (err) {
       const msg = CS.describeError(err);
       showConfigError(msg);
@@ -4403,9 +4326,7 @@ function showUpdateBanner(waitingSw) {
       }
       // Save-as-side-effect mirrors what users mentally do anyway: they only
       // share configs they've validated as their own.
-      saveToStorage(cfg);
-      state.s3Config = cfg;
-      liveCfg = cfg;
+      adopt(cfg);
       setStatus('status.s3LinkCopied');
       // Surface the read-write warning conspicuously — the link grants the
       // bearer full bucket permission, and the user just put it on their
@@ -4430,32 +4351,9 @@ function showUpdateBanner(waitingSw) {
     return await CS.makeThumb(file, 480);
   }
 
-  // Source-agnostic upload helper. Drives the ProgressModal stage-by-stage
-  // (one increment per file pair), collects errors into the modal's error
-  // list, refreshes the gallery once everything settles. Both
-  // #gallery-upload-current (state.files) and #gallery-upload-local
-  // (file-picker output) route through this.
+  // Shows its progress and what failed in the ProgressModal.
   async function uploadFiles(files) {
-    // uploadFiles can be triggered from either the gallery pane (where the
-    // user is browsing) or, in principle, before any config exists — fall
-    // back to opening the config modal so the user can fix it without us
-    // dumping them somewhere stateless.
-    const cfg = liveCfg && CS.isUsable(liveCfg) ? liveCfg : readForm();
-    if (!CS.isUsable(cfg)) {
-      showConfigError(T('status.s3MissingFields'));
-      openConfigModal();
-      return;
-    }
-    if (!files || files.length === 0) {
-      setStatus('status.noPhoto', 'err');
-      return;
-    }
-    saveToStorage(cfg);
-    state.s3Config = cfg;
-    liveCfg = cfg;
-
     const PM = window.ProgressModal;
-    const total = files.length;
     const errors = [];
     const uploadKeys = {
       title: 's3.upload.modalTitle',
@@ -4466,18 +4364,15 @@ function showUpdateBanner(waitingSw) {
       doneTitle: 's3.upload.modalDoneTitle',
       doneWithErrors: 's3.upload.modalDoneWithErrors'
     };
-    el.uploadCurrent.disabled = true;
-    if (el.uploadLocal) el.uploadLocal.disabled = true;
-    el.refresh.disabled = true;
-    if (PM) PM.open(total, uploadKeys);
+    let done = 0, sent = 0;
+    PM.open(files.length, uploadKeys);
     try {
-      await CS.ensureLoaded();
-      const client = CS.buildClient(cfg);
+      const cfg = liveCfg;
+      const client = await connect();
       const basePrefix = cfg.prefix ? cfg.prefix + '/' : '';
-      let done = 0;
       for (const file of files) {
         const name = file.name || ('photo-' + Date.now() + '.jpg');
-        if (PM) PM.render(done, name);
+        PM.render(done, name);
         try {
           // Thumbnail first — if the source can't be decoded we fail before
           // pushing the original up, so the bucket never holds an original-
@@ -4485,487 +4380,182 @@ function showUpdateBanner(waitingSw) {
           const thumb = await makeThumbForUpload(file);
           await CS.putObject(client, cfg.endpoint, basePrefix + name, file);
           await CS.putObject(client, cfg.endpoint, basePrefix + THUMB_PREFIX + name + '.jpg', thumb);
+          sent++;
         } catch (err) {
           console.warn('[s3] upload failed for', name, err);
           errors.push(name + ': ' + CS.describeError(err));
         }
-        done++;
-        if (PM) PM.render(done, name);
+        PM.render(++done, name);
       }
-      if (PM) PM.done(errors);
-      const ok = total - errors.length;
-      setStatus('status.s3UploadDone', errors.length ? 'err' : null, { n: ok });
-      await refreshGallery();
     } catch (err) {
-      const msg = CS.describeError(err);
-      if (PM) PM.done([msg]);
-      setStatus('status.s3UploadFail', 'err', { msg });
-    } finally {
-      el.uploadCurrent.disabled = false;
-      if (el.uploadLocal) el.uploadLocal.disabled = false;
-      el.refresh.disabled = false;
+      errors.push(CS.describeError(err));
     }
+    PM.done(errors);
+    setStatus('status.s3UploadDone', errors.length ? 'err' : null, { n: sent });
+    refreshGallery();
   }
 
-  // ── Upload current rail ─────────────────────────────────────────────────
   el.uploadCurrent.addEventListener('click', () => {
-    const files = state.files.map((entry) => entry.file).filter(Boolean);
-    uploadFiles(files);
+    uploadFiles(state.files.map((entry) => entry.file));
   });
 
-  // ── Upload from local disk (no rail involvement) ────────────────────────
-  if (el.uploadLocal && el.localInput) {
-    el.uploadLocal.addEventListener('click', () => {
-      // Reset so picking the same files twice fires `change` both times.
-      el.localInput.value = '';
-      el.localInput.click();
-    });
-    el.localInput.addEventListener('change', () => {
-      const picked = Array.from(el.localInput.files || []);
-      el.localInput.value = '';
-      if (picked.length) uploadFiles(picked);
-    });
+  // Straight from the disk; these do not join the roll.
+  el.uploadLocal.addEventListener('click', () => el.localInput.click());
+  el.localInput.addEventListener('change', () => {
+    const picked = Array.from(el.localInput.files);
+    el.localInput.value = '';   // the same files can be picked again
+    if (picked.length) uploadFiles(picked);
+  });
+
+  // ── What is in the cloud ────────────────────────────────────────────────
+  async function connect() {
+    await CS.ensureLoaded();
+    return CS.buildClient(liveCfg);
   }
 
-  // ── Gallery list + render ───────────────────────────────────────────────
   async function refreshGallery() {
-    const cfg = liveCfg || loadFromStorage() || readForm();
-    if (!CS.isUsable(cfg)) {
-      el.galleryStatus.textContent = T('status.s3MissingFields');
-      return;
-    }
-    el.galleryStatus.textContent = T('status.s3Listing');
+    const run = ++listRun;
+    const cfg = liveCfg;
+    tell('s3.listing');
     el.refresh.disabled = true;
     try {
-      await CS.ensureLoaded();
-      const client = CS.buildClient(cfg);
+      const client = await connect();
       const basePrefix = cfg.prefix ? cfg.prefix + '/' : '';
-      // List the whole prefix (one round-trip, paginated internally) and
-      // split into originals + thumbs. The `size` field on each item must
-      // reflect the *original* photo, not the 480px thumbnail, so the
-      // lightbox footer reports something meaningful when the user is
-      // about to download. Items without a matching thumbnail are hidden
-      // — we never generated one for them, so they don't belong on the
-      // grid (was the prior behavior; preserved).
-      const all = await CS.listObjects(client, cfg.endpoint, basePrefix, { maxKeys: 1000 });
-      // Clear previous blob URLs to avoid leaks across multiple refreshes.
-      thumbBlobUrls.forEach((u) => URL.revokeObjectURL(u));
-      thumbBlobUrls.length = 0;
       const thumbPrefix = basePrefix + THUMB_PREFIX;
-      const thumbBySource = new Map(); // origKey → { key, size, etag }
-      const originals = [];
-      for (const it of all) {
-        if (it.size <= 0) continue;
-        if (it.key.startsWith(thumbPrefix)) {
-          const fileName = it.key.slice(thumbPrefix.length).replace(/\.jpg$/i, '');
-          thumbBySource.set(basePrefix + fileName, it);
-        } else if (it.key.startsWith(basePrefix)) {
-          originals.push(it);
-        }
-      }
-      gallery = originals
-        .filter((it) => thumbBySource.has(it.key))
-        .map((it) => {
-          const thumb = thumbBySource.get(it.key);
-          const fileName = it.key.slice(basePrefix.length);
-          return {
-            thumbKey: thumb.key,
-            origKey: it.key,
-            name: fileName,
-            size: it.size,        // original photo bytes (was thumb size; bug fix)
-            thumbSize: thumb.size,
-            etag: it.etag,
-            thumbUrl: '',
-            selected: false
-          };
-        });
-      // Sort newest-first by file name (timestamps in EXIF flow as suffixes
-      // for many cameras; for non-camera names fall back to lexicographic).
-      gallery.sort((a, b) => b.name.localeCompare(a.name));
-      renderGallery();
-      el.galleryStatus.textContent = gallery.length
-        ? T('status.s3ListDone', { n: gallery.length })
-        : T('status.s3ListEmpty');
-      // Fetch thumbnails in parallel-ish (the browser will queue them anyway).
-      gallery.forEach(async (item) => {
-        try {
-          const { blob } = await CS.getObject(client, cfg.endpoint, item.thumbKey);
+      const all = (await CS.listObjects(client, cfg.endpoint, basePrefix, { maxKeys: 1000 })).filter((it) => it.size > 0);
+      if (run !== listRun) return;
+      const thumbs = new Set(all.map((it) => it.key).filter((key) => key.startsWith(thumbPrefix)));
+      // Only what this app uploaded has a small picture to show.
+      const items = all
+        .filter((it) => !it.key.startsWith(thumbPrefix))
+        .map((it) => ({ origKey: it.key, name: it.key.slice(basePrefix.length), selected: false }))
+        .map((it) => ({ ...it, thumbKey: thumbPrefix + it.name + '.jpg' }))
+        .filter((it) => thumbs.has(it.thumbKey))
+        .sort((a, b) => b.name.localeCompare(a.name));   // most cameras count up: the newest first
+      showList(items);
+      for (const item of items) {
+        CS.getObject(client, cfg.endpoint, item.thumbKey).then(({ blob }) => {
+          if (run !== listRun) return;
           const url = URL.createObjectURL(blob);
-          thumbBlobUrls.push(url);
-          item.thumbUrl = url;
-          const img = el.galleryGrid.querySelector('[data-key="' + CSS.escape(item.thumbKey) + '"] img');
-          if (img) img.src = url;
-        } catch (err) {
-          console.warn('[s3] thumb fetch failed', item.thumbKey, err);
-        }
-      });
+          thumbUrls.push(url);
+          item.cell.querySelector('img').src = url;
+        }).catch((err) => console.warn('[s3] thumb fetch failed', item.thumbKey, err));
+      }
     } catch (err) {
-      const msg = CS.describeError(err);
-      el.galleryStatus.textContent = msg;
-      setStatus('status.s3TestFail', 'err', { msg });
+      if (run === listRun) tell('status.s3TestFail', { msg: CS.describeError(err) }, true);
     } finally {
-      el.refresh.disabled = false;
+      if (run === listRun) el.refresh.disabled = false;
     }
   }
 
-  // Two distinct click targets per cell so users get fast browse + selection:
-  //   • cell body → open lightbox (large preview, navigation, hi-fi review)
-  //   • cell checkbox → toggle selected (no lightbox)
-  // The checkbox is also surfaced inside the lightbox so users can decide
-  // after looking at the original.
-  function renderGallery() {
-    el.galleryGrid.innerHTML = '';
-    if (gallery.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'gallery-empty';
-      empty.textContent = T('status.s3ListEmpty');
-      el.galleryGrid.appendChild(empty);
-      updateSelectedCount();
-      return;
-    }
-    gallery.forEach((item, idx) => {
-      const cell = document.createElement('button');
+  function showList(items) {
+    thumbUrls.forEach((url) => URL.revokeObjectURL(url));
+    thumbUrls = [];
+    gallery = items;
+    for (const item of items) {
+      const cell = item.cell = document.createElement('button');
       cell.type = 'button';
       cell.className = 'gallery-cell';
-      cell.setAttribute('aria-selected', item.selected ? 'true' : 'false');
-      cell.dataset.key = item.thumbKey;
-      cell.dataset.idx = String(idx);
+      cell.setAttribute('role', 'option');
+      cell.setAttribute('aria-selected', 'false');
       cell.title = item.name;
-      const img = document.createElement('img');
-      img.alt = item.name;
-      if (item.thumbUrl) img.src = item.thumbUrl;
-      const label = document.createElement('span');
-      label.className = 'gallery-cell-name';
-      label.textContent = item.name;
-      const check = document.createElement('span');
-      check.className = 'gallery-cell-checkbox';
-      check.textContent = '✓';
-      check.setAttribute('role', 'checkbox');
-      check.setAttribute('aria-checked', item.selected ? 'true' : 'false');
-      check.title = T('gallery.lightboxSelect');
-      cell.appendChild(img);
-      cell.appendChild(label);
-      cell.appendChild(check);
-      check.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleSelectedAt(idx);
+      cell.innerHTML = `<img alt=""><span class="gallery-cell-name"></span>
+        <svg class="rail-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>`;
+      cell.querySelector('span').textContent = item.name;
+      cell.addEventListener('click', () => {
+        if (busy) return;
+        item.selected = !item.selected;
+        cell.setAttribute('aria-selected', item.selected);
+        tell(null);
       });
-      cell.addEventListener('click', () => openLightbox(idx));
-      el.galleryGrid.appendChild(cell);
-    });
-    updateSelectedCount();
-  }
-
-  function toggleSelectedAt(idx) {
-    const item = gallery[idx];
-    if (!item) return;
-    item.selected = !item.selected;
-    const cell = el.galleryGrid.querySelector('[data-idx="' + idx + '"]');
-    if (cell) {
-      cell.setAttribute('aria-selected', item.selected ? 'true' : 'false');
-      const cb = cell.querySelector('.gallery-cell-checkbox');
-      if (cb) cb.setAttribute('aria-checked', item.selected ? 'true' : 'false');
     }
-    updateSelectedCount();
+    el.grid.replaceChildren(...items.map((item) => item.cell));
+    tell(null);
   }
 
-  function updateSelectedCount() {
+  // Without a key: how many there are, or how many are selected.
+  function tell(key, vars, bad) {
+    note = key ? { key, vars, bad } : null;
+    paintFoot();
+  }
+  function paintFoot() {
     const n = gallery.filter((g) => g.selected).length;
-    el.loadSelected.disabled = n === 0;
-    if (el.downloadSelected) el.downloadSelected.disabled = n === 0;
-    el.galleryCount.textContent = n === 0 ? T('s3.noneSelected') : T('status.s3CountSelected', { n });
+    const said = note || (n ? { key: n > 1 ? 's3.pickedMany' : 's3.picked', vars: { n } }
+      : gallery.length ? { key: 's3.count', vars: { n: gallery.length } } : { key: 's3.empty' });
+    // Below the photos, or in their place while there are none.
+    const none = !gallery.length;
+    el.grid.hidden = none;
+    el.nothing.hidden = !none;
+    el.nothing.textContent = none ? T(said.key, said.vars) : '';
+    el.status.textContent = none ? '' : T(said.key, said.vars);
+    for (const line of [el.nothing, el.status]) line.classList.toggle('is-bad', !!said.bad);
+    el.load.disabled = busy || !n;
+    el.download.disabled = busy || n !== 1;
+  }
+  function setBusy(on) {
+    busy = on;
+    paintFoot();
   }
 
-  // ── Lightbox ────────────────────────────────────────────────────────────
-  // Shows the thumbnail instantly (already in cache), then fetches the
-  // original via signed GET and swaps the <img src> when it lands. Blob URL
-  // for the original is revoked on next nav / close so we don't leak.
-  function openLightbox(idx) {
-    if (idx < 0 || idx >= gallery.length) return;
-    lightboxIdx = idx;
-    paintLightboxFor(gallery[idx]);
-    if (el.lightbox) el.lightbox.hidden = false;
-    // Focus the close button so screen readers / keyboard users land in the
-    // overlay; arrow keys are bound at document level via onGalleryKeydown.
-    if (el.lightboxClose) el.lightboxClose.focus();
-  }
+  el.refresh.addEventListener('click', refreshGallery);
 
-  function closeLightbox() {
-    lightboxIdx = -1;
-    if (lightboxOriginalUrl) {
-      URL.revokeObjectURL(lightboxOriginalUrl);
-      lightboxOriginalUrl = null;
-    }
-    if (el.lightbox) el.lightbox.hidden = true;
-    if (el.lightboxImg) el.lightboxImg.removeAttribute('src');
-  }
-
-  function navLightbox(dir) {
-    if (gallery.length === 0 || lightboxIdx < 0) return;
-    const next = (lightboxIdx + dir + gallery.length) % gallery.length;
-    openLightbox(next);
-  }
-
-  function paintLightboxFor(item) {
-    if (!item) return;
-    // Revoke previous original blob URL — we're switching photos.
-    if (lightboxOriginalUrl) {
-      URL.revokeObjectURL(lightboxOriginalUrl);
-      lightboxOriginalUrl = null;
-    }
-    if (el.lightboxImg) {
-      el.lightboxImg.src = item.thumbUrl || '';
-      el.lightboxImg.alt = item.name;
-    }
-    if (el.lightboxName) el.lightboxName.textContent = item.name;
-    if (el.lightboxSize) el.lightboxSize.textContent = formatBytes(item.size);
-    if (el.lightboxLoading) el.lightboxLoading.hidden = !item.thumbUrl;
-    paintLightboxSelectState();
-    // Fetch the original asynchronously and swap. Track the idx-at-request
-    // time so a fast nav doesn't overwrite the current view with a stale
-    // original.
-    const requestedIdx = lightboxIdx;
-    const cfg = liveCfg || loadFromStorage();
-    if (!CS.isUsable(cfg)) return;
-    if (!lightboxClient) {
-      try { lightboxClient = CS.buildClient(cfg); }
-      catch (err) { console.warn('[s3] lightbox client failed', err); return; }
-    }
-    if (el.lightboxLoading) {
-      el.lightboxLoading.hidden = false;
-      el.lightboxLoading.textContent = T('gallery.lightboxLoading');
-    }
-    CS.getObject(lightboxClient, cfg.endpoint, item.origKey).then((got) => {
-      if (requestedIdx !== lightboxIdx) return; // user navigated away
-      lightboxOriginalUrl = URL.createObjectURL(got.blob);
-      if (el.lightboxImg) el.lightboxImg.src = lightboxOriginalUrl;
-      if (el.lightboxLoading) el.lightboxLoading.hidden = true;
-    }).catch((err) => {
-      console.warn('[s3] original fetch failed', item.origKey, err);
-      if (requestedIdx !== lightboxIdx) return;
-      if (el.lightboxLoading) {
-        el.lightboxLoading.hidden = false;
-        el.lightboxLoading.textContent = CS.describeError(err);
-      }
-    });
-  }
-
-  function paintLightboxSelectState() {
-    if (lightboxIdx < 0 || !el.lightboxToggleSelect) return;
-    const item = gallery[lightboxIdx];
-    if (!item) return;
-    const sel = !!item.selected;
-    el.lightboxToggleSelect.setAttribute('aria-pressed', sel ? 'true' : 'false');
-    el.lightboxToggleSelect.textContent = sel
-      ? T('gallery.lightboxSelected')
-      : T('gallery.lightboxSelect');
-  }
-
-  function formatBytes(n) {
-    if (!n || n < 1024) return (n || 0) + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-    return (n / 1024 / 1024).toFixed(1) + ' MB';
-  }
-
-  if (el.lightboxClose) el.lightboxClose.addEventListener('click', closeLightbox);
-  if (el.lightboxPrev) el.lightboxPrev.addEventListener('click', () => navLightbox(-1));
-  if (el.lightboxNext) el.lightboxNext.addEventListener('click', () => navLightbox(1));
-  if (el.lightboxToggleSelect) {
-    el.lightboxToggleSelect.addEventListener('click', () => {
-      if (lightboxIdx < 0) return;
-      toggleSelectedAt(lightboxIdx);
-      paintLightboxSelectState();
-    });
-  }
-  if (el.lightboxDownload) {
-    el.lightboxDownload.addEventListener('click', () => {
-      if (lightboxIdx < 0) return;
-      downloadOne(gallery[lightboxIdx]);
-    });
-  }
-  // Lightbox backdrop click closes — except clicks on the image itself or
-  // on the nav buttons / footer, which keep it open.
-  if (el.lightbox) {
-    el.lightbox.addEventListener('click', (e) => {
-      if (e.target === el.lightbox) closeLightbox();
-    });
-  }
-
-  // ── Download to local ──────────────────────────────────────────────────
-  // Two surfaces. Single download = lightbox "Download" button — reuses
-  // the original blob already in memory if the lightbox finished loading
-  // it, otherwise re-GETs. Batch download = toolbar "Download selected" —
-  // packs every selected pick into a ZIP via JSZip + uses ProgressModal
-  // for the per-file progress (parallel to upload flow's UX). Single-pick
-  // selections short-circuit straight to downloadOne to avoid a 1-entry
-  // ZIP that nobody asked for.
-  async function downloadOne(item) {
-    if (!item) return;
-    const cfg = liveCfg || loadFromStorage();
-    if (!CS.isUsable(cfg)) {
-      setStatus('status.s3MissingFields', 'err');
-      return;
-    }
-    // Lightbox path: if the original is already loaded into a blob URL,
-    // download it directly without a second GET — instant for users who
-    // browsed before deciding.
-    if (lightboxIdx >= 0 && gallery[lightboxIdx] === item && lightboxOriginalUrl) {
-      const a = document.createElement('a');
-      a.href = lightboxOriginalUrl;
-      a.download = item.name;
-      a.click();
-      setStatus('status.s3DownloadDone', null, { name: item.name });
-      return;
-    }
+  el.download.addEventListener('click', async () => {
+    const item = gallery.find((g) => g.selected);
+    setBusy(true);
+    tell('s3.downloading', { name: item.name });
     try {
-      await CS.ensureLoaded();
-      const client = CS.buildClient(cfg);
-      setStatus('status.s3Downloading', 'busy', { name: item.name });
-      const got = await CS.getObject(client, cfg.endpoint, item.origKey);
+      const got = await CS.getObject(await connect(), liveCfg.endpoint, item.origKey);
       window.Exporter.downloadBlob(got.blob, item.name);
-      setStatus('status.s3DownloadDone', null, { name: item.name });
+      tell('s3.downloaded', { name: item.name });
     } catch (err) {
-      setStatus('status.s3DownloadFail', 'err', { msg: CS.describeError(err) });
-    }
-  }
-
-  async function downloadSelected() {
-    const picks = gallery.filter((g) => g.selected);
-    if (picks.length === 0) return;
-    if (picks.length === 1) { await downloadOne(picks[0]); return; }
-    const cfg = liveCfg || loadFromStorage();
-    if (!CS.isUsable(cfg)) return;
-    if (!window.JSZip) {
-      setStatus('status.s3DownloadFail', 'err', { msg: 'JSZip not loaded' });
-      return;
-    }
-    const PM = window.ProgressModal;
-    const total = picks.length;
-    const errors = [];
-    const downloadKeys = {
-      title: 's3.download.modalTitle',
-      stageRender: 's3.download.stageDownload',
-      stagePack: 's3.download.stagePack',
-      stageDone: 's3.download.stageDone',
-      currentEmpty: 's3.download.currentEmpty',
-      currentPack: 's3.download.currentPack',
-      currentDone: 's3.download.currentDone',
-      doneTitle: 's3.download.modalDoneTitle',
-      doneWithErrors: 's3.download.modalDoneWithErrors'
-    };
-    el.downloadSelected.disabled = true;
-    if (PM) PM.open(total, downloadKeys);
-    try {
-      await CS.ensureLoaded();
-      const client = CS.buildClient(cfg);
-      const zip = new window.JSZip();
-      let done = 0;
-      for (const pick of picks) {
-        if (PM) PM.render(done, pick.name);
-        try {
-          const got = await CS.getObject(client, cfg.endpoint, pick.origKey);
-          // STORE (no deflate) — input is mostly already-compressed JPEG /
-          // HEIC bytes, deflate buys ~1-2% at high CPU cost.
-          zip.file(pick.name, got.blob, { compression: 'STORE' });
-        } catch (err) {
-          console.warn('[s3] download failed for', pick.origKey, err);
-          errors.push(pick.name + ': ' + CS.describeError(err));
-        }
-        done++;
-        if (PM) PM.render(done, pick.name);
-      }
-      if (PM) PM.pack();
-      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const zipName = (cfg.bucket || 'cloud') + '-' + stamp + '.zip';
-      window.Exporter.downloadBlob(zipBlob, zipName);
-      if (PM) PM.done(errors);
-      const ok = total - errors.length;
-      setStatus('status.s3DownloadDone', errors.length ? 'err' : null, { name: zipName + ' · ' + ok + '/' + total });
-    } catch (err) {
-      const msg = CS.describeError(err);
-      if (PM) PM.done([msg]);
-      setStatus('status.s3DownloadFail', 'err', { msg });
+      tell('s3.downloadFail', { msg: CS.describeError(err) }, true);
     } finally {
-      el.downloadSelected.disabled = false;
+      setBusy(false);
     }
-  }
-
-  if (el.downloadSelected) {
-    el.downloadSelected.addEventListener('click', () => {
-      downloadSelected().catch((err) => console.warn('[s3] download batch', err));
-    });
-  }
-
-  el.refresh.addEventListener('click', () => {
-    refreshGallery().catch((err) => console.warn('[s3] refresh', err));
   });
 
-  // ── Load selected → rail via mergeFiles ─────────────────────────────────
-  el.loadSelected.addEventListener('click', async () => {
-    const cfg = liveCfg || loadFromStorage();
+  // ── Selected photos → the roll ──────────────────────────────────────────
+  el.load.addEventListener('click', async () => {
     const picks = gallery.filter((g) => g.selected);
-    if (!cfg || picks.length === 0) return;
-    el.loadSelected.disabled = true;
+    const here = visit;
+    const files = [];
+    const errors = [];
+    // Never the same time twice: importing a photo again must not count as
+    // the one that is already there.
+    const now = Date.now();
+    setBusy(true);
     try {
-      await CS.ensureLoaded();
-      const client = CS.buildClient(cfg);
-      const files = [];
-      const errors = [];
-      let done = 0;
-      // Mint a single base timestamp per click so files within one batch get
-      // monotonically-increasing lastModified values. mergeFiles dedups on
-      // `name + size + lastModified`; using Date.now() per pick guarantees a
-      // fresh dedup key on every "Load selected" click — so re-loading the
-      // same photo on purpose isn't silently dropped, and the user always
-      // sees rail count increase.
-      const baseTs = Date.now();
-      for (let i = 0; i < picks.length; i++) {
-        const pick = picks[i];
-        setStatus('status.s3LoadingRemote', 'busy', { done: done + 1, total: picks.length });
+      const client = await connect();
+      for (const [i, { origKey, name }] of picks.entries()) {
+        tell('s3.loading', { done: i + 1, total: picks.length });
         try {
-          const got = await CS.getObject(client, cfg.endpoint, pick.origKey);
-          const file = new File([got.blob], pick.name, {
-            type: got.contentType || got.blob.type || 'image/jpeg',
-            lastModified: baseTs + i
-          });
-          files.push(file);
+          const got = await CS.getObject(client, liveCfg.endpoint, origKey);
+          files.push(new File([got.blob], name, { type: got.contentType, lastModified: now + i }));
         } catch (err) {
-          console.warn('[s3] get failed for', pick.origKey, err);
-          errors.push({ name: pick.name, msg: CS.describeError(err) });
+          errors.push(name + ': ' + CS.describeError(err));
         }
-        done++;
+        if (here !== visit) return;   // closing the dialog cancels
       }
-      if (files.length === 0) {
-        const msg = errors.length
-          ? (errors[0].name + ': ' + errors[0].msg)
-          : 'GET returned no files';
-        setStatus('status.s3UploadFail', 'err', { msg });
-        return;
-      }
-      const added = await importFiles(files);
-      if (errors.length) {
-        const detail = errors.length === 1
-          ? errors[0].name + ': ' + errors[0].msg
-          : T('status.decodeFailMany', { n: errors.length });
-        setStatus(detail, 'err');
-      } else {
-        setStatus('status.s3LoadedRemote', null, { n: added });
-      }
-      closeModal();
     } catch (err) {
-      const msg = CS.describeError(err);
-      setStatus('status.s3UploadFail', 'err', { msg });
+      errors.push(CS.describeError(err));
     } finally {
-      el.loadSelected.disabled = false;
-      updateSelectedCount();
+      setBusy(false);
     }
+    if (!files.length) {
+      tell('s3.loadFail', { msg: errors[0] }, true);
+      return;
+    }
+    cloud.close();
+    setStatus('status.reading', 'busy');
+    const added = await importFiles(files);
+    if (errors.length) setStatus('status.s3LoadedSome', 'err', { n: added, bad: errors.length });
+    // Fewer than that: the import has said why.
+    else if (added === files.length) setStatus('status.s3Loaded', null, { n: added });
   });
 
   // ── Boot: rehydrate from localStorage; then check share-URL hash ──────
   const stored = loadFromStorage();
   if (stored) {
-    state.s3Config = stored;
     liveCfg = stored;
     writeForm(stored);
   } else {
@@ -4974,7 +4564,7 @@ function showUpdateBanner(waitingSw) {
   // Repaint the setup guide on locale flip so a mid-modal language toggle
   // doesn't strand the user on a stale-language walkthrough.
   if (window.I18N && typeof window.I18N.onChange === 'function') {
-    window.I18N.onChange(() => renderGuide(formCfg.provider));
+    window.I18N.onChange(() => { renderGuide(formCfg.provider); paintFoot(); });
   }
   applyHashS3IfPresent();
 })();
