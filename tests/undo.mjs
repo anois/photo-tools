@@ -204,6 +204,14 @@ async function gestures() {
     app.chooseFrame('none'); await pause(20);
     return !app.cfg().frameless || app.changesPhoto() ? 'no frame still has the dots' : null;
   });
+  await check('and keeps being without it while another frame is on', async () => {
+    app.lastLook(); await pause(20);
+    const before = JSON.stringify(app.cfg());
+    app.chooseFrame('torn'); await pause(20);
+    if (app.cfg().frameless) return 'the next frame has no paper either';
+    app.chooseFrame('halftone'); await pause(20);
+    return JSON.stringify(app.cfg()) === before ? null : 'the paper is back';
+  });
   await check('left and right move together until told otherwise', async () => {
     const sides = () => [app.cfg().paddingLeft, app.cfg().paddingRight].join();
     app.edits.reset(); app.chooseFrame('film-35'); await pause(20);
@@ -234,10 +242,12 @@ async function gestures() {
   await check('a caption above the photo takes the badge off, and back, in one step', async () => {
     app.chooseFrame('gallery-white'); app.badge('wordmark'); await pause(60);
     const state = () => [app.captionChosen(), app.cfg().topTemplate].join();
-    let up = '', down = '';
-    const wrong = await oneStep(() => { app.captionAt('top'); up = state(); })
-      || (app.toast().shown ? null : 'the badge went without a word')
-      || await oneStep(() => { app.badge('brand-only'); down = state(); });
+    let up = '', down = '', said = '';
+    const wrong = await oneStep(() => { app.captionAt('top'); up = state(); said = app.sideNote(); })
+      || (said ? null : 'the badge went without a word')
+      || (app.captionAt('top'), await pause(60), null)
+      || await oneStep(() => { app.badge('brand-only'); down = state(); said = app.badgeNote(); })
+      || (said ? null : 'the caption went without a word');
     return wrong || (up === 'top,none' && down === 'bottom,brand-only' ? null : up + ' ' + down);
   });
   await check('the position says when the photo leaves no room', async () => {
@@ -269,6 +279,43 @@ async function gestures() {
     app.resetField(FIELDS.place);
     if (place() !== ',' || app.fieldState(FIELDS.place)) wrong.push('its button leaves ' + place());
     return wrong.join();
+  });
+  await check('filling in a field shows it, in one step', async () => {
+    app.openPage('caption');
+    for (const [sel, text] of [[FIELDS.lens, 'Summicron 35'], [FIELDS.place, '39.9042, 116.4074']]) {
+      const name = app.fieldName(sel);
+      if (app.fields().includes(name)) return name + ' is on from the start';
+      const type = async () => { app.focus(sel); for (const n of [2, 0]) { app.input(sel, text.slice(0, text.length - n)); await pause(5); } app.leave(sel); };
+      const wrong = await oneStep(type);
+      if (wrong) return `${name}: ${wrong}`;
+      await type();
+      if (!app.fields().includes(name)) return name + ' is still off';
+      if (app.fieldNote(sel)) return `${name}: "${app.fieldNote(sel)}"`;
+      app.toggleField(sel);
+      app.input(sel, text.slice(0, -1));
+      if (app.fields().includes(name)) return name + ' cannot be switched off';
+      await pause(60);
+    }
+    return null;
+  });
+  await check('a caption style brings the fields it is about, but not the place', async () => {
+    app.readInfo(() => ['QUICK', 0]);
+    app.openPage('caption');
+    const own = () => app.fields().filter((k) => ['date', 'lens', 'gps'].includes(k)).join();
+    app.input(FIELDS.make, 'LEICA'); await pause(60);
+    const wrong = await oneStep(() => app.chooseTemplate('date-lens'));
+    if (wrong) return wrong;
+    app.chooseTemplate('date-lens');
+    if (own() !== 'lens,date') return 'date-lens has ' + own();
+    await pause(400); await app.settled();
+    if (!app.styleNote()) return 'nothing to show, and nothing said';
+    app.input(FIELDS.lens, 'Summicron 35'); await pause(400); await app.settled();
+    if (app.styleNote()) return 'it still says so with a lens';
+    app.toggleField(FIELDS.lens); app.toggleField(FIELDS.date);
+    app.chooseTemplate('headline');
+    if (own() !== 'date') return 'headline has ' + own();
+    app.chooseTemplate('slate');
+    return own() === 'date' ? null : 'slate has ' + own();
   });
   await check('an empty field shows and uses what the file says', async () => {
     app.readInfo(() => ['QUICK', 0]);
@@ -321,6 +368,27 @@ async function gestures() {
     app.cropReset(); await pause(60);
     return !crop || app.cfg().crop || app.cfg().rotation ? 'a reset leaves something' : null;
   });
+  await check('0 degrees gives back what was cut off, also on a later visit', async () => {
+    await app.importFiles([await picture()]); await count(2);
+    const angle = async (v) => { await drag(KNOBS.angle, [v / 2, v]); await pause(60); };
+    const whole = () => app.cfg().crop || app.cfg().rotation ? JSON.stringify([app.cfg().crop, app.cfg().rotation]) : null;
+    const wrong = [];
+    const visit = async (n) => { app.openPage('edit'); await app.shows(n); await app.openCrop(); await pause(60); };
+    await visit(1);
+    await angle(3); await visit(0); await visit(1);
+    if (!app.cfg().crop) return 'nothing was cut off';
+    await angle(0); if (whole()) wrong.push('another photo in between: ' + whole());
+    await angle(27); app.openPage('edit'); await pause(60); await app.openCrop(); await angle(0);
+    if (whole()) wrong.push('the page left: ' + whole());
+    await angle(5); app.cropReset(); await pause(60); await undo(); await angle(0);
+    if (whole()) wrong.push('a reset undone: ' + whole());
+    // A crop made at that angle is what counts from then on.
+    await angle(5); app.cropRatio('1:1'); await pause(60);
+    const made = app.cfg().crop;
+    await visit(0); await visit(1); await angle(0); await angle(5);
+    if (JSON.stringify(app.cfg().crop) !== JSON.stringify(made)) wrong.push('a crop at 5 degrees changed');
+    return wrong.join();
+  });
   await check('four turns end where they began', async () => {
     await app.openCrop();
     app.cropRatio('4:3'); await drag(KNOBS.angle, [7.5]); await pause(60);
@@ -366,6 +434,19 @@ async function gestures() {
     if (new Set(app.stickers()).size !== 1) return 'it is not the same everywhere';
     await undo();
     return app.stickers().join() === before ? null : 'one undo was not enough';
+  });
+  await check('a saved look puts its sticker on every photo, in one step', async () => {
+    await app.importFiles([await jpeg('second', 300, 200)]); await count(2);
+    app.openPage('stickers');
+    await app.sticker(120, 60); await pause(60);
+    app.saveLook('with a sticker'); await pause(60);
+    await app.sticker(60, 60); await pause(60);
+    const before = JSON.stringify(app.everything()), other = app.stickers()[0];
+    app.savedLook(); await pause(60); await app.settled();
+    app.deleteLook();
+    if (new Set(app.stickers()).size !== 1 || app.stickers()[0] === other) return 'the photos have different ones';
+    await undo();
+    return JSON.stringify(app.everything()) === before ? null : 'one undo was not enough';
   });
   await check('undoing the import ends the cropping', async () => {
     await app.openCrop();

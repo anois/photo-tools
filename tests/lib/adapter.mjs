@@ -27,14 +27,14 @@ export const SELECTORS = {
 
 // Controls the suites use by hand, by meaning.
 export const KNOBS = { margin: '#padding', blur: '#shadow-blur', angle: '#crop-angle', sealSize: '#seal-size' };
-export const FIELDS = { make: '#exif-make', model: '#exif-model', place: '#exif-gps' };
+export const FIELDS = { make: '#exif-make', model: '#exif-model', lens: '#exif-lensModel', date: '#exif-dateTimeOriginal', place: '#exif-gps' };
 
 // Where things are, for the layout suite.
 export const PLACES = {
   stage: '#canvas-pane', photo: '#preview-canvas', label: '#stage-label', topBar: '.topbar', roll: '.pane-rail', panel: '#panel', body: '#panel-body',
   tabs: '#panel-tabs', size: '#panel-size', looksSize: '#looks-size', looksHead: '#looks-title', close: '.panel-head:not([hidden]) .panel-close', foot: '.panel-foot button', actions: '.panel-actions button',
   ratio: '#ratio-custom', field: '.field-row', fieldReset: '.is-typed .field-reset',
-  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok',
+  cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
   sealGrip: { size: '#seal-box > :not([hidden], [data-grip=turn])', turn: '#seal-box > [data-grip=turn]' },
   sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
@@ -236,11 +236,18 @@ export function adapt(win) {
     captionAt: (side) => press(`#caption-side [data-val="${side}"]`),
     captionChosen: () => $('#caption-side .active').dataset.val,
     sideNote: () => { const note = $('#caption-side-note'); return note.hidden ? '' : note.textContent; },
+    badgeNote: () => { const note = $('#top-template-note'); return note.hidden ? '' : note.textContent; },
+    styleNote: () => { const note = $('#template-compat-hint'); return note.hidden ? '' : note.textContent; },
+    // Which fields the caption shows, and the switches for them.
+    fields: () => [...win.document.querySelectorAll('.field-row')].map((r) => r.querySelector('[type=checkbox]')).filter((b) => b.checked).map((b) => b.dataset.key),
+    fieldName: (sel) => at(sel).closest(PLACES.field).querySelector('[type=checkbox]').dataset.key,
+    toggleField: (sel) => at(sel).closest(PLACES.field).querySelector('[type=checkbox]').click(),
     canBeAbove: () => !$('#caption-side [data-val="top"]').disabled,
     badge: (name) => press(`#top-template-seg [data-val="${name}"]`),
     // Leaves the field, as a press elsewhere would.
     leave: (sel) => fire(at(sel), 'Event', 'change'),
     fieldState: (sel) => { const row = at(sel).closest(PLACES.field); return [at(sel).value, row.classList.contains('is-typed') && 'typed', row.classList.contains('is-wrong') && 'wrong'].filter(Boolean).join(' '); },
+    fieldNote: (sel) => { const note = at(sel).closest(PLACES.field).querySelector('.field-detected'); return note.hidden ? '' : note.textContent; },
     resetField: (sel) => at(sel).closest(PLACES.field).querySelector('.field-reset').click(),
     templates: () => [...win.document.querySelectorAll('#template-strip [data-val]')].filter((b) => !b.hidden).map((b) => b.dataset.val),
     chooseTemplate: (name) => press(SELECTORS.template(name)),
@@ -344,6 +351,7 @@ export function adapt(win) {
     set: (key, value) => { self.cfg()[key] = value; app('requestRender()'); },
     lookName: () => app('activeLook()')?.label || null,
     saveLook(name) { win.prompt = () => name; press('#look-save-btn'); },
+    savedLook: () => press('#look-user-list .look-user-row-use'),   // the first
     deleteLook: () => press('#look-user-list .look-user-row-action.is-danger'),
     remove: (n) => app('removeFile')(n),
     beginStep: () => app('HISTORY').begin(),

@@ -164,6 +164,7 @@ const els = {
   quality: document.getElementById('quality'),
   captionSide: document.getElementById('caption-side'),
   captionSideNote: document.getElementById('caption-side-note'),
+  topTemplateNote: document.getElementById('top-template-note'),
   topTemplateSeg: document.getElementById('top-template-seg'),
   captionNoneNote: document.getElementById('caption-none-note'),
   lookToOthersBtn: document.getElementById('look-to-others'),
@@ -534,8 +535,7 @@ const crop = window.createStageCrop({
   drag: stageDrag,
   begin: () => HISTORY.begin(),
   changed: requestRender,
-  ratios: { token: ratioToken, saved: savedRatio, save: saveRatio },
-  say: (key) => setStatus(key, 'err')
+  ratios: { token: ratioToken, saved: savedRatio, save: saveRatio }
 });
 els.cropBtn.addEventListener('click', () => panel.show('crop'));
 document.getElementById('crop-done').addEventListener('click', () => panel.close());
@@ -1675,12 +1675,24 @@ const SAMPLE_INFO = {
   lensMake: 'Fujifilm', lensModel: 'XF35mmF1.4 R', date: '2026.05.01', author: '', gps: '39.9042°N · 116.4074°E', latitude: 39.9042, longitude: 116.4074
 };
 
+// Fields that are off at first and that a style is about. Choosing it with none
+// of them on switches them on, or its own content would be missing. Not the
+// place: nobody should show it by accident.
+const STYLE_FIELDS = { 'date-lens': ['date', 'lens'], headline: ['date', 'gps'] };
+function fieldsFor(template, fields) {
+  const own = STYLE_FIELDS[template] || [];
+  return own.some((k) => fields[k]) ? fields
+    : { ...fields, ...Object.fromEntries(own.filter((k) => k !== 'gps').map((k) => [k, true])) };
+}
+
+let isEmpty = () => false;   // was this found to have nothing to show?
 function paintTemplates(cfg) {
   setSegActive(els.templateStrip, cfg.template);
   els.templateStrip.querySelector('[data-val="passport"]').hidden = cfg.template !== 'passport';
   const tight = !!TIGHT_TEMPLATES[cfg.frame]?.includes(cfg.template);
-  els.templateHint.hidden = !tight;
-  els.templateHint.textContent = tight ? T('caption.compat.narrow') : '';
+  const text = isEmpty(cfg) ? T('caption.styleEmpty') : tight ? T('caption.compat.narrow') : '';
+  els.templateHint.hidden = !text;
+  els.templateHint.textContent = text;
 }
 const captionIn = (template) => async (canvas, f) => {
   const cfg = activeCfg();
@@ -1688,8 +1700,13 @@ const captionIn = (template) => async (canvas, f) => {
   const opts = { template, textStyle, logos: state.logos, fontFaceCss: state.fontFaceCss };
   const info = buildExifForFile(f);
   const known = Object.fromEntries(Object.entries(info).filter(([, value]) => value));
-  const drawn = hasMeaningfulExif(info) && await CR.renderCaption(canvas, { ...opts, normExif: info, showFields: cfg.showFields })
-    || await CR.renderCaption(canvas, { ...opts, normExif: { ...SAMPLE_INFO, ...known }, showFields: { ...cfg.showFields, brand: true, model: true, date: true, lens: true } });
+  const draw = (target, showFields) => hasMeaningfulExif(info) && CR.renderCaption(target, { ...opts, normExif: info, showFields });
+  if (f && template === cfg.template) {
+    const drawsNow = await draw(document.createElement('canvas'), cfg.showFields);
+    isEmpty = (c) => !drawsNow && c === cfg && c.template === template;
+    paintTemplates(activeCfg());
+  }
+  const drawn = await draw(canvas, fieldsFor(template, cfg.showFields)) || await CR.renderCaption(canvas, { ...opts, normExif: { ...SAMPLE_INFO, ...known }, showFields: { ...cfg.showFields, brand: true, model: true, date: true, lens: true } });
   els.templateStrip.querySelector(`[data-val="${template}"]`).dataset.text = textStyle;
   return drawn;
 };
@@ -1702,7 +1719,10 @@ els.templateStrip.append(...TEMPLATES.map((name) => {
   tile.addEventListener('click', () => {
     const cfg = activeCfg();
     cfg.template = name;
+    cfg.showFields = fieldsFor(name, cfg.showFields);
     paintTemplates(cfg);
+    paintInfo(cfg);
+    paintTiles();
     showChosen();
     requestRender();
   });
@@ -1722,7 +1742,8 @@ els.captionSide.addEventListener('click', (e) => {
     captionSide: side === 'photo' || side === 'bottom' ? null : side,
     ...(badgeOff && { topTemplate: 'none' })
   });
-  if (badgeOff) setStatus('status.badgeOff');
+  gaveWay = badgeOff ? { cfg, what: 'badge' } : null;
+  paintSideNote();
   paintTiles();
 });
 els.topTemplateSeg.addEventListener('click', (e) => {
@@ -1731,8 +1752,12 @@ els.topTemplateSeg.addEventListener('click', (e) => {
   if (!val || val === cfg.topTemplate) return;
   const captionDown = val !== 'none' && sideOf(cfg) === 'top';
   writeKnobs({ topTemplate: val, ...(captionDown && { captionSide: null }) });
-  if (captionDown) setStatus('status.captionDown');
+  gaveWay = captionDown ? { cfg, what: 'caption' } : null;
+  paintSideNote();
+  els.topTemplateNote.scrollIntoView({ block: 'nearest' });   // the last line of the page
 });
+// What the other of the two did, said below the control that was pressed.
+let gaveWay = null;
 const ONE_LINE = ['minimal-text', 'wordmark', 'date-lens'];
 // The caption goes elsewhere when the chosen side has too little room, and gets
 // close to the edge where it only just fits.
@@ -1742,11 +1767,15 @@ function paintSideNote() {
   const { caption, scale } = pictureOf && pictureOf === state.files[state.activeIdx] && layoutShown || {};
   const where = caption?.placement === 'overlay' ? 'photo' : caption?.placement;
   const isTight = cfg.captionSide && caption?.height < (ONE_LINE.includes(cfg.template) ? 56 : 100) * scale;
-  const text = where && where !== side ? T('caption.noRoom.' + side, { where: T('caption.where.' + where) })
+  const gone = gaveWay?.cfg === cfg && gaveWay.what;
+  const moved = where && where !== side ? T('caption.noRoom.' + side, { where: T('caption.where.' + where) })
     : isTight ? T('caption.tight')
     : R.FRAMES[cfg.frame].patternOnTop ? T('caption.patternOnTop') : '';
+  const text = [gone === 'badge' && side === 'top' && T('caption.badgeOff'), moved].filter(Boolean).join('\n');
   els.captionSideNote.hidden = !text;
   els.captionSideNote.textContent = text;
+  els.topTemplateNote.hidden = !(gone === 'caption' && side === 'bottom' && cfg.topTemplate !== 'none');
+  els.topTemplateNote.textContent = T('caption.captionDown');
 }
 
 // ─── Frames ─────────────────────────────────────────────────────────────
@@ -1762,10 +1791,11 @@ const frameMemory = new WeakMap();   // photo, or `state` without one → { fram
 
 const tileOfFrame = (frame) => FRAME_TILES.find((n) => R.FRAMES[n] === R.FRAMES[frame]);
 const memoryOwner = () => state.files[state.activeIdx] || state;
-const frameValues = (cfg) => Object.fromEntries(LOOK_KEYS.filter((k) => !KEPT_ON_FRAME_CHANGE.includes(k)).map((k) => [k, cfg[k]]));
-
 // A frame with `fx` makes a picture of its own from the photo, so it is a frame
-// also without paper around it.
+// also without paper around it, and that is one of its settings.
+const frameValues = (cfg) => Object.fromEntries(LOOK_KEYS
+  .filter((k) => !KEPT_ON_FRAME_CHANGE.includes(k) || k === 'frameless' && R.FRAMES[cfg.frame].fx).map((k) => [k, cfg[k]]));
+
 function activeTile(cfg) {
   return cfg.frameless && !R.FRAMES[cfg.frame].fx ? NO_FRAME : tileOfFrame(cfg.frame);
 }
@@ -1872,13 +1902,17 @@ function buildInfoRow(show, key, attrs = { type: 'text' }) {
   });
   function write(text) {
     f.wrong = false;
-    const typed = activeCfg().exifOverride;
+    const { exifOverride: typed, showFields } = activeCfg();
+    const has = () => (key === 'gps' ? 'latitude' : key) in typed;
+    const had = has();
     const place = key === 'gps' && R.parseGps(text);
     if (key === 'gps') {
       if (place) Object.assign(typed, { latitude: String(place.latitude), longitude: String(place.longitude) });
       else if (!text) { delete typed.latitude; delete typed.longitude; }
     } else if (text) typed[key] = text;
     else delete typed[key];
+    // Who fills in a field wants to see it.
+    if (has() && !had) showFields[show] = on.checked = true;
     paintInfoRow(f);
     if (key === 'gps' && text && !place) return;   // not a place yet
     requestRender();
@@ -1894,8 +1928,9 @@ function paintInfoRow({ key, field, back, note, row, detected, wrong }) {
   row.classList.toggle('is-typed', typed);
   row.classList.toggle('is-wrong', wrong);
   field.setAttribute('aria-invalid', wrong);
-  back.hidden = note.hidden = !typed;
-  note.textContent = wrong ? T('exif.badPlace') : detected ? T('exif.detected', { value: detected }) : T('exif.notFound');
+  back.hidden = !typed;
+  note.textContent = !typed ? '' : wrong ? T('exif.badPlace') : detected && T('exif.detected', { value: detected });
+  note.hidden = !note.textContent;
 }
 // What the photo's own settings say.
 function paintInfo(cfg) {
@@ -2364,6 +2399,7 @@ const HISTORY_NAMES = [
   ['radius', ['radiusOverride']],
   ['shadow', ['shadowBlur', 'shadowOffsetY', 'shadowOpacity']],
   ['caption', ['template', 'showFields', 'captionHeight', 'captionSide', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']],
+  ['exif', ['exifOverride', 'showFields']],   // filling in a field shows it
   ['knob', R.collectFrameCfgKeys()],
   ['frame', ['frameless', 'frame', ...R.collectFrameCfgKeys(), 'shadowBlur', 'shadowOffsetY', 'shadowOpacity', 'radiusOverride',
     'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'captionSide', 'captionForceOverlay', 'captionOverlayTextLift', 'topTemplate']]
@@ -3413,11 +3449,9 @@ function applyPresetByName(preset, look) {
   if (!applyPresetToCfg(preset, target)) return false;
   // draftCfg always tracks the latest applied look so future imports inherit.
   if (target !== state.draftCfg) applyPresetToCfg(preset, state.draftCfg);
+  // There is one sticker, the same on every photo.
+  if (preset.customLogo) applyCustomLogoEverywhere(target.customLogo);
   syncControlsFromCfg(target);
-  // customLogo lives outside syncControlsFromCfg's bg/shadow/showFields scope.
-  // applyPresetToCfg already migrated target.customLogo to v2, so the Seal
-  // panel just re-syncs from cfg (preview + blend + flip + opacity + Place CTA).
-  syncSignatureFromCfg(target);
   setLookActive({ ...look, baseline: captureLookBaseline(target) });
   requestRender();
   if (preset.customLogo) paintTiles();   // the seal shows in every tile

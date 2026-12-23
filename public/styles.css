@@ -7,6 +7,8 @@ html, body { margin: 0; padding: 0; height: 100%; overscroll-behavior: none; }
 html { overflow: hidden; }
 
 :root {
+  color-scheme: dark;   /* scroll bars, lists and the like of the browser */
+
   /* Tone */
   --bg-base: #0a0c0e;
   --bg-chrome: #141619;
@@ -45,12 +47,10 @@ html { overflow: hidden; }
   --wk-g0: #101113;
   --wk-g1: #17181b;
   --wk-g2: #1e2024;
-  --wk-g3: #26282d;
   --wk-line: rgba(240, 238, 230, 0.08);
   --wk-line-strong: rgba(240, 238, 230, 0.16);
   --wk-text: #e8e5dc;
   --wk-mute: #8f8b80;
-  --wk-dim: #5c594f;
   --wk-amber: #d4a574;
   --wk-amber-hi: #e8bd88;
   --wk-amber-dim: rgba(212, 165, 116, 0.32);
@@ -567,12 +567,16 @@ body[data-roll="off"] .rail-tools { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .is-settling :is(#crop-photo, .crop-frame) { transition: none; } }
 /* Thirds, while something moves */
 .crop-frame::before {
+  --c: rgba(255, 255, 255, 0.45);
   content: '';
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.45) 0 calc(50% + 0.5px), transparent 0) 50% 0 / 33.34% 100%,
-    linear-gradient(transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.45) 0 calc(50% + 0.5px), transparent 0) 0 50% / 100% 33.34%;
+    linear-gradient(var(--c) 0 0) 33.333% 0 / 1px 100%,
+    linear-gradient(var(--c) 0 0) 66.667% 0 / 1px 100%,
+    linear-gradient(var(--c) 0 0) 0 33.333% / 100% 1px,
+    linear-gradient(var(--c) 0 0) 0 66.667% / 100% 1px;
+  background-repeat: no-repeat;
   opacity: 0;
   transition: opacity 160ms;
 }
@@ -902,15 +906,17 @@ select:hover {
 input[type="text"]:focus,
 input[type="number"]:focus,
 select:focus {
-  border-color: var(--accent-line);
+  border-color: var(--wk-amber);
   /* Use longhand background-color so we don't reset the chevron's
      background-image / -position / -size / -repeat (set on `select` and
      `select:focus`). The shorthand `background:` resets all bg-* sub-
      properties to initial — including `background-repeat: repeat` —
-     which would tile the focused-state red chevron across the whole
-     select width as a wave of Vs. */
+     which would tile the chevron across the whole select. */
   background-color: var(--bg-base);
 }
+/* No arrows: they take the room of a digit. */
+input[type="number"] { appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 input::placeholder {
   color: var(--text-dim);
   font-style: italic;
@@ -929,7 +935,7 @@ select:hover {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23858a90' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1l4 4 4-4'/></svg>");
 }
 select:focus {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23e5493a' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1l4 4 4-4'/></svg>");
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23d4a574' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1l4 4 4-4'/></svg>");
 }
 
 /* Range slider */
@@ -1174,6 +1180,14 @@ input[type="range"]::-moz-range-thumb {
 .knob--color > [role="radiogroup"],
 .knob--stepper > [role="radiogroup"] { grid-area: 2 / 1 / auto / -1; }
 .knob--toggle .knob-switch { justify-self: end; }
+
+/* Too narrow for a slider between the two: it goes below its name. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .knob:has(> input[type="range"]) { grid-template: "name name" 22px "slider value" auto / minmax(0, 1fr) 44px; }
+  .knob:has(> input[type="range"]) > .knob-label { grid-area: name; align-self: end; }
+  .knob:has(> input[type="range"]) > input { grid-area: slider; }
+  .knob:has(> input[type="range"]) > .knob-value { grid-area: value; }
+}
 
 /* Up and down scrolls the panel, see guardSliders in ui/knobs.js. */
 .panel input[type="range"] { touch-action: pan-y; }
@@ -2154,12 +2168,14 @@ input[type="range"]::-moz-range-thumb {
   .lightbox-nav { width: 32px; height: 32px; }
 }
 
-/* ── Photo info: a switch and a value in one line ──────── */
+/* ── Photo info: a switch and a value in one line ────────
+   The names share a column as wide as the longest of them. */
+#info-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; }
 .field-row {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
+  grid-column: span 2;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: 8px;
   min-width: 0;
 }
 .field-on { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; cursor: pointer; }
@@ -2167,15 +2183,12 @@ input[type="range"]::-moz-range-thumb {
 .field-on input { flex: 0 0 auto; margin: 0; }
 .field-value { position: relative; min-width: 0; }
 .field-value :is(input, select) { width: 100%; height: 34px; min-height: 0; text-overflow: ellipsis; }
-.field-value input[type="number"] { appearance: textfield; }
-.field-value input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 /* What the file says reads like a value, what was typed stands out. */
 .field-value :is(input, select) { color: var(--wk-mute); }
 .field-value input::placeholder { color: var(--wk-mute); font-style: normal; }
 .is-typed .field-value :is(input, select) { color: var(--wk-amber-hi); padding-right: 40px; }
 .is-typed .field-value select { background-image: none; }
 .field-value option { color: var(--wk-text); background: var(--wk-g1); }
-.field-value :is(input, select):focus { border-color: var(--wk-amber); }
 .is-wrong .field-value input { border-color: var(--wk-warn); }
 /* In the field, so that its width stays the same while typing. */
 .field-reset {
@@ -2208,11 +2221,13 @@ input[type="range"]::-moz-range-thumb {
 .group-actions .btn { justify-content: center; min-width: 0; padding: 10px 6px; text-align: center; line-height: 1.3; }
 @media (hover: hover) and (pointer: fine) { .field-reset:hover { color: var(--wk-text); } }
 @media (orientation: portrait) and (min-width: 701px) {
-  #info-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+  #info-fields { grid-template-columns: repeat(2, max-content minmax(0, 1fr)); align-items: start; }
+  .field-row:nth-child(even) { padding-left: 16px; }
 }
 /* Too narrow for both in one line */
 @media (max-height: 500px) and (orientation: landscape) {
-  .field-row { grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; }
+  #info-fields, .field-row { grid-template-columns: minmax(0, 1fr); }
+  .field-row { grid-column: auto; padding-bottom: 6px; }
   .field-detected { grid-column: 1; }
 }
 
@@ -2467,6 +2482,8 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
 #aspect-seg { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 #top-template-seg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #caption-side { margin-bottom: 4px; }
+#caption-side-note { white-space: pre-line; }
+#top-template-note { scroll-margin-bottom: 10px; }
 #caption-side button { padding-inline: 2px; }
 #caption-side button:disabled { opacity: 0.4; cursor: default; }
 #collage-layout { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -2494,16 +2511,21 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
   align-content: center;
   min-height: 100%;
 }
-#crop-note { grid-area: note; margin: 0; line-height: 16px; }
+#crop-note, #crop-bad { grid-area: note; margin: 0; line-height: 16px; }
+#crop-bad { justify-self: center; }
 #crop-reset { grid-area: reset; }
-#crop-done { grid-area: done; }
+/* The main command here. Red is for the export beside it. */
+#crop-done { grid-area: done; color: #0a0a0a; background: var(--wk-amber); border-color: var(--wk-amber); font-weight: 600; }
+#crop-done:hover { background: var(--wk-amber-hi); border-color: var(--wk-amber-hi); }
 .crop-page .btn { justify-content: center; padding: 0 12px; white-space: nowrap; }
 .crop-chips, .crop-custom { grid-area: ratio; }
-.crop-chips[hidden], .crop-custom[hidden] { display: none; }
-.crop-custom { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; }
-.crop-custom input { flex: 1; width: 0; min-width: 0; max-width: 120px; text-align: center; }
-.crop-custom .btn { align-self: center; min-height: 36px; }
-.crop-angle-row { grid-area: angle; grid-template-columns: 44px minmax(0, 1fr) 52px 44px; }
+.crop-chips[hidden] { visibility: hidden; }   /* keeps its height, so nothing moves */
+.crop-custom[hidden] { display: none; }
+.crop-custom { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.crop-custom input { flex: 1; width: 0; min-width: 0; max-width: 120px; padding-inline: 4px; text-align: center; }
+.crop-custom .btn { min-width: 44px; min-height: 36px; }
+.crop-custom .crop-turn { flex: 0 0 44px; }
+.crop-angle-row { grid-area: angle; grid-template-columns: 44px auto minmax(0, 1fr) 44px 44px; column-gap: 4px; }
 .crop-turn {
   display: grid;
   place-items: center;
@@ -2527,24 +2549,31 @@ body:is([data-page="looks"], [data-page="export"], [data-page="crop"]) :is(.pane
   .crop-chips::-webkit-scrollbar { display: none; }
   .crop-page .crop-chips button { padding-inline: 0; white-space: nowrap; }
 }
+/* Below the stage there is room for one line above the rows. */
+@media (orientation: portrait), (max-width: 559px) {
+  #crop-bad:not([hidden]) + #crop-note { display: none; }
+}
 @media (orientation: portrait) and (min-width: 701px) {
   body[data-page="crop"] .workspace { grid-template-rows: minmax(0, 1fr) calc(130px + var(--safe-bottom)); }
   body[data-page="crop"] .panel-body { padding-block: 4px; }
 }
 @media (orientation: landscape) and (min-width: 560px) {
   .crop-page:not([hidden]) {
-    grid-template: "note note note note" auto "ratio ratio ratio ratio" auto "angle angle angle value" auto "left right reset done" auto / 44px 44px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template: "note note note note" auto "ratio ratio ratio ratio" auto "angle angle angle angle" auto "left right reset done" auto / 44px 44px minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
     min-height: 0;
   }
   /* The slider gets the width of the page, the turns stand beside the buttons. */
   .crop-angle-row { display: contents; }
-  #crop-angle { grid-area: angle; align-self: center; }
-  #crop-angle-val { grid-area: value; justify-self: end; }
+  #crop-angle-label { grid-area: angle; align-self: start; }
+  #crop-angle { grid-area: angle; height: 34px; margin: 16px 0 0; width: calc(100% - 52px); }
+  #crop-angle-val { grid-area: angle; align-self: end; justify-self: end; }
   #crop-left { grid-area: left; }
   #crop-right { grid-area: right; }
   .crop-chips { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .crop-page .crop-custom { min-height: 66px; }   /* as high as the two rows of chips: Done stays where it is */
+  /* Fields and message where the two rows of chips were */
+  .crop-custom { align-self: start; }
+  #crop-bad { grid-area: ratio; align-self: start; margin-top: calc(var(--field-h, 36px) + 6px); }
   .crop-page > .btn, .crop-page .crop-turn { min-height: 44px; }
 }
 /* The keyboard is open: the two rows need no more than before. */
@@ -2666,8 +2695,9 @@ body[data-typing="below"][data-page="crop"] .workspace { grid-template-rows: min
   .sticker-top > :is(.file-drop:has(#signature-preview-img:not([hidden])), .crop-btn) { flex: 0 0 60px; flex-direction: column; gap: 6px; height: 74px; }
   #signature-preview-img { flex: 1; width: 100%; max-width: none; }
   .sticker-top > .knob-card { order: 0; flex: 1 0 0; min-width: 0; display: grid; align-items: center; }
-  .sticker-top .knob { grid-template: "name value" 22px "slider value" auto / minmax(0, 1fr) 44px; }
-  .sticker-top .knob-label { align-self: end; }
+  .sticker-top .knob { grid-template: "name name" 22px "slider value" auto / minmax(0, 1fr) 44px; }
+  .sticker-top .knob-label { grid-area: name; align-self: end; }
+  .sticker-top .knob input { grid-area: slider; }
   .sticker-top .knob-value { grid-area: value; }
 }
 @media (orientation: portrait) and (min-width: 701px) {
@@ -2888,9 +2918,10 @@ body[data-nav="keys"] .file-drop:has(:focus-visible) {   /* its input cannot be 
   .field-value :is(input, select) { height: 44px; }
   .field-reset { width: 44px; }
   .is-typed .field-value :is(input, select) { padding-right: 44px; }
-  .crop-turn { height: 44px; }
-  .crop-custom { min-height: 50px; }
-  .crop-custom .btn { min-height: 44px; }
+  .crop-turn, #crop-angle { height: 44px; }
+  .crop-page { --field-h: 44px; }
+  .crop-custom .btn { min-height: var(--field-h); }
   .crop-frame { --grip: 44px; }
+  .crop-frame :is([data-side="t"], [data-side="b"], [data-side="l"], [data-side="r"]) { display: none; }   /* a finger there moves the photo */
   .stage-seal { --grip: 44px; }
 }

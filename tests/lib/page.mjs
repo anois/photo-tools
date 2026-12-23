@@ -168,8 +168,10 @@ globalThis.T = {
     const error = await app.renderActive(0.1).then(() => null, (e) => e.message);
     return { cfg, error };
   },
-  // Opens the app on a #p= link, as a recipient would.
+  // Opens the app on a #p= link, as a recipient would: with nothing stored, for
+  // example no sticker of an earlier case.
   async bootLink(code) {
+    localStorage.clear();
     const { frame, app } = await open(`/head/index.html?${Math.random()}#p=${code}`);
     const cfg = structuredClone(app.cfg());
     frame.remove();

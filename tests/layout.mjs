@@ -207,6 +207,8 @@ async function lab({ P, HIDDEN, insets }) {
       const i = box($(sel + ' .active')), r = box($(sel));
       return i.left >= r.left - 1 && i.right <= r.right + 1 ? '' : `${Math.round(i.left)} to ${Math.round(i.right)} in ${Math.round(r.left)} to ${Math.round(r.right)}`;
     },
+    // Below this a finger cannot reach every value.
+    shortSliders: () => [...document.querySelectorAll(P.sliders)].filter((e) => e.offsetWidth && e.offsetWidth < 130).map((e) => `${name(e)} ${e.offsetWidth}`).join(', '),
     // Without scrolling to them.
     offScreen: (sel) => [...document.querySelectorAll(sel)].filter((e) => {
       const b = box(e);
@@ -286,7 +288,9 @@ async function states(screen, controls, { page, check }) {
       const wide = await page.eval(`L.tooWide(${strict})`);
       check(`${state}: nothing is too wide in ${language}`, !wide, wide);
     }
-    const wrong = await page.eval(`L.unfold(); L.unusable(${touch})`);
+    const short = await page.eval(`L.unfold(); L.shortSliders()`);
+    check(`${state}: every slider is long enough to set`, !short, short);
+    const wrong = await page.eval(`L.unusable(${touch})`);
     check(`${state}: every control can be reached`, !wrong, wrong);
     for (const id of await page.eval('L.ids()')) seen.add(id);
   }
@@ -346,6 +350,23 @@ async function states(screen, controls, { page, check }) {
   await page.eval(`__app.openCrop().then(() => L.rest())`);
   const grips = await page.eval(`L.grips(${touch ? 21 : 11})`);
   check('every corner of the crop frame can be taken', !grips, grips);
+  const edges = await page.eval(`[...document.querySelectorAll('${P.cropEdges}')].filter((e) => e.offsetWidth).length`);
+  check('its edges are offered to a mouse only', edges === (touch ? 0 : 4), `${edges} edges`);
+  const unnamed = await page.eval(`L.offScreen('${P.angleLabel}')`);
+  check('the angle has its name beside it', !unnamed, unnamed);
+  const done = await page.eval(`L.box('${S.cropDone}').y`);
+  await page.eval(`__app.cropRatio('custom'); L.rest()`);
+  const moved = await page.eval(`L.box('${S.cropDone}').y`) - done;
+  check('Done stays where it is when a ratio is typed', Math.abs(moved) < 0.5, `moved by ${moved}`);
+  await page.eval(`__app.input('${P.cropWide}', '300'); __app.input('${P.cropHigh}', '1'); document.querySelector('${P.cropOk}').click(); L.rest()`);
+  for (const language of LANGUAGES) {
+    await page.eval(`__app.language('${language}'); L.rest()`);
+    const bad = await page.eval(`L.offScreen('${P.cropBad}, ${P.cropMain}') || L.tooWide(${strict})`);
+    check(`a ratio that is too long gets its answer beside it in ${language}`, !bad, bad);
+  }
+  await page.eval(`document.querySelector('${P.cropBack}').click(); L.rest()`);
+  const chips = await page.eval(`document.activeElement === document.querySelector('${P.cropCustom}') && !document.querySelector('${P.cropBad}').offsetWidth && !__app.cfg().crop`);
+  check('its Back shows the ratios again and changes nothing', chips);
   await page.eval(`__app.edits.collage(); __app.set('padding', 60); L.rest()`);
   const full = await page.eval(`L.offScreen('${P.cropMain}') || L.tooWide(${strict})`);
   check('the crop page has room for its note', !full, full);
@@ -698,6 +719,9 @@ async function cropMouse({ page, check, key }) {
   await key('k');
   await page.waitFor('__app.cropReady()');
   check('also when the next one comes at once', await page.eval('__app.shown()') === 0 && await cfg() !== kept);
+  await page.eval(`__app.cropRatio('custom'); L.rest()`);
+  await key('Escape');
+  check('Esc in the fields for a ratio goes back to the ratios', await page.eval(`__app.pageOpen() === 'crop' && document.activeElement === document.querySelector('${P.cropCustom}')`));
   await key('Escape');
   check('Esc leaves the page', await page.eval('__app.pageOpen()') === 'edit');
 }

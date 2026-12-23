@@ -96,7 +96,9 @@
           undo: '撤销、重做',
           export: '打开导出，再按一次导出这张',
           exportAll: '导出全部照片',
-          remove: '移除照片（焦点在照片列表时）',
+          arrowsKey: '方向键',
+          sticker: '移动贴纸，加 Shift 一次移动更多（先在贴纸页按 Tab 选中它）',
+          remove: '移除照片（焦点在照片列表时）；选中贴纸时移除贴纸',
           esc: '关闭当前打开的内容'
         }
       },
@@ -235,6 +237,9 @@
           left: '左侧放不下，现在在{where}。加大左边距即可',
           right: '右侧放不下，现在在{where}。加大右边距即可'
         },
+        badgeOff: '顶部标记已关闭，和水印在同一个位置',
+        captionDown: '水印已移到下方，和顶部标记在同一个位置',
+        styleEmpty: '没有可显示的内容，请在下面打开开关或填写',
         tight: '这一侧比较窄，文字会靠近边缘。加大这一侧的边距会好些',
         patternOnTop: '这个相框的上边有图案，水印不能放在上方',
         noneHere: '这个相框不显示水印',
@@ -400,8 +405,6 @@
         onlyOne: '仅有一张照片',
         appliedFrame: '已将相框设置应用到 {n} 张照片',
         appliedExif: '填写的拍摄信息已复制到 {n} 张照片',
-        badgeOff: '顶部标记已关闭，和水印在同一个位置',
-        captionDown: '水印已移到下方，和顶部标记在同一个位置',
         signatureLoaded: '贴纸已添加',
         sealRemoved: '已移除贴纸',
         signatureFail: '图片读取失败：{msg}',
@@ -535,7 +538,8 @@
         ok: '确定',
         left: '左转 90°',
         right: '右转 90°',
-        angle: '拉直',
+        angle: '角度',
+        back: '返回常用比例',
         collageNote: '拼贴：裁剪只用于第一张，旋转用于每一张'
       },
       changelog: {
@@ -623,7 +627,9 @@
           undo: 'Undo, redo',
           export: 'Open export; press again to export this photo',
           exportAll: 'Export all photos',
-          remove: 'Remove a photo, with the focus in the roll',
+          arrowsKey: 'Arrows',
+          sticker: 'Move the sticker, further with Shift (reach it with Tab on the Stickers page)',
+          remove: 'Remove a photo, with the focus in the roll, or the sticker, with the focus on it',
           esc: 'Close what is open'
         }
       },
@@ -761,6 +767,9 @@
           left: 'No room on the left, so it is {where}. A larger left margin helps',
           right: 'No room on the right, so it is {where}. A larger right margin helps'
         },
+        badgeOff: 'Top badge turned off; it shares this place',
+        captionDown: 'Caption moved below; the badge shares its place',
+        styleEmpty: 'This style has nothing to show now. Switch on a field below or fill it in',
         tight: 'This side is narrow, so the text is close to the edge. A larger margin there helps',
         patternOnTop: 'This frame has a pattern at the top, so the caption cannot go there',
         noneHere: 'This frame shows no caption',
@@ -926,8 +935,6 @@
         onlyOne: 'Only one photo loaded',
         appliedFrame: 'Applied frame settings to {n} photo(s)',
         appliedExif: 'The info you typed is copied to {n} photos',
-        badgeOff: 'Top badge turned off; it shares this place',
-        captionDown: 'Caption moved below; the badge shares its place',
         signatureLoaded: 'Sticker added',
         sealRemoved: 'Sticker removed',
         signatureFail: 'Could not read the image: {msg}',
@@ -1061,7 +1068,8 @@
         ok: 'OK',
         left: 'Turn left 90°',
         right: 'Turn right 90°',
-        angle: 'Straighten',
+        angle: 'Angle',
+        back: 'Back to the ratios',
         collageNote: 'Collage: the crop is for the first photo, the rotation for all'
       },
       changelog: {

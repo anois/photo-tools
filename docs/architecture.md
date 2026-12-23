@@ -73,11 +73,11 @@ Switching the active photo in the roll or with J/K re-syncs **all** controls to 
 
 ### Crop and rotation
 
-`cfg.rotation` is in degrees clockwise. `cfg.crop` is `null` or `{ x, y, w, h }` in 0–1, measured in `R.inscribedSafeArea(bitmap, rotation)`: the largest upright rectangle inside the rotated photo. Both are set on the stage by [`public/ui/stage-crop.js`](../public/ui/stage-crop.js), and both belong to one photo: looks and "Apply to all" leave them alone.
+`cfg.rotation` is in degrees clockwise. `cfg.crop` is `null` or `{ x, y, w, h }` in 0–1, measured in `R.inscribedSafeArea(bitmap, rotation)`: the largest upright rectangle inside the rotated photo. Both are set on the stage by [`public/ui/stage-crop.js`](../public/ui/stage-crop.js), and both belong to one photo: looks and "Apply to all" leave them alone. Straightening is always computed from the crop as it was before, which is kept per photo while the app is open, so 0° gives it back exactly.
 
 ### Sticker
 
-`cfg.customLogo` is `null` or `{ data, type, cx, cy, scale, rotation, flipH, blend, opacity }`: one SVG or PNG, drawn last. `cx` and `cy` are its middle and `scale` its width, all as fractions of the whole canvas, so it may also lie on the frame. There is one sticker for all photos: every change is written to each of them, to the draft and to `localStorage`. It is moved, sized and turned on the photo by [`public/ui/stage-seal.js`](../public/ui/stage-seal.js).
+`cfg.customLogo` is `null` or `{ data, type, cx, cy, scale, rotation, flipH, blend, opacity }`: one SVG or PNG, drawn last. `cx` and `cy` are its middle and `scale` its width, all as fractions of the whole canvas, so it may also lie on the frame. There is one sticker for all photos: every change, also a saved look that brings one, is written to each of them, to the draft and to `localStorage`. It is moved, sized and turned on the photo by [`public/ui/stage-seal.js`](../public/ui/stage-seal.js).
 
 ### LOOK_KEYS and presets
 
@@ -106,7 +106,7 @@ Two storage paths:
 
 Schema v:1 stays additive — new fields are introduced without bumping `v`. A field that an old preset or share-code doesn't carry takes the frame's default on apply. The version bumps only when an existing field's *meaning* changes.
 
-Applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports inherit, but does not mutate other already-loaded photos. The user propagates via "Apply frame to all" if needed.
+Applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports inherit, but does not mutate other already-loaded photos, except for a sticker the preset may hold. The user propagates via "Apply frame to all" if needed.
 
 `applyHashPresetIfPresent()` runs once after `loadBundle()` — decodes `#p=…`, applies it, then `history.replaceState`s the hash away so a refresh doesn't reapply.
 

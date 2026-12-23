@@ -327,6 +327,7 @@
             <button type="button" data-val="brand-only" role="radio" aria-checked="false" data-i18n="topTemplate.brandOnly">Brand</button>
             <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="topTemplate.wordmark">Large name</button>
           </div>
+          <p class="field-note" id="top-template-note" role="status" hidden></p>
         </section>
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-stickers" data-page="stickers" aria-labelledby="tab-stickers" hidden>
@@ -450,6 +451,7 @@
         </section>
       </section>
       <section class="panel-page crop-page" tabindex="-1" id="page-crop" data-page="crop" data-i18n-aria-label="frame.crop" hidden>
+        <p class="field-note" id="crop-bad" role="alert" data-i18n="frame.aspectCustomError" hidden></p>
         <p class="field-note" id="crop-note" data-i18n="crop.collageNote" hidden></p>
         <button type="button" class="btn" id="crop-reset" data-i18n="crop.reset">Reset</button>
         <div class="seg crop-chips" id="crop-chips" role="radiogroup" data-i18n-aria-label="frame.aspect">
@@ -463,17 +465,21 @@
           <button type="button" data-val="custom" role="radio" data-i18n="frame.aspectCustom">Custom</button>
         </div>
         <form class="crop-custom" id="crop-custom" novalidate hidden>
+          <button type="button" class="crop-turn" id="crop-custom-back" data-i18n-aria-label="crop.back" data-i18n-title="crop.back">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg>
+          </button>
           <input id="crop-w" type="number" min="0.1" max="100" step="any" inputmode="decimal" enterkeyhint="done" data-i18n-aria-label="frame.aspectCustomWidth">
           <span class="seg-sep" aria-hidden="true">:</span>
           <input id="crop-h" type="number" min="0.1" max="100" step="any" inputmode="decimal" enterkeyhint="done" data-i18n-aria-label="frame.aspectCustomHeight">
           <button type="submit" class="btn" id="crop-custom-ok" data-i18n="crop.ok">OK</button>
         </form>
-        <button type="button" class="btn btn-primary" id="crop-done" data-i18n="crop.done">Done</button>
+        <button type="button" class="btn" id="crop-done" data-i18n="crop.done">Done</button>
         <div class="knob crop-angle-row">
           <button type="button" class="crop-turn" id="crop-left" data-i18n-aria-label="crop.left" data-i18n-title="crop.left">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="11.5" width="11" height="8.5" rx="1"/><path d="M20 15a8.5 8.5 0 0 0-8.5-8.5H8M10.5 3.5l-3 3 3 3"/></svg>
           </button>
-          <input id="crop-angle" type="range" min="-44.5" max="44.5" step="0.5" value="0" data-i18n-aria-label="crop.angle">
+          <span class="knob-label" id="crop-angle-label" data-i18n="crop.angle">Angle</span>
+          <input id="crop-angle" type="range" min="-44.5" max="44.5" step="0.5" value="0" aria-labelledby="crop-angle-label">
           <button type="button" class="knob-value" id="crop-angle-val" data-i18n-title="frame.resetDefault">0°</button>
           <button type="button" class="crop-turn" id="crop-right" data-i18n-aria-label="crop.right" data-i18n-title="crop.right">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9.5" y="11.5" width="11" height="8.5" rx="1"/><path d="M4 15a8.5 8.5 0 0 1 8.5-8.5H16M13.5 3.5l3 3-3 3"/></svg>
@@ -568,6 +574,7 @@
       <dt><kbd>Ctrl Z</kbd><kbd>Shift Ctrl Z</kbd></dt><dd data-i18n="more.keys.undo">Undo, redo</dd>
       <dt><kbd>Ctrl E</kbd></dt><dd data-i18n="more.keys.export">Export; press again to export this photo</dd>
       <dt><kbd>Shift Ctrl E</kbd></dt><dd data-i18n="more.keys.exportAll">Export all photos</dd>
+      <dt><kbd data-i18n="more.keys.arrowsKey">Arrows</kbd></dt><dd data-i18n="more.keys.sticker">Move the sticker after Tab has reached it</dd>
       <dt><kbd>Delete</kbd></dt><dd data-i18n="more.keys.remove">Remove, with the focus in the roll</dd>
       <dt><kbd>Esc</kbd></dt><dd data-i18n="more.keys.esc">Close what is open</dd>
     </dl>

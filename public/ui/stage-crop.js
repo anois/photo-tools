@@ -35,11 +35,10 @@
   // begin(): what changes next is a step of its own; what changed is noted
   // changed(): cfg was written without a gesture
   // ratios: { token(w, h) or null, saved(), save(token) }, for a ratio of one's own
-  // say(key): shows a message
-  function createStageCrop({ photoOf, drag, begin, changed, ratios, say }) {
+  function createStageCrop({ photoOf, drag, begin, changed, ratios }) {
     const $ = (id) => document.getElementById(id);
     const root = $('stage-crop'), photo = $('crop-photo'), frame = $('crop-frame');
-    const chips = $('crop-chips'), fields = $('crop-custom'), wide = $('crop-w'), high = $('crop-h');
+    const chips = $('crop-chips'), fields = $('crop-custom'), wide = $('crop-w'), high = $('crop-h'), bad = $('crop-bad');
     const slider = $('crop-angle'), sliderValue = $('crop-angle-val');
     const customChip = chips.querySelector('[data-val="custom"]');
 
@@ -47,6 +46,7 @@
     let bitmap = null;       // null until it is decoded
     let live = null;         // { crop, angle } as shown
     let base = null;         // the same, before the angle was changed; see straighten()
+    const bases = new WeakMap();   // photo → { what was written: its base }
     let view = null;         // { k, x, y }: screen px per photo px, photo centre on the stage
     let lock = 'free';       // 'free', 'frame' or a ratio
     let gesture = null;      // { move(points), end() }
@@ -141,8 +141,8 @@
       flush();
       change();
       closeFields();
-      write();
       rebase();
+      write();
       fit(settle);
       changed();
       paintControls();
@@ -174,16 +174,20 @@
       // Unless this is what was written last, an undo or a reset was at work.
       if (live && now.angle === live.angle && Object.keys(FULL).every((k) => now.crop[k] === live.crop[k])) return;
       live = now;
-      base = { ...live };
+      // It may still be the result of straightening, from an earlier visit or
+      // brought back by an undo. Then 0° has to find the crop from before.
+      base = bases.get(entry)?.[written()] || { ...live };
       const a = area(), r = ratio();
       if (r && Math.abs(live.crop.w * a.w / (live.crop.h * a.h * r) - 1) > 0.005) lock = 'free';
     }
+    const written = () => JSON.stringify([entry.cfg.crop, entry.cfg.rotation]);
     function write() {
       const { crop: c, angle } = live, w = round(c.w), h = round(c.h);
       const whole = c.w >= 0.999 && c.h >= 0.999;
       live.crop = whole ? FULL : { x: round(Math.min(c.x, 1 - w)), y: round(Math.min(c.y, 1 - h)), w, h };
       entry.cfg.crop = whole ? null : { ...live.crop };
       entry.cfg.rotation = angle;
+      bases.set(entry, { ...bases.get(entry), [written()]: base });
     }
 
     // ─── Gestures ────────────────────────────────────────────────────────
@@ -308,19 +312,28 @@
     }
     function closeFields() {
       chips.hidden = false;
-      fields.hidden = true;
+      fields.hidden = bad.hidden = true;
+    }
+    // What had the focus is gone.
+    function backToChips() {
+      closeFields();
+      customChip.focus();
     }
     fields.addEventListener('submit', (e) => {
       e.preventDefault();
       const token = ratios.token(wide.value, high.value);
-      if (!token) { say('frame.aspectCustomError'); return; }
+      bad.hidden = !!token;
+      if (!token) return;
       ratios.save(token);
       setRatio(token);
+      backToChips();
     });
+    fields.addEventListener('input', () => { bad.hidden = true; });
+    $('crop-custom-back').addEventListener('click', backToChips);
     fields.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      closeFields();
+      backToChips();
     });
 
     const isOwn = (token) => token !== 'free' && !chips.querySelector(`[data-val="${token}"]`);

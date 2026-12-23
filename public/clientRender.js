@@ -599,7 +599,7 @@
     return built.layout;
   }
 
-  const CAPTION_MAX_EDGE = 320;
+  const CAPTION_MAX_EDGE = 320, CAPTION_MAX_RATIO = 22;
   // Only the text of a caption, small and cut to what it covers. False when it
   // is empty.
   // It is drawn as an image and not put into the page: every template brings a
@@ -624,12 +624,21 @@
       if (y > bottom) bottom = y;
     }
     if (right < 0) return false;
-    const w = right - left + 1, h = bottom - top + 1, k = Math.min(1, CAPTION_MAX_EDGE / w);
+    // A long line is cut, or its letters would be too small to read.
+    const whole = right - left + 1, h = bottom - top + 1, w = Math.min(whole, h * CAPTION_MAX_RATIO), k = Math.min(1, CAPTION_MAX_EDGE / w);
     canvas.width = Math.ceil(w * k);
     canvas.height = Math.ceil(h * k);
     const out = canvas.getContext('2d');
     out.imageSmoothingQuality = 'high';
     out.drawImage(sheet, left, top, w, h, 0, 0, w * k, h * k);
+    if (w < whole) {   // fades out where it goes on
+      const fade = out.createLinearGradient(canvas.width * 0.85, 0, canvas.width, 0);
+      fade.addColorStop(0, 'transparent');
+      fade.addColorStop(1, '#000');
+      out.globalCompositeOperation = 'destination-out';
+      out.fillStyle = fade;
+      out.fillRect(0, 0, canvas.width, canvas.height);
+    }
     return true;
   }
 
