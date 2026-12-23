@@ -1,16 +1,11 @@
-/* photo-tools — minimal i18n.
+/* photo-tools — every text a person can see, in zh-CN and en.
  *
- * - Two locales: zh-CN (default for the original UI) + en.
- * - Static UI text lives in dictionaries below, addressed by dotted keys.
- * - HTML elements declare their key via data-i18n / data-i18n-placeholder /
- *   data-i18n-aria-label / data-i18n-title; applyDom() walks `root` and
- *   writes the active-locale string into the right slot.
- * - Dynamic strings (status messages, EXIF warning, defaults readout) call
- *   I18N.t(key, vars). vars get spliced into {placeholders}.
- * - On setLocale() we re-applyDom and dispatch 'i18nchange' so live readouts
- *   (currently-rendered status, '默认' chips, modal stage label) can refresh.
+ * Markup names its text with data-i18n, data-i18n-aria-label or data-i18n-title,
+ * code asks for it with I18N.t(key, vars). setLocale() fills the markup in again
+ * and tells everyone registered with onChange().
  *
- * Locale persists to localStorage; first visit auto-detects from navigator.
+ * The first visit follows the browser's language; a choice is kept in localStorage.
+ * npm run test:e2e checks that every key in use exists in both languages.
  */
 (function () {
   'use strict';
@@ -48,11 +43,8 @@
           many: '{what}（{n} 张）'
         }
       },
-      topbar: { import: '导入' },
+      topbar: { import: '导入', importTitle: '导入照片' },
       lang: { label: '语言' },
-      lookbar: {
-        look: '风格',
-      },
       look: {
         title: '风格',
         only: '只改这张',
@@ -60,16 +52,17 @@
         userHead: '我的风格',
         userEmpty: '还没有。调好以后按「保存当前风格」。',
         save: '保存当前风格',
+        namePrompt: '给这个风格起个名字',
+        defaultName: '风格 {ts}',
         share: '复制分享链接',
         shareTitle: '把当前风格变成一条链接，可以发给别人',
         paste: '粘贴分享链接',
         pasteTitle: '从剪贴板贴入分享链接或分享码',
         pastePrompt: '把分享链接 / 分享码粘进来',
-        pastedLabel: '来自分享码',
+        pastedLabel: '分享来的风格',
+        toOthers: '用到其他全部照片',
+        toOthersTitle: '把这张照片的风格复制到其他全部照片，单独改过的先跳过；拍摄信息和裁剪不变',
         delete: '删除'
-      },
-      picker: {
-        frame: '相框',
       },
       panel: {
         title: '编辑面板',
@@ -83,7 +76,10 @@
         peekTitle: '按住看原图',
         before: '修改前',
         beforeTitle: '按住看修改前',
+        beforeHelp: '按住看修改前，双击把现在的样子记为修改前',
         tryValues: '试几档',
+        tryHelp: '把刚调过的滑块分成 4 档，并排比较',
+        tryHint: '点一条采用，再按「试几档」退出',
         leaving: '再按一次返回会离开，照片不会保留'
       },
       more: {
@@ -91,7 +87,7 @@
         shortcuts: '快捷键',
         keys: {
           import: '导入照片',
-          photos: '上一张、下一张（方向键也可以）',
+          photos: '下一张、上一张（方向键也可以）',
           tabs: '四个标签页',
           wheelKey: '滚轮',
           wheel: '放大照片，再拖动查看，双击还原',
@@ -107,17 +103,6 @@
           esc: '关闭当前打开的内容'
         }
       },
-      workshop: {
-        proof: {
-          btn: '按住看修改前，双击把现在的样子记为修改前'
-        },
-        strip: {
-          btn: '把刚调过的滑块分成 4 档，并排比较',
-          hint: '点一条采用，再按「试几档」退出'
-        },
-        resetAll: '重置这张',
-        resetAllTitle: '这张照片回到当前相框的默认样子（贴纸和背景图片不变）',
-      },
       topTemplate: {
         title: '顶部标记',
         none: '不显示',
@@ -125,10 +110,8 @@
         brandOnly: '品牌',
         wordmark: '大字品牌名'
       },
-      source: {
-        importTitle: '导入照片',
-      },
       frame: {
+        title: '相框',
         crop: '裁剪',
         aspect: '比例',
         aspectCustom: '自定义',
@@ -151,11 +134,9 @@
         customBg: '背景图片',
         customBgHint: 'JPEG / PNG / HEIC，模糊后垫在照片下面',
         customBgClear: '移除',
-        presetSavePrompt: '给这个风格起个名字',
-        presetDefaultName: '风格 {ts}',
-        tornJitter: '撕扯深度',
-        tornStep: '撕扯密度',
-        tornEdgeOpacity: '暗边强度',
+        tornJitter: '撕边深度',
+        tornStep: '撕边疏密',
+        tornEdgeOpacity: '边缘深浅',
         filmMfAge: '复古程度',
         blur: '模糊',
         brightness: '亮度',
@@ -163,31 +144,31 @@
         bgDarken: '压暗',
         bgGrain: '颗粒',
         galMatWidth: '衬纸宽度',
-        galLineSpacing: '双线间距',
+        galLineSpacing: '两条线的间距',
         galLineWeight: '线条粗细',
         galLineColor: '线条颜色',
-        galColor: { ink: '墨色', charcoal: '炭灰', warm: '暖棕' },
-        f35Sprocket: '齿孔密度',
-        f35Grain: '颗粒强度',
-        f35EdgePrint: '胶片边印',
-        f35FrameNo: '帧号样式',
-        f35FrameNoOpt: { 'xx': '匿名 XX', '1-36': '半帧 24A', 'a-z': '字母 A–Z' },
+        galColor: { ink: '墨色', charcoal: '炭灰', warm: '棕色' },
+        f35Sprocket: '片孔疏密',
+        f35Grain: '边框颗粒',
+        f35EdgePrint: '边缘文字',
+        f35FrameNo: '张数编号',
+        f35FrameNoOpt: { 'xx': 'XX', '1-36': '数字 24A', 'a-z': '字母 A–Z' },
         instaxSlab: '底部留白',
-        instaxTint: '相纸色调',
-        instaxTintOpt: { pure: '纯白', cream: '奶油', aged: '陈旧' },
-        instaxStamp: '日期戳',
-        instaxRainbow: '彩虹标',
-        slideMountColor: '卡纸色',
-        slideMountColorOpt: { cream: '奶油', leather: '皮革棕', black: '档案黑' },
-        slideOuterRing: '外框色',
+        instaxTint: '相纸颜色',
+        instaxTintOpt: { pure: '纯白', cream: '奶油', aged: '旧纸' },
+        instaxStamp: '日期',
+        instaxRainbow: '彩虹条',
+        slideMountColor: '卡纸颜色',
+        slideMountColorOpt: { cream: '奶油', leather: '棕色', black: '黑色' },
+        slideOuterRing: '外框颜色',
         slideOuterRingOpt: { wine: '酒红', brass: '黄铜', charcoal: '炭黑' },
-        slidePebble: '颗粒密度',
-        slideBevel: '凹陷深度',
-        htInk: '油墨色',
-        htPaper: '纸色',
-        htCell: '网点密度',
-        htPx: '颗粒粗细',
-        htAngle: '网线角度',
+        slidePebble: '纹理疏密',
+        slideBevel: '照片凹进深度',
+        htInk: '油墨颜色',
+        htPaper: '纸张颜色',
+        htCell: '网点间距',
+        htPx: '颗粒大小',
+        htAngle: '网点角度',
         htTone: '明暗',
         htShape: '网点形状',
         htShapeOpt: { cross: '十字线', round: '圆点', line: '线条', diamond: '菱形' },
@@ -197,8 +178,6 @@
         paperMargin: '带纸边',
         toggleOn: '开',
         toggleOff: '关',
-        // 1.12.1 darkroom discipline — untouched knobs stay quiet: the
-        // readout shows a dim em-dash instead of the word "默认".
         defaultReadout: '—',
         resetDefault: '恢复默认',
         radius: '圆角',
@@ -207,8 +186,8 @@
         shadowBlur: '模糊',
         shadowOffset: '下移',
         shadowOpacity: '浓度',
-        applyAll: '用到其他全部照片',
-        applyAllTitle: '把这张照片的风格复制到其他全部照片，单独改过的先跳过；拍摄信息和裁剪不变',
+        resetPhoto: '重置这张',
+        resetPhotoTitle: '这张照片回到当前相框的默认样子（贴纸和背景图片不变）',
         styles: {
           'frosted-noir': '暗调毛玻璃',
           'gallery-white': '白衬画廊',
@@ -222,12 +201,12 @@
       },
       preset: {
         factory: {
-          frostedNoirStack: '夜色毛玻璃',
+          frostedNoirStack: '暗调毛玻璃',
           tornPaperStack:   '撕纸',
-          film35Stack:      '35mm 胶卷',
+          film35Stack:      '35mm 胶片',
           filmMfPrint:      '银盐印品',
           slideMountPrint:  '幻灯片',
-          risoHalftone:     '半调波点'
+          risoHalftone:     '半调网屏'
         }
       },
       caption: {
@@ -281,18 +260,18 @@
       },
       exif: {
         warn: '这个文件里没有拍摄信息，微信等平台会把它去掉。可以在下面自己填，或改用原图。',
-        detected: '识别到：{value}',
-        notFound: '未识别到',
-        useDetected: '恢复识别值',
+        detected: '照片里是 {value}',
+        notFound: '照片里没有',
+        useDetected: '改回照片里的',
         badPlace: '请输入纬度和经度，例如 39.9042, 116.4074',
         flashAuto: '自动：{value}',
         flashFired: '已闪光',
         flashOff: '未闪光',
-        resetAuto: '恢复识别值',
-        applyAll: '复制到其他照片',
-        applyAllTitle: '把自己填写的拍摄信息复制到其他全部照片',
+        resetAuto: '全部改回照片里的',
+        toOthers: '复制到其他照片',
+        toOthersTitle: '把自己填写的拍摄信息复制到其他全部照片',
         copyRaw: '复制原始拍摄信息',
-        copyRawTitle: '把这张照片里的全部拍摄信息复制到剪贴板'
+        copyRawTitle: '把文件里关于这张照片的全部信息复制到剪贴板'
       },
       stickers: {
         add: '添加图片',
@@ -341,27 +320,26 @@
         all: '导出全部 ({n})',
         openTitle: '导出（⌘E）',
         exportCurrent: '导出',
-        modalTitle: '导出中…',
-        modalDoneTitle: '已完成',
-        modalDoneWithErrors: '完成 · 有错误',
-        stageRender: '渲染中',
-        stagePack: '打包 ZIP…',
+        modalTitle: '正在导出',
+        modalDoneTitle: '导出完成',
+        modalDoneWithErrors: '导出完成，有照片失败',
+        stageRender: '正在处理照片',
+        stagePack: '正在打包',
         stageDone: '完成',
-        currentPack: '生成压缩包',
+        currentPack: '正在生成 ZIP',
         currentDone: '已下载 ZIP',
         currentEmpty: '—',
-        close: '关闭',
         metadata: {
-          head: '照片信息',
+          head: '拍摄信息',
           keep: '全部保留',
-          noGps: '去掉位置',
+          noGps: '去掉地点',
           none: '全部去掉',
-          notice: '照片信息里带有拍摄位置，可在导出页里去掉。',
+          notice: '导出的文件里写有拍摄地点，可以在导出页里去掉。',
           help: {
-            keep: 'JPEG 会带上相机、镜头、时间和拍摄位置。',
-            noGps: 'JPEG 会带上相机、镜头和时间，不带拍摄位置。',
+            keep: 'JPEG 会带上相机、镜头、时间和拍摄地点。',
+            noGps: 'JPEG 会带上相机、镜头和时间，不带拍摄地点。',
             none: '文件里不写任何拍摄信息。画面上的文字不受影响。',
-            png: 'PNG 文件里不带照片信息。画面上的文字不受影响。'
+            png: 'PNG 文件里不带拍摄信息。画面上的文字不受影响。'
           }
         }
       },
@@ -373,8 +351,8 @@
         goPart: '分享 / 存第 {from}–{to} 张（共 {n} 张）',
         download: '下载文件',
         downloadZip: '下载 ZIP',
-        location: '照片信息里带有拍摄位置。',
-        stripLocation: '去掉位置',
+        location: '文件里写有拍摄地点。',
+        stripLocation: '去掉地点',
         note: '这个浏览器没能分享。照片还在，可以改用下载。',
         failed: '{n} 张没有导出：'
       },
@@ -384,14 +362,14 @@
         emptyTitle: '添加照片',
         emptySub: '点这里选择照片',
         emptySubDrop: '点这里选择，或把照片拖进来',
-        rendering: '渲染中'
+        rendering: '处理中'
       },
       rail: {
         more: '更多操作',
         ariaList: '已导入照片',
         ariaPane: '照片列表',
         photos: '{n} 张照片',
-        thisPhoto: '“这张”是 {name}',
+        thisPhoto: '「这张」是 {name}',
         selected: '已选 {n}',
         endSelection: '取消选择',
         select: '选择多张',
@@ -405,37 +383,37 @@
       status: {
         proofRepinned: '「修改前」已换成现在的样子',
         notAPhoto: '只能添加 JPEG、PNG 和 HEIC 照片',
-        loadingAssets: '加载资源中…',
-        bundleFail: '资源加载失败：{msg}',
-        previewFail: '预览失败：{msg}',
-        exifFail: 'EXIF 解析失败：{msg}',
-        reading: '读取中…',
-        decodeFailMany: '{n} 张图片无法解码（已跳过）',
-        decodeHeicFail: 'HEIC 解码失败（文件可能已损坏）',
-        decodeUnsupported: '不支持的格式 {mime}',
-        decodeBroken: '图片无法解码（文件可能已损坏）',
-        heicDecoding: '解码 HEIC ({n} 张)…',
-        noPhoto: '尚未载入照片',
-        exifLoading: 'EXIF 仍在加载…',
-        copiedRaw: '已复制原始 EXIF（{n} 个键）到剪贴板',
-        copiedRawFallback: '已复制原始 EXIF（备用方式）',
-        onlyOne: '仅有一张照片',
+        loadingAssets: '正在加载…',
+        bundleFail: '没有加载完，请刷新页面再试',
+        previewFail: '照片没有画出来：{msg}',
+        exifFail: '拍摄信息读取失败',
+        reading: '正在读取照片…',
+        decodeFailMany: '{n} 张照片打不开，已跳过',
+        decodeHeicFail: 'HEIC 照片打不开，文件可能已损坏',
+        decodeUnsupported: '不支持 {mime} 格式',
+        decodeBroken: '打不开，文件可能已损坏',
+        heicDecoding: '正在转换 {n} 张 HEIC 照片…',
+        noPhoto: '还没有照片',
+        exifLoading: '拍摄信息还在读取，请稍后再试',
+        copiedRaw: '原始拍摄信息已复制，共 {n} 项',
+        copyFail: '复制失败，浏览器不允许使用剪贴板',
+        onlyOne: '只有一张照片',
         appliedFrame: '风格已复制到 {n} 张照片',
         appliedFrameSome: '复制到 {n} 张，跳过 {skipped} 张单独改过的',
         appliedFrameNone: '没有复制：其他 {skipped} 张都单独改过',
         appliedExif: '填写的拍摄信息已复制到 {n} 张照片',
         signatureLoaded: '贴纸已添加',
-        sealRemoved: '已移除贴纸',
+        sealRemoved: '贴纸已移除',
         signatureFail: '图片读取失败：{msg}',
         signatureTooBig: '图片太大（{mb} MB），上限 2 MB',
-        customBgLoaded: '背景图已加载',
-        customBgRemoved: '已移除背景图',
-        customBgFail: '背景图读取失败：{msg}',
-        customBgTooBig: '背景图过大（{mb} MB），上限 32 MB',
-        customBgCompressing: '压缩背景图…',
-        collagePartnerSet: '第 {n} 张照片已设置：{name}',
+        customBgLoaded: '背景图片已添加',
+        customBgRemoved: '背景图片已移除',
+        customBgFail: '背景图片读取失败：{msg}',
+        customBgTooBig: '背景图片太大（{mb} MB），上限 32 MB',
+        customBgCompressing: '正在处理背景图片…',
+        collagePartnerSet: '拼贴第 {n} 张已换成「{name}」',
         collagePartnerRemoved: '已从拼贴移除「{name}」',
-        collagePartnerFail: '拼贴照片读取失败：{msg}',
+        collagePartnerFail: '没有加进拼贴：{msg}',
         presetSaved: '已保存风格「{name}」',
         presetSaveFail: '没有保存：浏览器存储已满或被禁用。可以先删掉不用的风格，或移除贴纸再存。',
         photoReset: '这张照片已恢复默认',
@@ -443,54 +421,50 @@
         photosRemoved: '已移除 {n} 张照片',
         undone: '已撤销：{what}',
         redone: '已重做：{what}',
-        presetApplied: '已应用风格「{name}」',
+        presetApplied: '已套用风格「{name}」',
         presetAppliedAll: '风格「{name}」已用到全部 {n} 张照片',
         presetAppliedSome: '用到 {n} 张，跳过 {skipped} 张单独改过的',
         presetDeleted: '已删除风格「{name}」',
         presetBack: '风格「{name}」已恢复',
-        presetShareCopied: '分享链接已复制到剪贴板',
-        presetShareFail: '复制失败，请手动选取地址栏',
-        presetHashApplied: '已应用分享的风格',
+        presetShareCopied: '分享链接已复制',
+        presetHashApplied: '已套用分享来的风格',
         presetHashBad: '分享链接无效',
         presetEmptyName: '名字不能为空',
-        exporting: '导出中…',
+        exporting: '正在导出…',
         exported: '已导出',
-        exportedLocation: '已导出 · 照片信息里带有拍摄位置，可在导出页里去掉',
-        exportFail: '导出失败',
-        batchDone: '完成 · {n} 个错误',
-        batchFail: '批量失败',
-        s3Saved: '配置已保存',
+        exportedLocation: '已导出。文件里写有拍摄地点，可以在导出页里去掉',
+        exportFail: '导出失败：{msg}',
+        batchDone: '导出完成，{n} 张失败',
+        s3Saved: '设置已保存',
         s3TestOk: '连接成功',
         s3TestFail: '连接失败：{msg}',
-        s3MissingFields: '请先填好 endpoint / access key / secret',
-        s3LinkCopied: '分享链接已复制（含读写凭证）',
-        s3LinkFail: '复制失败，请手动选取地址栏',
+        s3MissingFields: '请先填好 Endpoint、Access Key ID 和 Secret Access Key',
+        s3LinkCopied: '分享链接已复制，里面有你的密钥',
         s3UploadDone: '已上传 {n} 张',
         s3Loaded: '已从云相册导入 {n} 张',
         s3LoadedSome: '导入了 {n} 张，{bad} 张没有取到',
-        s3HashBad: '云端分享链接无效'
+        s3HashBad: '云相册的分享链接无效'
       },
       s3: {
         cloudEntry: '云相册',
         settings: '云相册设置',
-        close: '关闭',
         provider: '服务商',
         providerAws: 'AWS S3',
         providerR2: 'Cloudflare R2',
         providerAliyun: '阿里云 OSS',
-        endpoint: 'Endpoint（自动生成，可手改）',
-        region: 'Region',
-        bucket: 'Bucket',
-        prefix: '文件夹 / 前缀',
+        endpoint: 'Endpoint（访问地址，自动生成，也可以改）',
+        region: 'Region（地区）',
+        bucket: 'Bucket（存储桶）',
+        prefix: '文件夹（可以不填）',
         accountId: 'Account ID',
         accessKeyId: 'Access Key ID',
         secretAccessKey: 'Secret Access Key',
-        toggleSecret: '显示 / 隐藏 secret',
+        toggleSecret: '显示或隐藏密钥',
         save: '保存',
         test: '测试连接',
         testing: '正在测试连接…',
         share: '复制分享链接',
-        shareWarning: '该链接包含读写凭证，任何人拿到都能修改或删除你的 bucket 内容。仅在信任的小圈子里分享。',
+        shareWarning: '这条链接里有你的密钥。拿到它的人都能修改或删除存储桶里的照片，请只发给信得过的人。',
         uploadCurrent: '上传已导入的照片',
         uploadLocal: '上传本地文件',
         refresh: '刷新',
@@ -507,26 +481,28 @@
         downloaded: '已下载 {name}',
         downloadFail: '下载失败：{msg}',
         unreachable: '连不上云存储。多半是存储桶没有允许这个网址访问（CORS），或者 Endpoint 填错了',
+        refused: '云存储拒绝了访问（{status}）。请检查密钥和它的权限，以及 Region',
+        missing: '云存储里找不到（{status}）。请检查存储桶的名字',
+        httpError: '云存储返回错误 {status}',
         upload: {
-          modalTitle: '上传中…',
-          modalDoneTitle: '已上传',
-          modalDoneWithErrors: '已上传 · 部分失败',
-          stageUpload: '上传中',
+          modalTitle: '正在上传',
+          modalDoneTitle: '上传完成',
+          modalDoneWithErrors: '上传完成，有照片失败',
+          stageUpload: '正在上传照片',
           stageDone: '完成',
           currentEmpty: '—',
-          currentDone: '已上传到云端'
+          currentDone: '已上传到云相册'
         },
-        guideHeader: '🛠 完整配置指引 · 建桶 / 凭证 / CORS',
+        guideHeader: '怎么设置',
         guide: {
-          aws: '<h4>① 建 S3 Bucket</h4><ol><li>登录 <a href="https://s3.console.aws.amazon.com" target="_blank" rel="noopener">AWS S3 控制台</a> → <b>Create bucket</b></li><li>命名 + 选 <b>Region</b>（如 <code>us-east-1</code>、<code>ap-southeast-1</code>）。本面板的「Region」字段填的就是这个</li><li>「Block all public access」<b>保持勾选</b> —— 我们走签名 URL，不要公开读</li></ol><h4>② 拿 Access Key</h4><ol><li>进 <a href="https://console.aws.amazon.com/iam" target="_blank" rel="noopener">IAM 控制台</a> → <b>Users</b> → <b>Create user</b></li><li>跳过 console access；下一步 <b>Attach policies directly</b> → 勾选 <code>AmazonS3FullAccess</code>（生产建议改为针对单 bucket 的 inline policy）</li><li>用户创建完 → 进入用户详情 → <b>Security credentials</b> → <b>Create access key</b> → 用途选「Application running outside AWS」→ 保存出现的 <b>Access key ID</b> 和 <b>Secret access key</b>（关掉就再也看不到 secret）</li></ol><h4>③ 配 CORS</h4><ol><li>回到刚才的 bucket → <b>Permissions</b> tab → 下拉到 <b>Cross-origin resource sharing (CORS)</b> → <b>Edit</b></li><li>粘贴：</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>④ 字段对应</h4><ul><li><b>Region</b> → 步骤①里选的 region（如 <code>us-east-1</code>）</li><li><b>Bucket</b> → 步骤①里起的 bucket 名</li><li><b>Folder / prefix</b> → 想放的子目录（如 <code>trips/2026</code>，可留空）</li><li><b>Access Key ID / Secret</b> → 步骤②里复制下来的两段</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/</code></li></ul>',
-          r2: '<h4>① 建 R2 Bucket</h4><ol><li>登录 <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">Cloudflare Dashboard</a> → 左侧 <b>R2</b> → <b>Create bucket</b></li><li>命名 + 选 <b>Location hint</b>（如 <i>Asia-Pacific</i>、<i>Western Europe</i>） —— R2 的"region"概念被屏蔽，签名时统一是 <code>auto</code></li></ol><h4>② 拿 Access Key</h4><ol><li>R2 主页右上 → <b>Manage R2 API tokens</b> → <b>Create API token</b></li><li>Token name 任意；<b>Permissions</b> 勾「Object Read &amp; Write」；<b>Specify bucket</b> 选你刚建的那个；TTL 建议 90 天以上</li><li>创建后立刻保存 <b>Access Key ID</b> 和 <b>Secret Access Key</b>（页面关掉就再也看不到 secret）</li></ol><h4>③ 拿 Account ID</h4><p>R2 主页右侧 / Cloudflare 主控台右上的 <b>Account ID</b>（一串十六进制 ID）。本面板「Account ID」字段填它。</p><h4>④ 配 CORS</h4><ol><li>进刚才的 bucket → <b>Settings</b> → 下拉到 <b>CORS Policy</b> → <b>Add CORS policy</b></li><li>粘贴：</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>⑤ 字段对应</h4><ul><li><b>Account ID</b> → 步骤③</li><li><b>Bucket</b> → 步骤①里起的名字</li><li><b>Folder / prefix</b> → 子目录，可留空</li><li><b>Access Key ID / Secret</b> → 步骤②</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com/&lt;bucket&gt;/</code></li></ul>',
-          aliyun: '<h4>① 建 OSS Bucket</h4><ol><li>登录 <a href="https://oss.console.aliyun.com" target="_blank" rel="noopener">阿里云 OSS 控制台</a> → <b>创建 Bucket</b></li><li>选 <b>Region</b>（如 <code>oss-cn-hangzhou</code>、<code>oss-cn-shenzhen</code>） —— 本面板「Region」字段填这个，<code>oss-</code> 前缀填不填都行，签名时会自动归一</li><li><b>读写权限</b> 选「私有」 —— 走签名 URL，不要公开读</li></ol><h4>② 拿 Access Key（强烈建议用 RAM 子账号）</h4><ol><li>进 <a href="https://ram.console.aliyun.com" target="_blank" rel="noopener">RAM 访问控制</a> → <b>用户</b> → <b>创建用户</b></li><li>访问方式勾选「<b>OpenAPI 调用访问</b>」（不要勾控制台登录）</li><li>创建完成那一刻就要立刻保存 <b>AccessKey ID</b> 和 <b>AccessKey Secret</b>（关闭页面后 secret 再也看不到）</li><li>给该用户授权 <code>AliyunOSSFullAccess</code>（生产建议改成针对单 bucket 的自定义 policy）</li></ol><h4>③ 配 CORS</h4><ol><li>进刚才的 bucket → <b>权限管理</b> → <b>跨域设置</b> → <b>创建规则</b></li><li>来源（AllowedOrigin）：<code>{origin}</code></li><li>方法（AllowedMethod）：勾 GET / PUT / DELETE / HEAD</li><li>HTTP header（AllowedHeader）：<code>*</code></li><li>暴露 header（ExposeHeader）：<code>ETag</code></li><li>缓存（MaxAgeSeconds）：3000</li></ol><h4>④ 字段对应</h4><ul><li><b>Region</b> → 步骤①里的 region（<code>cn-hangzhou</code> 或 <code>oss-cn-hangzhou</code> 都行）</li><li><b>Bucket</b> → 步骤①里起的名字</li><li><b>Folder / prefix</b> → 子目录，可留空</li><li><b>Access Key ID / Secret</b> → 步骤②</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;bucket&gt;.oss-&lt;region&gt;.aliyuncs.com/</code></li></ul>'
+          aws: '<h4>① 建 S3 Bucket</h4><ol><li>登录 <a href="https://s3.console.aws.amazon.com" target="_blank" rel="noopener">AWS S3 控制台</a> → <b>Create bucket</b></li><li>命名 + 选 <b>Region</b>（如 <code>us-east-1</code>、<code>ap-southeast-1</code>）。下面的「Region」就填它</li><li>「Block all public access」<b>保持勾选</b>：照片用你的密钥读取，不需要公开</li></ol><h4>② 取得密钥（Access Key）</h4><ol><li>进 <a href="https://console.aws.amazon.com/iam" target="_blank" rel="noopener">IAM 控制台</a> → <b>Users</b> → <b>Create user</b></li><li>跳过 console access；下一步 <b>Attach policies directly</b> → 勾选 <code>AmazonS3FullAccess</code>（更安全的做法是只授权这一个 bucket）</li><li>用户创建完 → 进入用户详情 → <b>Security credentials</b> → <b>Create access key</b> → 用途选「Application running outside AWS」→ 保存出现的 <b>Access key ID</b> 和 <b>Secret access key</b>（关掉就再也看不到了）</li></ol><h4>③ 允许这个网页访问（CORS）</h4><ol><li>回到刚才的 bucket → <b>Permissions</b> tab → 下拉到 <b>Cross-origin resource sharing (CORS)</b> → <b>Edit</b></li><li>粘贴：</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>④ 填写设置</h4><ul><li><b>Region</b> → 步骤①里选的 region（如 <code>us-east-1</code>）</li><li><b>Bucket</b> → 步骤①里起的 bucket 名</li><li><b>文件夹</b> → 想放的子目录（如 <code>trips/2026</code>，可留空）</li><li><b>Access Key ID / Secret</b> → 步骤②里复制下来的两段</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/</code></li></ul>',
+          r2: '<h4>① 建 R2 Bucket</h4><ol><li>登录 <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">Cloudflare Dashboard</a> → 左侧 <b>R2</b> → <b>Create bucket</b></li><li>命名 + 选 <b>Location hint</b>（如 <i>Asia-Pacific</i>、<i>Western Europe</i>）。R2 不用填 Region</li></ol><h4>② 取得密钥（Access Key）</h4><ol><li>R2 主页右上 → <b>Manage R2 API tokens</b> → <b>Create API token</b></li><li>Token name 任意；<b>Permissions</b> 勾「Object Read &amp; Write」；<b>Specify bucket</b> 选你刚建的那个；TTL 建议 90 天以上</li><li>创建后立刻保存 <b>Access Key ID</b> 和 <b>Secret Access Key</b>（关掉页面就再也看不到了）</li></ol><h4>③ 拿 Account ID</h4><p>R2 主页右侧 / Cloudflare 主控台右上的 <b>Account ID</b>（一串十六进制 ID）。下面的「Account ID」就填它。</p><h4>④ 允许这个网页访问（CORS）</h4><ol><li>进刚才的 bucket → <b>Settings</b> → 下拉到 <b>CORS Policy</b> → <b>Add CORS policy</b></li><li>粘贴：</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>⑤ 填写设置</h4><ul><li><b>Account ID</b> → 步骤③</li><li><b>Bucket</b> → 步骤①里起的名字</li><li><b>文件夹</b> → 子目录，可留空</li><li><b>Access Key ID / Secret</b> → 步骤②</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com/&lt;bucket&gt;/</code></li></ul>',
+          aliyun: '<h4>① 建 OSS Bucket</h4><ol><li>登录 <a href="https://oss.console.aliyun.com" target="_blank" rel="noopener">阿里云 OSS 控制台</a> → <b>创建 Bucket</b></li><li>选 <b>Region</b>（如 <code>oss-cn-hangzhou</code>、<code>oss-cn-shenzhen</code>）。下面的「Region」就填它，<code>oss-</code> 前缀填不填都行</li><li><b>读写权限</b> 选「私有」：照片用你的密钥读取，不需要公开</li></ol><h4>② 取得密钥（Access Key）（强烈建议用 RAM 子账号）</h4><ol><li>进 <a href="https://ram.console.aliyun.com" target="_blank" rel="noopener">RAM 访问控制</a> → <b>用户</b> → <b>创建用户</b></li><li>访问方式勾选「<b>OpenAPI 调用访问</b>」（不要勾控制台登录）</li><li>创建完成那一刻就要立刻保存 <b>AccessKey ID</b> 和 <b>AccessKey Secret</b>（关闭页面后就再也看不到了）</li><li>给该用户授权 <code>AliyunOSSFullAccess</code>（更安全的做法是只授权这一个 bucket）</li></ol><h4>③ 允许这个网页访问（CORS）</h4><ol><li>进刚才的 bucket → <b>权限管理</b> → <b>跨域设置</b> → <b>创建规则</b></li><li>来源（AllowedOrigin）：<code>{origin}</code></li><li>方法（AllowedMethod）：勾 GET / PUT / DELETE / HEAD</li><li>HTTP header（AllowedHeader）：<code>*</code></li><li>暴露 header（ExposeHeader）：<code>ETag</code></li><li>缓存（MaxAgeSeconds）：3000</li></ol><h4>④ 填写设置</h4><ul><li><b>Region</b> → 步骤①里的 region（<code>cn-hangzhou</code> 或 <code>oss-cn-hangzhou</code> 都行）</li><li><b>Bucket</b> → 步骤①里起的名字</li><li><b>文件夹</b> → 子目录，可留空</li><li><b>Access Key ID / Secret</b> → 步骤②</li><li><b>Endpoint</b> → 留默认，自动拼成 <code>https://&lt;bucket&gt;.oss-&lt;region&gt;.aliyuncs.com/</code></li></ul>'
         }
       },
       update: {
         available: '新版本已就绪',
-        refresh: '刷新使用',
-        dismiss: '关闭'
+        refresh: '刷新使用'
       },
       crop: {
         reset: '重置',
@@ -542,7 +518,6 @@
       },
       changelog: {
         title: '更新日志',
-        close: '关闭',
         loading: '加载中…'
       }
     },
@@ -554,8 +529,8 @@
         undoTitle: 'Undo (⌘Z)',
         redoTitle: 'Redo (⇧⌘Z)',
         steps: {
-          import: 'import of {n} photo(s)',
-          remove: 'removal of "{name}"',
+          import: 'import ({n} photos)',
+          remove: 'removal of “{name}”',
           removeMany: 'removal of {n} photos',
           look: 'look',
           frame: 'frame',
@@ -577,11 +552,8 @@
           many: '{what} ({n} photos)'
         }
       },
-      topbar: { import: 'Import' },
+      topbar: { import: 'Import', importTitle: 'Import photos' },
       lang: { label: 'Language' },
-      lookbar: {
-        look: 'Looks',
-      },
       look: {
         title: 'Looks',
         only: 'This photo only',
@@ -589,16 +561,17 @@
         userHead: 'My looks',
         userEmpty: 'None yet. Press “Save this look” when you like one.',
         save: 'Save this look',
+        namePrompt: 'Name this look',
+        defaultName: 'Look {ts}',
         share: 'Copy link',
         shareTitle: 'Turns this look into a link you can send',
         paste: 'Paste link',
         pasteTitle: 'Paste a share link or code from the clipboard',
         pastePrompt: 'Paste the share link or code',
-        pastedLabel: 'From share code',
+        pastedLabel: 'Shared look',
+        toOthers: 'Use on all other photos',
+        toOthersTitle: 'Copies this look to all other photos, at first without those edited on their own; photo info and crop stay',
         delete: 'Delete'
-      },
-      picker: {
-        frame: 'Frame',
       },
       panel: {
         title: 'Edit panel',
@@ -612,7 +585,10 @@
         peekTitle: 'Hold to see the original',
         before: 'Before',
         beforeTitle: 'Hold to see it before your changes',
+        beforeHelp: 'Hold to see it before your changes; double-click to make this the new “before”',
         tryValues: 'Try values',
+        tryHelp: 'Shows four values of the slider you just used, side by side',
+        tryHint: 'Press a stripe to take it, “Try values” to leave',
         leaving: 'Press back again to leave; the photos are not kept'
       },
       more: {
@@ -636,28 +612,15 @@
           esc: 'Close what is open'
         }
       },
-      workshop: {
-        proof: {
-          btn: 'Hold to see it before your changes; double-click to make this the new “before”'
-        },
-        strip: {
-          btn: 'Shows four values of the slider you just used, side by side',
-          hint: 'Press a stripe to take it, “Try values” to leave'
-        },
-        resetAll: 'Reset photo',
-        resetAllTitle: "Put this photo back to its frame's defaults (sticker and background image stay)",
-      },
       topTemplate: {
         title: 'Top badge',
         none: 'None',
-        brandModel: 'Brand and model',
+        brandModel: 'Brand + model',
         brandOnly: 'Brand',
         wordmark: 'Large name'
       },
-      source: {
-        importTitle: 'Import photos',
-      },
       frame: {
+        title: 'Frame',
         crop: 'Crop',
         aspect: 'Ratio',
         aspectCustom: 'Custom',
@@ -675,16 +638,14 @@
         paddingBottom: 'Bottom',
         paddingLeft: 'Left',
         more: 'More',
-        captionH: 'Caption height',
+        captionH: 'Height',
         captionAuto: 'auto',
         customBg: 'Background image',
         customBgHint: 'JPEG / PNG / HEIC, blurred behind the photo',
         customBgClear: 'Remove',
-        presetSavePrompt: 'Name this look',
-        presetDefaultName: 'Look {ts}',
         tornJitter: 'Tear depth',
         tornStep: 'Tear density',
-        tornEdgeOpacity: 'Edge ink',
+        tornEdgeOpacity: 'Edge darkness',
         filmMfAge: 'Aging',
         blur: 'Blur',
         brightness: 'Brightness',
@@ -695,48 +656,47 @@
         galLineSpacing: 'Line spacing',
         galLineWeight: 'Line weight',
         galLineColor: 'Line color',
-        galColor: { ink: 'Ink', charcoal: 'Charcoal', warm: 'Warm' },
-        f35Sprocket: 'Sprocket density',
+        galColor: { ink: 'Ink', charcoal: 'Charcoal', warm: 'Brown' },
+        f35Sprocket: 'Film holes',
         f35Grain: 'Border grain',
-        f35EdgePrint: 'DX edge print',
-        f35FrameNo: 'Frame №',
-        f35FrameNoOpt: { 'xx': 'XX (anon)', '1-36': '24A (half)', 'a-z': 'A–Z (letter)' },
-        instaxSlab: 'Bottom slab',
-        instaxTint: 'Paper tint',
-        instaxTintOpt: { pure: 'Pure', cream: 'Cream', aged: 'Aged' },
-        instaxStamp: 'Date stamp',
-        instaxRainbow: 'Rainbow stripe',
+        f35EdgePrint: 'Edge text',
+        f35FrameNo: 'Frame number',
+        f35FrameNoOpt: { 'xx': 'XX', '1-36': 'Number 24A', 'a-z': 'Letter A–Z' },
+        instaxSlab: 'Bottom edge',
+        instaxTint: 'Paper color',
+        instaxTintOpt: { pure: 'White', cream: 'Cream', aged: 'Aged' },
+        instaxStamp: 'Date',
+        instaxRainbow: 'Rainbow',
         slideMountColor: 'Mount color',
-        slideMountColorOpt: { cream: 'Cream', leather: 'Leather', black: 'Archival' },
-        slideOuterRing: 'Outer ring',
+        slideMountColorOpt: { cream: 'Cream', leather: 'Brown', black: 'Black' },
+        slideOuterRing: 'Border color',
         slideOuterRingOpt: { wine: 'Wine', brass: 'Brass', charcoal: 'Charcoal' },
-        slidePebble: 'Pebble density',
-        slideBevel: 'Bevel depth',
+        slidePebble: 'Texture',
+        slideBevel: 'Photo depth',
         htInk: 'Ink color',
         htPaper: 'Paper color',
-        htCell: 'Dot pitch',
+        htCell: 'Dot spacing',
         htPx: 'Grain size',
-        htAngle: 'Screen angle',
-        htTone: 'Tone',
+        htAngle: 'Dot angle',
+        htTone: 'Brightness',
         htShape: 'Dot shape',
         htShapeOpt: { cross: 'Cross', round: 'Round', line: 'Line', diamond: 'Diamond' },
         htCustomColor: 'Custom color',
         noFrame: 'No frame',
         noFrameNote: 'Without a frame only the photo is exported; ratio, margins, corners, shadow and caption have no effect',
         paperMargin: 'Paper margin',
-        toggleOn: 'ON',
-        toggleOff: 'OFF',
-        // 1.12.1 darkroom discipline — untouched knobs read as a dim dash.
+        toggleOn: 'On',
+        toggleOff: 'Off',
         defaultReadout: '—',
         resetDefault: 'Reset',
         radius: 'Corners',
-        captionOverlayLift: 'Distance from bottom',
+        captionOverlayLift: 'Lift',
         shadow: 'Shadow',
         shadowBlur: 'Blur',
-        shadowOffset: 'Offset',
+        shadowOffset: 'Drop',
         shadowOpacity: 'Strength',
-        applyAll: 'Use on all other photos',
-        applyAllTitle: 'Copies this look to all other photos, at first without those edited on their own; photo info and crop stay',
+        resetPhoto: 'Reset photo',
+        resetPhotoTitle: 'Puts this photo back to the defaults of its frame (sticker and background image stay)',
         styles: {
           'frosted-noir': 'Frosted noir',
           'gallery-white': 'Gallery white',
@@ -755,7 +715,7 @@
           film35Stack:      '35mm film',
           filmMfPrint:      'Silver print',
           slideMountPrint:  'Slide mount',
-          risoHalftone:     'Riso halftone'
+          risoHalftone:     'Halftone'
         }
       },
       caption: {
@@ -804,23 +764,23 @@
           gps: 'Location'
         },
         compat: {
-          narrow: 'There is little height below the photo in this frame, so styles with several lines look cramped. Try One line or Date and lens, or raise the caption height.'
+          narrow: 'There is little height below the photo in this frame, so styles with several lines look cramped. Try One line or Date and lens, or give the caption more height.'
         }
       },
       exif: {
         warn: 'This file holds no photo info; WeChat, Instagram and others remove it. Type it below, or use the original file.',
-        detected: 'Detected: {value}',
-        notFound: 'Not found',
-        useDetected: 'Use detected value',
+        detected: 'In the photo: {value}',
+        notFound: 'Not in the photo',
+        useDetected: 'Use what the photo says',
         badPlace: 'Enter latitude and longitude, for example 39.9042, 116.4074',
         flashAuto: 'Auto: {value}',
         flashFired: 'Fired',
-        flashOff: 'Off',
-        resetAuto: 'Use detected values',
-        applyAll: 'Copy to other photos',
-        applyAllTitle: 'Copies the photo info you typed to all other photos',
-        copyRaw: 'Copy raw EXIF',
-        copyRawTitle: 'Copy this photo’s raw EXIF JSON to clipboard (debug)'
+        flashOff: 'Not fired',
+        resetAuto: 'Clear what you typed',
+        toOthers: 'Copy to other photos',
+        toOthersTitle: 'Copies the photo info you typed to all other photos',
+        copyRaw: 'Copy raw photo info',
+        copyRawTitle: 'Copies everything the file says about this photo to the clipboard'
       },
       stickers: {
         add: 'Add an image',
@@ -869,16 +829,15 @@
         all: 'Export all ({n})',
         openTitle: 'Export (⌘E)',
         exportCurrent: 'Export',
-        modalTitle: 'Exporting…',
+        modalTitle: 'Exporting',
         modalDoneTitle: 'Exported',
-        modalDoneWithErrors: 'Exported · errors',
-        stageRender: 'Rendering',
-        stagePack: 'Packing ZIP…',
+        modalDoneWithErrors: 'Exported, some photos failed',
+        stageRender: 'Drawing the photos',
+        stagePack: 'Packing',
         stageDone: 'Done',
-        currentPack: 'Building archive',
+        currentPack: 'Making the ZIP',
         currentDone: 'ZIP downloaded',
         currentEmpty: '—',
-        close: 'Close',
         metadata: {
           head: 'Photo info',
           keep: 'Keep all',
@@ -912,10 +871,10 @@
         emptyTitle: 'Add photos',
         emptySub: 'Tap here to choose',
         emptySubDrop: 'Click to choose, or drop them here',
-        rendering: 'rendering'
+        rendering: 'Working'
       },
       rail: {
-        more: 'More for this photo',
+        more: 'More actions',
         ariaList: 'Imported photos',
         ariaPane: 'Photo roll',
         photos: '{n} photos',
@@ -931,94 +890,90 @@
         removeMany: 'Remove these {n}'
       },
       status: {
-        loadingAssets: 'Loading assets…',
+        loadingAssets: 'Loading…',
         proofRepinned: '“Before” now shows the picture as it is',
         notAPhoto: 'Only JPEG, PNG and HEIC photos can be added',
-        bundleFail: 'Bundle load failed: {msg}',
-        previewFail: 'Preview failed: {msg}',
-        exifFail: 'EXIF parse failed: {msg}',
-        reading: 'Reading…',
-        decodeFailMany: '{n} files could not be decoded (skipped)',
-        decodeHeicFail: 'HEIC decode failed (file may be corrupt)',
-        decodeUnsupported: 'Unsupported format {mime}',
-        decodeBroken: 'Image could not be decoded (file may be corrupt)',
-        heicDecoding: 'Decoding HEIC ({n} file(s))…',
-        noPhoto: 'No photo loaded',
-        exifLoading: 'EXIF still loading…',
-        copiedRaw: 'Copied raw EXIF ({n} keys) to clipboard',
-        copiedRawFallback: 'Copied raw EXIF (fallback)',
-        onlyOne: 'Only one photo loaded',
-        appliedFrame: 'Look copied to {n} photo(s)',
+        bundleFail: 'Not everything was loaded. Refresh the page',
+        previewFail: 'The photo could not be drawn: {msg}',
+        exifFail: 'Could not read the photo info',
+        reading: 'Reading the photos…',
+        decodeFailMany: '{n} photos could not be opened and were skipped',
+        decodeHeicFail: 'This HEIC photo could not be opened; the file may be damaged',
+        decodeUnsupported: '{mime} files are not supported',
+        decodeBroken: 'could not be opened; the file may be damaged',
+        heicDecoding: 'Converting HEIC photos: {n}…',
+        noPhoto: 'No photo yet',
+        exifLoading: 'Still reading the photo info; try again in a moment',
+        copiedRaw: 'Raw photo info copied, {n} entries',
+        copyFail: 'Not copied: the browser does not allow the clipboard',
+        onlyOne: 'There is only one photo',
+        appliedFrame: 'Look copied. Photos: {n}',
         appliedFrameSome: 'Copied to {n}, skipped {skipped} edited on their own',
         appliedFrameNone: 'Nothing copied: the other {skipped} were edited on their own',
-        appliedExif: 'The info you typed is copied to {n} photos',
+        appliedExif: 'The photo info you typed was copied. Photos: {n}',
         signatureLoaded: 'Sticker added',
         sealRemoved: 'Sticker removed',
         signatureFail: 'Could not read the image: {msg}',
         signatureTooBig: 'Image too large ({mb} MB), the limit is 2 MB',
-        customBgLoaded: 'Background image loaded',
+        customBgLoaded: 'Background image added',
         customBgRemoved: 'Background image removed',
-        customBgFail: 'Background image read failed: {msg}',
-        customBgTooBig: 'Background image too large ({mb} MB) — max 32 MB',
-        customBgCompressing: 'Compressing background image…',
-        collagePartnerSet: 'Photo {n} set: {name}',
-        collagePartnerRemoved: 'Removed "{name}" from the collage',
-        collagePartnerFail: 'Collage photo read failed: {msg}',
-        presetSaved: 'Saved look "{name}"',
+        customBgFail: 'Could not read the background image: {msg}',
+        customBgTooBig: 'Background image too large ({mb} MB), the limit is 32 MB',
+        customBgCompressing: 'Preparing the background image…',
+        collagePartnerSet: 'Photo {n} of the collage is now “{name}”',
+        collagePartnerRemoved: 'Removed “{name}” from the collage',
+        collagePartnerFail: 'Not added to the collage: {msg}',
+        presetSaved: 'Saved look “{name}”',
         presetSaveFail: 'Not saved: browser storage is full or blocked. Delete a look you no longer use, or remove the sticker, then try again.',
         photoReset: 'Photo reset to defaults',
-        photoRemoved: 'Removed "{name}"',
+        photoRemoved: 'Removed “{name}”',
         photosRemoved: 'Removed {n} photos',
         undone: 'Undone: {what}',
         redone: 'Redone: {what}',
-        presetApplied: 'Applied look "{name}"',
-        presetAppliedAll: 'Look "{name}" used on all {n} photos',
+        presetApplied: 'Applied look “{name}”',
+        presetAppliedAll: 'Look “{name}” used on all {n} photos',
         presetAppliedSome: 'Used on {n}, skipped {skipped} edited on their own',
-        presetDeleted: 'Deleted look "{name}"',
-        presetBack: 'Look "{name}" is back',
-        presetShareCopied: 'Share link copied to clipboard',
-        presetShareFail: 'Copy failed — copy the URL bar manually',
-        presetHashApplied: 'Applied shared look',
-        presetHashBad: 'Invalid share link',
-        presetEmptyName: 'Name cannot be empty',
+        presetDeleted: 'Deleted look “{name}”',
+        presetBack: 'Look “{name}” is back',
+        presetShareCopied: 'Share link copied',
+        presetHashApplied: 'Applied the shared look',
+        presetHashBad: 'This share link is not valid',
+        presetEmptyName: 'The name cannot be empty',
         exporting: 'Exporting…',
         exported: 'Exported',
-        exportedLocation: 'Exported · the file says where it was taken; you can remove that on the export page',
-        exportFail: 'Export failed',
-        batchDone: 'Done · {n} errors',
-        batchFail: 'Batch failed',
-        s3Saved: 'Config saved',
-        s3TestOk: 'Connection ok',
+        exportedLocation: 'Exported. The file says where the photo was taken; you can remove that on the export page',
+        exportFail: 'Export failed: {msg}',
+        batchDone: 'Exported, but {n} failed',
+        s3Saved: 'Settings saved',
+        s3TestOk: 'The connection works',
         s3TestFail: 'Connection failed: {msg}',
-        s3MissingFields: 'Fill in endpoint / access key / secret first',
-        s3LinkCopied: 'Share link copied (contains read/write credentials)',
-        s3LinkFail: 'Copy failed — please select the URL manually',
+        s3MissingFields: 'Fill in Endpoint, Access Key ID and Secret Access Key first',
+        s3LinkCopied: 'Share link copied. It holds your keys',
         s3UploadDone: 'Photos uploaded: {n}',
         s3Loaded: 'Photos imported from the cloud: {n}',
         s3LoadedSome: 'Imported: {n}. Could not be fetched: {bad}',
-        s3HashBad: 'Cloud share link is invalid'
+        s3HashBad: 'This cloud gallery link is not valid'
       },
       s3: {
         cloudEntry: 'Cloud gallery',
         settings: 'Cloud settings',
-        close: 'Close',
         provider: 'Provider',
         providerAws: 'AWS S3',
         providerR2: 'Cloudflare R2',
         providerAliyun: 'Aliyun OSS',
-        endpoint: 'Endpoint (auto-filled · edit to override)',
+        endpoint: 'Endpoint (filled in for you, can be changed)',
         region: 'Region',
         bucket: 'Bucket',
-        prefix: 'Folder / prefix',
+        prefix: 'Folder (optional)',
         accountId: 'Account ID',
         accessKeyId: 'Access Key ID',
         secretAccessKey: 'Secret Access Key',
-        toggleSecret: 'Show / hide secret',
+        toggleSecret: 'Show or hide the secret',
         save: 'Save',
         test: 'Test connection',
         testing: 'Testing the connection…',
         share: 'Copy share link',
-        shareWarning: 'This link contains read/write credentials. Anyone with it can modify or delete content in your bucket. Share only with people you trust.',
+        shareWarning: 'This link holds your keys. Anyone who has it can change or delete the photos in your bucket. Send it only to people you trust.',
         uploadCurrent: 'Upload imported photos',
         uploadLocal: 'Upload files',
         refresh: 'Refresh',
@@ -1035,26 +990,28 @@
         downloaded: 'Downloaded {name}',
         downloadFail: 'Download failed: {msg}',
         unreachable: 'The storage cannot be reached. Most likely the bucket does not allow this address (CORS), or the endpoint is wrong',
+        refused: 'The storage refused access ({status}). Check the keys, their permissions and the region',
+        missing: 'Not found in the storage ({status}). Check the name of the bucket',
+        httpError: 'The storage answered with error {status}',
         upload: {
-          modalTitle: 'Uploading…',
+          modalTitle: 'Uploading',
           modalDoneTitle: 'Uploaded',
-          modalDoneWithErrors: 'Uploaded · with errors',
-          stageUpload: 'Uploading',
+          modalDoneWithErrors: 'Uploaded, some photos failed',
+          stageUpload: 'Uploading the photos',
           stageDone: 'Done',
           currentEmpty: '—',
-          currentDone: 'Uploaded to cloud'
+          currentDone: 'They are in the cloud gallery'
         },
-        guideHeader: '🛠 Full setup guide · bucket / credentials / CORS',
+        guideHeader: 'How to set it up',
         guide: {
-          aws: '<h4>① Create the S3 bucket</h4><ol><li>Sign in to the <a href="https://s3.console.aws.amazon.com" target="_blank" rel="noopener">AWS S3 console</a> → <b>Create bucket</b></li><li>Pick a name + a <b>Region</b> (e.g. <code>us-east-1</code>, <code>ap-southeast-1</code>). This panel\'s "Region" field maps to exactly this choice</li><li>Keep <b>Block all public access</b> <b>checked</b> — we use signed URLs, never public reads</li></ol><h4>② Create an access key</h4><ol><li>Open the <a href="https://console.aws.amazon.com/iam" target="_blank" rel="noopener">IAM console</a> → <b>Users</b> → <b>Create user</b></li><li>Skip console access; on the next step <b>Attach policies directly</b> → tick <code>AmazonS3FullAccess</code> (in production, prefer an inline policy scoped to this one bucket)</li><li>After the user is created → <b>Security credentials</b> tab → <b>Create access key</b> → choose "Application running outside AWS" → save the <b>Access key ID</b> and <b>Secret access key</b> right away (the secret is shown once only)</li></ol><h4>③ Configure CORS</h4><ol><li>Back to your bucket → <b>Permissions</b> tab → scroll to <b>Cross-origin resource sharing (CORS)</b> → <b>Edit</b></li><li>Paste:</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>④ Fill these fields</h4><ul><li><b>Region</b> → the region from step ①</li><li><b>Bucket</b> → the bucket name from step ①</li><li><b>Folder / prefix</b> → any subdirectory (e.g. <code>trips/2026</code>; may be empty)</li><li><b>Access Key ID / Secret</b> → from step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/</code></li></ul>',
-          r2: '<h4>① Create the R2 bucket</h4><ol><li>Sign in to the <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">Cloudflare dashboard</a> → left nav <b>R2</b> → <b>Create bucket</b></li><li>Name it + pick a <b>Location hint</b> (e.g. APAC, WEUR). R2 hides the concept of "region" — SigV4 always signs as <code>auto</code></li></ol><h4>② Create an API token</h4><ol><li>From the R2 page top-right → <b>Manage R2 API tokens</b> → <b>Create API token</b></li><li>Any token name; <b>Permissions</b> → "Object Read &amp; Write"; <b>Specify bucket</b> → pick the one you created; TTL: 90 days or longer</li><li>After creation, save the <b>Access Key ID</b> and <b>Secret Access Key</b> immediately (page closes and the secret is gone)</li></ol><h4>③ Find the Account ID</h4><p>Right rail of the R2 page (or the top-right of the Cloudflare console): a hex string labelled <b>Account ID</b>. This panel\'s "Account ID" field wants that.</p><h4>④ Configure CORS</h4><ol><li>Back to your bucket → <b>Settings</b> → scroll to <b>CORS Policy</b> → <b>Add CORS policy</b></li><li>Paste:</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>⑤ Fill these fields</h4><ul><li><b>Account ID</b> → step ③</li><li><b>Bucket</b> → step ①</li><li><b>Folder / prefix</b> → subdirectory, may be empty</li><li><b>Access Key ID / Secret</b> → step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com/&lt;bucket&gt;/</code></li></ul>',
-          aliyun: '<h4>① Create the OSS bucket</h4><ol><li>Sign in to the <a href="https://oss.console.aliyun.com" target="_blank" rel="noopener">Aliyun OSS console</a> → <b>Create Bucket</b></li><li>Pick a <b>Region</b> (e.g. <code>oss-cn-hangzhou</code>, <code>oss-cn-shenzhen</code>). The "Region" field here accepts both <code>cn-hangzhou</code> and <code>oss-cn-hangzhou</code> — the SDK normalizes them</li><li>Choose <b>Private</b> for "read/write permission" — we use signed URLs, not public reads</li></ol><h4>② Get an access key (use a RAM sub-account, not the root key)</h4><ol><li>Open the <a href="https://ram.console.aliyun.com" target="_blank" rel="noopener">RAM access control</a> → <b>Users</b> → <b>Create user</b></li><li>Check <b>OpenAPI access</b> (do NOT enable console login)</li><li>Save the <b>AccessKey ID</b> and <b>AccessKey Secret</b> the moment they appear — the secret cannot be retrieved afterwards</li><li>Attach <code>AliyunOSSFullAccess</code> (in production, prefer a custom policy scoped to one bucket)</li></ol><h4>③ Configure CORS</h4><ol><li>Back to your bucket → <b>权限管理 (Permissions)</b> → <b>跨域设置 (CORS)</b> → <b>Create rule</b></li><li>AllowedOrigin: <code>{origin}</code></li><li>AllowedMethod: GET / PUT / DELETE / HEAD</li><li>AllowedHeader: <code>*</code></li><li>ExposeHeader: <code>ETag</code></li><li>MaxAgeSeconds: 3000</li></ol><h4>④ Fill these fields</h4><ul><li><b>Region</b> → step ① (with or without the <code>oss-</code> prefix)</li><li><b>Bucket</b> → step ①</li><li><b>Folder / prefix</b> → subdirectory, may be empty</li><li><b>Access Key ID / Secret</b> → step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;bucket&gt;.oss-&lt;region&gt;.aliyuncs.com/</code></li></ul>'
+          aws: '<h4>① Create the S3 bucket</h4><ol><li>Sign in to the <a href="https://s3.console.aws.amazon.com" target="_blank" rel="noopener">AWS S3 console</a> → <b>Create bucket</b></li><li>Pick a name + a <b>Region</b> (e.g. <code>us-east-1</code>, <code>ap-southeast-1</code>). It goes into the "Region" field below</li><li>Keep <b>Block all public access</b> <b>checked</b>: the photos are read with your keys and need not be public</li></ol><h4>② Create an access key</h4><ol><li>Open the <a href="https://console.aws.amazon.com/iam" target="_blank" rel="noopener">IAM console</a> → <b>Users</b> → <b>Create user</b></li><li>Skip console access; on the next step <b>Attach policies directly</b> → tick <code>AmazonS3FullAccess</code> (safer: a policy for this one bucket only)</li><li>After the user is created → <b>Security credentials</b> tab → <b>Create access key</b> → choose "Application running outside AWS" → save the <b>Access key ID</b> and <b>Secret access key</b> right away (the secret is shown once only)</li></ol><h4>③ Allow this page to connect (CORS)</h4><ol><li>Back to your bucket → <b>Permissions</b> tab → scroll to <b>Cross-origin resource sharing (CORS)</b> → <b>Edit</b></li><li>Paste:</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>④ Fill these fields</h4><ul><li><b>Region</b> → the region from step ①</li><li><b>Bucket</b> → the bucket name from step ①</li><li><b>Folder</b> → any subdirectory (e.g. <code>trips/2026</code>; may be empty)</li><li><b>Access Key ID / Secret</b> → from step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/</code></li></ul>',
+          r2: '<h4>① Create the R2 bucket</h4><ol><li>Sign in to the <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">Cloudflare dashboard</a> → left nav <b>R2</b> → <b>Create bucket</b></li><li>Name it + pick a <b>Location hint</b> (e.g. APAC, WEUR). R2 needs no region</li></ol><h4>② Create an API token</h4><ol><li>From the R2 page top-right → <b>Manage R2 API tokens</b> → <b>Create API token</b></li><li>Any token name; <b>Permissions</b> → "Object Read &amp; Write"; <b>Specify bucket</b> → pick the one you created; TTL: 90 days or longer</li><li>After creation, save the <b>Access Key ID</b> and <b>Secret Access Key</b> immediately (page closes and the secret is gone)</li></ol><h4>③ Find the Account ID</h4><p>Right rail of the R2 page (or the top-right of the Cloudflare console): a hex string labelled <b>Account ID</b>. It goes into the "Account ID" field below.</p><h4>④ Allow this page to connect (CORS)</h4><ol><li>Back to your bucket → <b>Settings</b> → scroll to <b>CORS Policy</b> → <b>Add CORS policy</b></li><li>Paste:</li></ol><pre>[\n  {\n    "AllowedOrigins": ["{origin}"],\n    "AllowedMethods": ["GET", "PUT", "DELETE", "HEAD"],\n    "AllowedHeaders": ["*"],\n    "ExposeHeaders": ["ETag"],\n    "MaxAgeSeconds": 3000\n  }\n]</pre><h4>⑤ Fill these fields</h4><ul><li><b>Account ID</b> → step ③</li><li><b>Bucket</b> → step ①</li><li><b>Folder</b> → subdirectory, may be empty</li><li><b>Access Key ID / Secret</b> → step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com/&lt;bucket&gt;/</code></li></ul>',
+          aliyun: '<h4>① Create the OSS bucket</h4><ol><li>Sign in to the <a href="https://oss.console.aliyun.com" target="_blank" rel="noopener">Aliyun OSS console</a> → <b>Create Bucket</b></li><li>Pick a <b>Region</b> (e.g. <code>oss-cn-hangzhou</code>, <code>oss-cn-shenzhen</code>). The "Region" field below takes it with or without <code>oss-</code></li><li>Choose <b>Private</b> for "read/write permission": the photos are read with your keys and need not be public</li></ol><h4>② Get an access key (use a RAM sub-account, not the root key)</h4><ol><li>Open the <a href="https://ram.console.aliyun.com" target="_blank" rel="noopener">RAM access control</a> → <b>Users</b> → <b>Create user</b></li><li>Check <b>OpenAPI access</b> (do NOT enable console login)</li><li>Save the <b>AccessKey ID</b> and <b>AccessKey Secret</b> the moment they appear — the secret cannot be retrieved afterwards</li><li>Attach <code>AliyunOSSFullAccess</code> (safer: a policy for this one bucket only)</li></ol><h4>③ Allow this page to connect (CORS)</h4><ol><li>Back to your bucket → <b>权限管理 (Permissions)</b> → <b>跨域设置 (CORS)</b> → <b>Create rule</b></li><li>AllowedOrigin: <code>{origin}</code></li><li>AllowedMethod: GET / PUT / DELETE / HEAD</li><li>AllowedHeader: <code>*</code></li><li>ExposeHeader: <code>ETag</code></li><li>MaxAgeSeconds: 3000</li></ol><h4>④ Fill these fields</h4><ul><li><b>Region</b> → step ① (with or without the <code>oss-</code> prefix)</li><li><b>Bucket</b> → step ①</li><li><b>Folder</b> → subdirectory, may be empty</li><li><b>Access Key ID / Secret</b> → step ②</li><li><b>Endpoint</b> → leave as auto, becomes <code>https://&lt;bucket&gt;.oss-&lt;region&gt;.aliyuncs.com/</code></li></ul>'
         }
       },
       update: {
         available: 'New version available',
-        refresh: 'Refresh',
-        dismiss: 'Dismiss'
+        refresh: 'Refresh'
       },
       crop: {
         reset: 'Reset',
@@ -1070,8 +1027,7 @@
       },
       changelog: {
         title: "What's new",
-        close: 'Close',
-        loading: 'loading…'
+        loading: 'Loading…'
       }
     }
   };
@@ -1104,26 +1060,20 @@
 
   const listeners = new Set();
 
+  // The texts name keys as a Mac does.
+  const keyNames = /Mac|iPad|iPhone/.test(navigator.platform) ? (s) => s
+    : (s) => s.replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘/g, 'Ctrl+');
+
   function t(key, vars) {
-    const dict = DICT[current] || DICT['en'];
-    let raw = getByPath(dict, key);
-    if (raw == null) raw = getByPath(DICT['en'], key);
-    if (raw == null) return key;
-    if (typeof raw !== 'string') return key;
-    return interpolate(raw, vars);
+    const raw = getByPath(DICT[current], key) ?? getByPath(DICT.en, key);
+    return typeof raw === 'string' ? interpolate(keyNames(raw), vars) : key;
   }
 
   function applyDom(root) {
     root = root || document;
     root.querySelectorAll('[data-i18n]').forEach((el) => {
       const key = el.getAttribute('data-i18n');
-      const html = el.hasAttribute('data-i18n-html');
-      const v = t(key);
-      if (html) el.innerHTML = v;
-      else el.textContent = v;
-    });
-    root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-      el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
+      el.textContent = t(key);
     });
     root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
       el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria-label')));

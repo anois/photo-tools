@@ -1,6 +1,6 @@
 # Architecture
 
-This document is for a curious developer who wants to understand how the engine works, the cfg / LOOK / share-link data model, the frame and caption-template systems, and how to extend any of them in a fork. Internal Claude-Code maintenance conventions live in [`CLAUDE.md`](../CLAUDE.md) at the repo root — that file is dense and optimized for AI sessions iterating on the project; this one is optimized for a human reading sideways.
+This document is for a curious developer who wants to understand how the engine works, the cfg / look / share-link data model, the frame and caption-template systems, and how to extend any of them in a fork. Internal Claude-Code maintenance conventions live in [`CLAUDE.md`](../CLAUDE.md) at the repo root — that file is dense and optimized for AI sessions iterating on the project; this one is optimized for a human reading sideways.
 
 ## High-level shape
 
@@ -35,7 +35,7 @@ photo-tools is a pure-frontend single-page app — no backend at runtime. Every 
 
 ## Render pipeline
 
-`compose(canvas, args)` in [`public/clientRender.js`](../public/clientRender.js) is the single core. It draws: background pass → foreground shadow → foreground image (rounded) → caption SVG → frame `decorate` hook → signature overlay, all onto a Canvas2D context. Two thin entry points share it:
+`compose(canvas, args)` in [`public/clientRender.js`](../public/clientRender.js) is the single core. It draws, onto one Canvas2D context: background → shadow → photo or collage cells → frame `fx` hook → caption → top badge → frame `decorate` hook → sticker. Two thin entry points share it:
 
 | Entry | Canvas | Use |
 |-------|--------|-----|
@@ -67,7 +67,7 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 
 ## cfg / LOOK / share-link data model
 
-Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionSide · captionForceOverlay · captionOverlayTextLift · topTemplate · torn* · filmMfAge · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
+Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionSide · captionForceOverlay · captionOverlayTextLift · topTemplate · the knobs of every frame · frameless · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
 Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. The roll menu copies the look or the typed photo info to the selected photos or to all others. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
 
@@ -91,7 +91,7 @@ Switching the active photo in the roll or with J/K re-syncs **all** controls to 
   bgBlur, bgBrightness, bgSaturation,
   shadowBlur, shadowOffsetY, shadowOpacity,
   radiusOverride, captionSide, captionForceOverlay, captionOverlayTextLift,
-  topTemplate, tornJitter, tornStep, tornEdgeOpacity, filmMfAge,
+  topTemplate, frameless, tornJitter, filmMfAge, …      // and all other knobs of the frames
   showFields,
   customLogo?  // local presets only; share codes strip this
 }
@@ -112,7 +112,7 @@ Applying a preset writes to the shown photo, to all photos that were not edited 
 
 ### Factory presets
 
-`FACTORY_PRESETS` (also in `app.js`) is a curated array of seed looks — read-only, never written to localStorage, surfaced as the 4-column tile grid at the top of the looks page. Each entry uses the same v:1 schema as user presets, so the same `applyPresetToCfg` code path handles both.
+`FACTORY_PRESETS` (also in `app.js`) is a curated array of seed looks — read-only, never written to localStorage, shown as tiles at the top of the looks page, each with a preview of the user's own photo. Each entry uses the same v:1 schema as user presets, so the same `applyPresetToCfg` code path handles both.
 
 **Design rule**: every parameter a seed touches must also be reachable from the UI. If a seed needs a knob a user can't dial themselves, expose the knob first (slider / toggle / picker), then add the seed. Otherwise the user can't fork the preset, and we've shipped a skin instead of an engine showcase.
 
@@ -133,29 +133,32 @@ The 8 shipped frames sit in 5 families:
 | Film | `slide-mount` | solid `#e6dac0` cream cardstock with pebbled-leather pattern + deep-wine outer border + recessed photo aperture with embossed caption |
 | Print | `halftone` | the photo itself screened into two inks; no caption |
 
-A frame definition is `{ bg, textStyle, layout, shadowDefault, decorate? }`. Fields:
+A frame definition is `{ bg, textStyle, layout, shadowDefault, cfg?, minPadding?, decorate?, clipPath?, fx? }`. Fields:
 
 - `bg.type` is `'frosted'` (blur the photo itself as background) or `'solid'` (solid color). For frosted, blur / brightness / saturation / darken / grain are all cfg-overrideable.
 - `textStyle` is `'light'` or `'dark'` — picks default caption text color.
 - `layout` carries asymmetric layout options: `topPaddingBoost` / `bottomPaddingBoost` (vertical extension), `extraRightInset` (carves a strip out of the right for editorial layouts), `captionPrefer: 'right' | 'left' | 'top'` (tried before the default bottom-first order; normally set by `cfg.captionSide`).
 - `shadowDefault` is the drop-shadow tuple under the rounded foreground photo. cfg can override per photo.
 - `decorate(ctx, layout, args)` is an optional post-caption hook for frame-specific decoration: gallery passe-partout, film sprocket holes, film-mf aging, slide-mount leather + bevel. Runs in worker context too (no DOM), so it uses ctx primitives only + `R.pathRoundRect` for rounded-rect paths.
+- `clipPath` reshapes the outline of the photo (`torn`), `fx(ctx, layout, args)` rewrites its pixels (`halftone`). Both run in workers too.
+- `cfg` declares the knobs of the frame: kind, range, default and format. The panel builds their controls from it, and they become part of looks and links by themselves.
+- `minPadding` is the room the pattern needs; the Edit tab says so when a margin is smaller, but does not stop anyone. `patternOnTop: true` takes "above" from the caption, `noCaption: true` the whole caption.
 
 ### Render parameter resolution
 
-`R.resolveRenderParams(frame, cfg)` is the single fallback ladder for render parameters. Returns `{ bg, shadow }` with all numbers concrete. Renderers never re-implement `cfg.X ?? frame.X ?? hardcoded` themselves.
+`R.resolveRenderParams(frame, cfg)` is the single fallback ladder for render parameters. Returns the background, the shadow and one group per frame with knobs, all with concrete values. Renderers never re-implement `cfg.X ?? frame.X ?? hardcoded` themselves.
 
-User-overrideable cfg fields and their valid ranges:
+A change of frame starts from that frame's defaults; the values a photo had with a frame come back with it as long as the app is open. Some of the fields and their ranges (`null` = as the frame has it):
 
-- `bgBlur` (0–120) / `bgBrightness` (0.5–1.2) / `bgSaturation` (0.5–1.6) — only meaningful for `frame.bg.type === 'frosted'`. Frame switch resets to `null` (use frame default).
-- `shadowBlur` (0–160) / `shadowOffsetY` (0–80) / `shadowOpacity` (0–0.8) — for any frame. Frame switch resets to `frame.shadowDefault`.
+- `bgBlur` (0–120) / `bgBrightness` (0.5–1.2) / `bgSaturation` (0.5–1.6) — only for `frame.bg.type === 'frosted'`.
+- `shadowBlur` (0–160) / `shadowOffsetY` (0–80) / `shadowOpacity` (0–0.8) — for any frame.
 - `radiusOverride` (0–72, or `null`) — overrides the frame's default corner radius.
 - `captionSide` (`'top' | 'left' | 'right'`, or `null`) — the side the caption is put on if it fits there; `null` = below, or wherever there is room.
 - `captionForceOverlay` (boolean) — short-circuits `computeCaptionZone` to overlay regardless of available padding.
 - `captionOverlayTextLift` (0–120) — when overlay is on, floats the text up within the gradient.
 - `tornJitter` / `tornStep` / `tornEdgeOpacity` — `torn` frame's procedural-tear knobs.
 - `filmMfAge` (0–1, or `null`) — `film-mf` vintage-aging composite scalar.
-- `paddingTop` / `paddingRight` / `paddingBottom` / `paddingLeft` (0–300, or `null`) — per-edge padding overrides (1.1+, set with the margin sliders in the Edit tab). When non-null, the override WINS on that edge — frame's `topPaddingBoost` / `bottomPaddingBoost` and aspect's `bottomPaddingBias` are bypassed for that edge alone. Frame switch resets all four to null. Each frame may declare a `minPadding: { top?, right?, bottom?, left? }` soft minimum (warning when violated, never clamped).
+- `paddingTop` / `paddingRight` / `paddingBottom` / `paddingLeft` (0–300, or `null`) — per-edge padding overrides (1.1+, set with the margin sliders in the Edit tab). When non-null, the override WINS on that edge — frame's `topPaddingBoost` / `bottomPaddingBoost` and aspect's `bottomPaddingBias` are bypassed for that edge alone.
 
 ## Caption template system
 
@@ -166,7 +169,7 @@ Templates are organized into 4 grammars. The grammar tells you the role the capt
 | **Spec** | `minimal-text` · `tech-stack` · `spec-grid` · `spec-rail` | Camera spec readout — brand · model · focal · aperture · shutter · ISO |
 | **Brand** | `brand-logo` · `brand-right` | Brand-logo + model + spec, two-column with a divider |
 | **Editorial** | `wordmark` · `headline` | Oversized brand mark, big GPS+date hero line |
-| **Stamp** | `date-lens` · `slate` · `passport` | Minimal stamp variants — single line, OSD field grid, postmark |
+| **Stamp** | `date-lens` · `slate` · `passport` | Minimal stamp variants — single line, OSD field grid, postmark (`passport` is no longer offered, but looks that use it still work) |
 
 Templates are functions in `public/shared/render.js`, registered in the `TEMPLATES` map. They draw into a local coordinate system where `layout.W × layout.H` is the caption zone; the outer wrapper handles translate/rotate (caption can sit on any side of the foreground).
 
@@ -222,7 +225,7 @@ The lazy load means non-HEIC users never download the wasm bundle.
 The app is installable to home screen and runs offline after the first visit. Two pieces:
 
 - [`public/manifest.json`](../public/manifest.json) declares app metadata (name, icons, theme color, standalone display). Uses `.json` extension deliberately — Aliyun OSS's default MIME map doesn't include `.webmanifest`
-- [`public/service-worker.js`](../public/service-worker.js) serves pages network-first and the app's scripts and stylesheets cache-first. Their URLs carry the release number (`app.js?v=1.18.0`), so an update always loads as a whole. On localhost everything is network-first.
+- [`public/service-worker.js`](../public/service-worker.js) serves pages network-first and the app's scripts and stylesheets cache-first. Their URLs carry the release number (`app.js?v=2.0.0`), so an update always loads as a whole. On localhost everything is network-first.
 
 Precached: every script and stylesheet the page loads, `fonts.css`, `logos.json`, `logo.svg`, the manifest and the changelog. Not precached: `vendor/libheif-bundle.js` (~1.2 MB) and `vendor/aws4fetch.js`, which are cached on first use.
 
@@ -232,7 +235,7 @@ A page opened after a deploy already runs the new release. One that was open bef
 
 ## Cloud module (S3-compatible)
 
-[`public/cloudS3.js`](../public/cloudS3.js) is an optional branch — upload the rail to a user-owned S3-compatible bucket, share via a credential-bearing URL hash, let recipients pull thumbnails + originals back into their rail. Pure-frontend: every PUT / GET / LIST is browser-signed via SigV4 (vendored [aws4fetch](https://github.com/mhart/aws4fetch), ~12 KB, lazy-loaded on first cloud-panel open). Three providers handled (AWS S3, Cloudflare R2 — uses `auto` as signing region, Aliyun OSS — auto-strips `oss-` prefix from region).
+[`public/cloudS3.js`](../public/cloudS3.js) is an optional branch — upload the roll to a user-owned S3-compatible bucket, share via a credential-bearing URL hash, let recipients pull thumbnails + originals back into their roll. Pure-frontend: every PUT / GET / LIST is browser-signed via SigV4 (vendored [aws4fetch](https://github.com/mhart/aws4fetch), ~12 KB, loaded when the gallery is first opened). Three providers handled (AWS S3, Cloudflare R2 — uses `auto` as signing region, Aliyun OSS — auto-strips `oss-` prefix from region).
 
 Storage layout in the bucket:
 
@@ -243,15 +246,15 @@ Storage layout in the bucket:
 
 The cloud gallery is a dialog that works like a file picker. It lists `<prefix>/` and shows the originals that have a thumbnail — thumbnail blob URLs populate as GETs resolve. A press selects a photo. "Import selected" GETs each original, wraps in a fresh `File` (with `lastModified` stamped to `Date.now()` so a re-load doesn't dedup against a same-name local file), and imports them; "Download original" saves a single one as it was uploaded.
 
-Share URL semantics — `#s3=<base64url(JSON)>` bundles the full config object including read/write credentials. The UI surfaces a hard warning on copy ("此链接含读写凭证") so the user isn't surprised. Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash → opens the gallery.
+Share URL semantics — `#s3=<base64url(JSON)>` bundles the full config object including read/write credentials. The app says so when the link is copied. Recipients: `applyHashS3IfPresent()` at boot decodes → writes to localStorage → strips the hash → opens the gallery.
 
-The most common failure mode is CORS misconfiguration on the bucket (browser fetch can't tell CORS failure from network failure — both surface as `TypeError: Failed to fetch`). The modal's collapsible "CORS help" panel renders a provider-specific config template inline that the user can copy into their bucket console.
+The most common failure mode is CORS misconfiguration on the bucket (browser fetch can't tell CORS failure from network failure — both surface as `TypeError: Failed to fetch`). The guide in the settings ("How to set it up") has the rules for each provider to copy, and errors come as one plain sentence: wrong keys, no such bucket, or a bucket that does not answer this page.
 
 ## Extending — adding new content in a fork
 
 ### Add a frame style
 
-1. Create `public/frames/<slug>.js` — an IIFE that calls `PhotoRender.registerFrame('<slug>', { bg, textStyle, layout, shadowDefault })`. Copy any existing file under that directory as a starting point.
+1. Create `public/frames/<slug>.js` — an IIFE that calls `PhotoRender.registerFrame('<slug>', { bg, textStyle, layout, shadowDefault, cfg })`. Copy any existing file under that directory as a starting point.
 2. Add a `<script src="frames/<slug>.js">` tag to `public/index.html`, immediately after the existing frame scripts and before `exifio.js`.
 3. Add the same path to the list in `worker.js` and to `VERSIONED` in `service-worker.js`, then run `npm run set-version <next version>`.
 4. Add `<script src="public/frames/<slug>.js">` to `smoke.html` so the regression page can render fixtures using the new frame.
@@ -288,4 +291,4 @@ To promote a ratio into the seg as a first-class preset with tuned layout consta
 
 ### Add a translatable string
 
-Put the key in *both* `zh-CN` and `en` blocks of `DICT` in `public/i18n.js`. Static markup uses `data-i18n="..."`; runtime code calls `T('key', vars)`. Don't add literal Chinese or English copy anywhere outside `i18n.js` — that's the convention. Keep keys grouped by section (`status.*`, `frame.*`, `caption.fields.*`, …).
+Put the key in *both* `zh-CN` and `en` blocks of `DICT` in `public/i18n.js`. Static markup uses `data-i18n="..."`; runtime code calls `T('key', vars)`. `npm run test:e2e` fails if a key is missing in one language, unknown or unused. Don't add literal Chinese or English copy anywhere outside `i18n.js` — that's the convention. Keep keys grouped by section (`status.*`, `frame.*`, `caption.fields.*`, …).

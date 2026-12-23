@@ -307,10 +307,11 @@ async function gestures() {
     if (wrong) return wrong;
     app.chooseTemplate('date-lens');
     if (own() !== 'lens,date') return 'date-lens has ' + own();
-    await pause(400); await app.settled();
-    if (!app.styleNote()) return 'nothing to show, and nothing said';
-    app.input(FIELDS.lens, 'Summicron 35'); await pause(400); await app.settled();
-    if (app.styleNote()) return 'it still says so with a lens';
+    // The note comes with the tiles, which wait until nothing was touched for a while.
+    const noted = async (wanted) => { for (let i = 0; i < 60 && !!app.styleNote() !== wanted; i++) await pause(50); return !!app.styleNote() === wanted; };
+    if (!await noted(true)) return 'nothing to show, and nothing said';
+    app.input(FIELDS.lens, 'Summicron 35');
+    if (!await noted(false)) return 'it still says so with a lens';
     app.toggleField(FIELDS.lens); app.toggleField(FIELDS.date);
     app.chooseTemplate('headline');
     if (own() !== 'date') return 'headline has ' + own();
@@ -484,14 +485,14 @@ async function gestures() {
     return app.toast().undo ? 'it would undo an older edit' : null;
   });
   await check('messages end by themselves and in order', async () => {
-    app.say('status.exported'); app.say('status.ready');
+    app.say('status.exported'); app.workOver();
     const done = app.toast().text;
     if (!app.toast().shown) return 'the end of some work closed a result';
     app.say('status.exporting', 'busy'); await pause(100);
     if (app.toast().text !== done) return 'quick work was announced';
     await pause(400);
     if (app.toast().text === done) return 'long work was not announced';
-    app.say('status.ready');
+    app.workOver();
     if (app.toast().shown) return 'the busy message stayed';
     app.say('status.exported'); await pause(3200);
     return app.toast().shown ? 'the result stayed' : null;
@@ -656,7 +657,7 @@ async function gestures() {
     app.edits.collage(); await app.edits.partner(); await pause(250);
     const before = JSON.stringify(app.everything());
     await app.fillSlot(new File(['no photo'], 'broken.jpg', { type: 'image/jpeg' })); await pause(250);
-    return JSON.stringify(app.everything()) === before && /broken|JPEG|decod|解码|读取/.test(app.toast().text) ? null : 'said ' + app.toast().text;
+    return JSON.stringify(app.everything()) === before && app.toast().text === app.text('status.collagePartnerFail', { msg: app.text('status.decodeBroken') }) ? null : 'said ' + app.toast().text;
   });
   await check('the thumbnail menu keeps its photo through an undo', async () => {
     await app.importFiles([await jpeg('other', 300, 200)]); await count(2);

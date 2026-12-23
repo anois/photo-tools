@@ -22,55 +22,31 @@ function defaultCfg() {
     frame: DEFAULT_FRAME,
     template: 'minimal-text',
     padding: 70,
-    // Per-edge padding overrides (1.1+). null = follow scalar `padding` +
-    // frame's topPaddingBoost / bottomPaddingBias. Any non-null value WINS
-    // outright: the user has explicitly dialed that edge,
-    // bypassing frame boosts (frame.minPadding then nudges via warning,
-    // doesn't block). Reset to null on frame switch (consistent with
-    // bgBlur / shadowBlur). Same v:1 additive contract as radiusOverride.
+    // null: follows `padding` and what the frame adds on that side. A number is
+    // taken as it is, even below frame.minPadding (the panel only says so).
     paddingTop: null,
     paddingRight: null,
     paddingBottom: null,
     paddingLeft: null,
     captionHeight: null,
-    // bg.*  · torn*  · filmMfAge  · gal*  · f35*  · instax*  · slide*  —
-    // all 25 frame-specific cfg keys are now harnessed from each frame's
-    // `cfg` schema declaration (see public/frames/*.js). Object.assign
-    // below merges them in. Frame-specific keys default to null = "use
-    // frame's frameDefault" (the legacy fall-through behavior).
     shadowBlur: sd.blur, shadowOffsetY: sd.offsetY, shadowOpacity: sd.opacity,
-    // null = use frame.layout.radiusOverride or aspect base.radius (default 36).
-    // Exposed in B · Frame so any user can dial it down to 0 (35mm authentic
-    // look) or up beyond defaults — not just factory presets that flip it.
+    // null: the radius of the frame, or of the ratio.
     radiusOverride: null,
-    // false = caption auto-routes via computeCaptionZone priority.
-    // true = force overlay placement regardless of available padding,
-    // for "watermark stamped inside the photo" looks (e.g. authentic film).
+    // true: on the photo, however much room there is beside it.
     captionForceOverlay: false,
     // 'top' | 'left' | 'right': where the caption goes if it fits there.
     // null = below the photo, or wherever there is room.
     captionSide: null,
-    // [frame-specific cfg keys harnessed below via R.collectFrameCfgDefaults]
-    // Top-of-frame badge (cfg.topTemplate). Independent of bottom caption —
-    // stamps brand identity into the frame's top padding. 'none' = no badge.
-    // 'brand-model' = logo + " · " + model. 'brand-only' = logo alone.
-    // 'wordmark' = oversized uppercase brand name (no logo).
+    // 'brand-model' | 'brand-only' | 'wordmark': above the photo, apart from the
+    // caption.
     topTemplate: 'none',
-    // captionOverlayTextLift: only meaningful with captionForceOverlay = true.
-    // 0–120 base-1440 px. Floats the overlay TEXT up by N px while the
-    // semi-transparent gradient backdrop stays pinned to the photo's bottom
-    // edge. 0 = caption text sits at the very bottom (legacy behavior).
+    // 0-120: how far a caption on the photo is lifted. Its shade stays below.
     captionOverlayTextLift: 0,
-    // Frameless mode (1.12.0+): true = the canvas IS the photo — no padding,
-    // caption, badge, decoration, or shadow; frame.fx + sticker still apply.
-    // "What product do I want" rather than "how is this frame tuned", so it
-    // deliberately SURVIVES frame switches (like aspect, unlike bg*/shadow*).
+    // true: only the photo, no margins, caption, badge, shadow or decoration.
+    // frame.fx and the sticker still apply.
     frameless: false,
     showFields: { brand: true, model: true, focal: true, aperture: true, shutter: true, iso: true, lens: false, date: false, author: true, flash: false, gps: false },
-    // Rotation applied at render time, in degrees clockwise. 0 / 90 / 180 / 270.
-    // Per-photo correction — not propagated by "Apply frame to all" or by
-    // presets, since it's more of a "this specific photo was shot wrong"
-    // fix than a stylistic choice.
+    // Degrees clockwise, any angle. Belongs to the photo, not to the look.
     rotation: 0,
     // Crop rect in post-rotation [0..1] coordinates, applied at render time.
     // null = no crop (full image). Per-photo correction like rotation —
@@ -228,16 +204,25 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const isTextField = (el) => !!el?.matches?.('textarea, select, [contenteditable=true], input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=file])');
 const dialogOpen = () => !!document.querySelector('dialog[open]');
 
-// 'status.ready' means the work is over: it takes away a 'busy' message and
-// leaves every other one its time.
 const TOAST = window.createToast({
   el: document.getElementById('toast'),
   newest: () => HISTORY.top(),
   undo: () => travel('undo')
 });
-function setStatus(key, mode, vars, action) {
-  if (key === 'status.ready') TOAST.settle();
-  else TOAST.show(key, mode, vars, action);
+const setStatus = TOAST.show;
+
+// Without the clipboard API (no permission, no https) the old command may do.
+// Says whether it worked; the caller says so if it did.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* below */ }
+  const area = document.createElement('textarea');
+  area.value = text;
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(area);   // the rest is inert
+  area.select();
+  const copied = document.execCommand('copy');
+  area.remove();
+  if (!copied) setStatus('status.copyFail', 'err');
+  return copied;
 }
 
 const panel = window.createPanel({
@@ -479,12 +464,6 @@ async function doRender() {
   // ~10ms and the indicator would just flicker as noise at 60fps.
   if (!benchDrag.live) els.previewLoading.hidden = false;
   try {
-    // cfg snapshot for the preview render. snapshotCfgForRender (defined
-    // near LOOK_KEYS, lower in file) iterates the canonical look whitelist
-    // plus the per-photo extras (showFields / customLogo / customBg /
-    // collage / rotation / crop) — same drift-proofing pattern as 1.10.4's
-    // applyFrameToAll. Adding a new frame.cfg knob to a frame file now
-    // propagates to the preview path automatically.
     layoutShown = await CR.renderPreview(els.canvas, {
       file: active.file,
       partnerFiles: active.partnerFiles,
@@ -638,28 +617,21 @@ function endGestures() {
   seal.flush();
 }
 
-// ─── Lights-down proofing · S0 bench-slider drag state ──────────────────
-// Every slider of the panel gets the same drag lifecycle: while a
-// pointer is down on any range input there, preview renders at
-// BENCH_SCALE_DRAG (~1/6 the pixel area, ~10ms/frame instead of 50-80ms)
-// so the canvas tracks the finger at 60fps; on release a settle timer
-// fires one full-scale render. Bound once, delegated on #panel-body —
-// individual slider handlers stay untouched and future harness knobs
-// inherit the behavior for free.
+// ─── Lights down: a slider is held ──────────────────────────────────────
+// While a pointer is down on any slider of the panel the picture is painted at
+// BENCH_SCALE_DRAG, about a sixth of the pixels, so that it follows the finger.
+// On release one render at full size follows. Bound once on #panel-body; the
+// sliders themselves know nothing of it.
 const BENCH_SCALE_DRAG = 0.2;
 const BENCH_SETTLE_MS = 120;
-// Pause-to-crisp (1.16.1): low-res frames track the finger, but the moment
-// you HOLD STILL is exactly when you're judging the result — after this
-// many ms without an input event, one full-res frame renders mid-drag.
-// The next movement drops back to low-res.
+// Holding still is when the result is judged: after this many ms without an
+// input event one frame at full size is painted. The next movement drops back.
 const BENCH_PAUSE_CRISP_MS = 200;
 const benchDrag = { live: false, settleTimer: 0, pauseTimer: 0, crisp: false, lastInput: null };
 
-// Shared flags for the ◫ test-strip mode (PR-4) — declared up here so the
-// bench modules and doRender can consult them without ordering hazards.
-// busy = the strip is mid-build (programmatic ladder dispatches must not
-// trigger the live choreography); active = strip pixels are on canvas.
-// exitSilent is assigned by the TESTSTRIP module below.
+// The test strip's flags, up here because doRender and the code above need them.
+// busy: it is driving the slider itself, which must not turn the lights down.
+// active: the strip is what the canvas shows. exitSilent is set by TESTSTRIP.
 const benchStrip = { busy: false, active: false, rendering: false, exitSilent: null };
 
 function benchBeginDrag(input) {
@@ -690,19 +662,13 @@ function benchEndDrag() {
   benchLive.release();
 }
 
-// ─── Lights-down proofing · B「关灯看样」+ C label ─────────────────────────
-// Grip a knob and the bench disappears entirely: 60ms after pointerdown
-// only the row under the finger remains, itself semi-transparent, while
-// the canvas shows the change at full brightness with a label for the
-// value. Release → one settle beat (240ms) → the bench fades back in.
-// (1.16.3: the amber region hairline was removed — user ruling: the
-// dashed box is meaningless noise on the very picture being judged.)
+// ─── Lights down: only the row in hand stays ─────────────────────────────
+// 60ms after the press everything of the panel but the row under the finger is
+// gone, and the picture carries a label with the value. After the release it
+// fades back in.
 //
-// Opacity does NOT punch through a faded ancestor (a child at opacity:1
-// inside an opacity:.05 parent stays dark), so the fade is applied
-// structurally: walk the active row's ancestor chain up to the panel
-// root and dim only the SIBLINGS at each level — the chain itself stays
-// visible. (Trap hit live while building the design-doc mock.)
+// A child at opacity 1 inside a parent at opacity 0 stays invisible, so the
+// parents of the row stay as they are and their other children are dimmed.
 const benchLive = (() => {
   const ENGAGE_MS = 60;     // a bare track-click shouldn't flash the room
   const RESTORE_MS = 240;   // one beat for the eye to confirm the result
@@ -730,11 +696,8 @@ const benchLive = (() => {
         }
       }
       node = node.parentElement;
-      // The ancestors themselves stay at opacity 1 (the row must remain
-      // visible through them), but their own surfaces — instrument-card
-      // graphite, accent bars, panel chrome — would otherwise be the one
-      // thing still veiling the photo now that everything else clears
-      // (1.16.2 user ruling: ONLY the semi-transparent row may remain).
+      // The row must stay visible through its parents, but their own
+      // backgrounds would still cover the photo.
       if (node && node !== panelEl) {
         node.classList.add('bench-live-path');
         pathEls.push(node);
@@ -947,11 +910,10 @@ const benchProof = (() => {
   };
 })();
 
-// ─── Lights-down proofing ·「◫ 试印条 test strip」────────────────────────
-// The darkroom-orthodox comparison: sweep the last-touched knob across its
-// range in 4 evenly-spaced stops and render them as vertical bands of ONE
-// composition — exactly how a printer strips exposures on a single sheet.
-// Tap a band to adopt its value; the button again / Esc / any slider exits.
+// ─── Try values: the test strip ──────────────────────────────────────────
+// Four values of the last slider touched, as four bands of one picture, the way
+// a printer tests exposures on one sheet. A tap on a band takes its value; the
+// button again, Esc or any slider ends it.
 //
 // Values are laddered by driving the real slider (set value + dispatch
 // 'input' with benchStrip.busy raised): the knob's own handler writes cfg
@@ -1067,7 +1029,7 @@ const TESTSTRIP = (() => {
     ctx.save();
     ctx.fillStyle = 'rgba(212,165,116,0.85)';
     for (let i = 1; i < N; i++) ctx.fillRect(Math.round(i * band) - 0.5, 0, 1, H);
-    // Band labels — dark chip + amber mono value, darkroom grease pencil.
+    // Each band is labelled with its value.
     ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1087,7 +1049,7 @@ const TESTSTRIP = (() => {
 
     benchStrip.active = true;
     document.body.dataset.benchStrip = 'true';
-    benchLive.stripEnter(input, T('workshop.strip.hint'));
+    benchLive.stripEnter(input, T('panel.tryHint'));
     benchStrip.busy = false;   // composite landed — renders may flow again
   }
 
@@ -1371,7 +1333,10 @@ async function selectFile(idx) {
     const failed = await f.exifReady;
     if (state.files[state.activeIdx] !== f) return;   // another photo by now
     paintDetected();
-    if (failed) setStatus('status.exifFail', 'err', { msg: failed.message });
+    if (failed) {
+      console.warn('[exif]', f.file.name, failed);
+      setStatus('status.exifFail', 'err');
+    }
   }
   refreshExportButtons();
   requestRender();
@@ -1515,7 +1480,7 @@ async function mergeFiles(newFiles) {
     setStatus(msg, 'err');
     if (rejected.length > 1) console.warn('[import] rejected files:', rejected);
   } else {
-    setStatus('status.ready');
+    TOAST.settle();
   }
   return arrived;
 }
@@ -1533,11 +1498,10 @@ async function importFiles(files) {
   return arrived.length;
 }
 
-// Translate the various createImageBitmap failure modes into a single short
-// Chinese label the user can act on. err.name is `InvalidStateError` /
-// `NotFoundError` / `NotSupportedError` depending on the browser; we treat
-// them all as "browser refused to decode".
+// Browsers name the same failure differently, and in English. So this says it
+// in our words, and what they said goes to the console.
 function humanizeDecodeError(err, file) {
+  console.warn('[decode]', file.name, err);
   const ext = (file.name.match(/\.([^.]+)$/) || ['',''])[1].toLowerCase();
   const mime = (file.type || '').toLowerCase();
   // HEIC arrives here only when libheif-js itself failed (corrupt bitstream,
@@ -1549,7 +1513,6 @@ function humanizeDecodeError(err, file) {
   if (mime && mime !== 'image/jpeg' && mime !== 'image/png') {
     return T('status.decodeUnsupported', { mime });
   }
-  console.warn('[decode]', file.name, err);
   return T('status.decodeBroken');
 }
 
@@ -2290,7 +2253,7 @@ async function compressBgImage(file) {
       r.onerror = () => reject(r.error || new Error('read failed'));
       r.readAsDataURL(blob);
     });
-    return { data: dataURL, type: 'jpeg', name: file.name, byteSize: blob.size };
+    return { data: dataURL, type: 'jpeg', name: file.name };
   } finally {
     bm.close();
   }
@@ -2313,7 +2276,7 @@ els.customBgInput.addEventListener('change', async () => {
     setStatus('status.customBgLoaded');
   } catch (err) {
     console.error('[customBg]', err);
-    setStatus('status.customBgFail', 'err', { msg: err.message });
+    setStatus('status.customBgFail', 'err', { msg: humanizeDecodeError(err, file) });
   }
 });
 
@@ -2350,22 +2313,7 @@ els.copyRawExifBtn.addEventListener('click', async () => {
     setStatus('status.exifLoading');
     return;
   }
-  const json = JSON.stringify(f.rawExif, null, 2);
-  try {
-    await navigator.clipboard.writeText(json);
-    const n = Object.keys(f.rawExif).length;
-    setStatus('status.copiedRaw', null, { n });
-  } catch {
-    // Clipboard API is gated on user gesture + secure context. As a fallback,
-    // dump to a hidden <textarea> and run document.execCommand('copy').
-    const ta = document.createElement('textarea');
-    ta.value = json;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    setStatus('status.copiedRawFallback');
-  }
+  if (await copyText(JSON.stringify(f.rawExif, null, 2))) setStatus('status.copiedRaw', null, { n: Object.keys(f.rawExif).length });
 });
 
 els.clearExifBtn.addEventListener('click', () => {
@@ -2435,7 +2383,7 @@ function moveSelection(delta) {
 }
 
 // ─── Undo / redo ─────────────────────────────────────────────────────────
-// What a step is called: '撤销了：边距'. The first group that covers every
+// What a step is called: '已撤销：边距'. The first group that covers every
 // changed field names it.
 const HISTORY_NAMES = [
   ['noFrame', ['frameless']],
@@ -2937,9 +2885,7 @@ function buildConfigForFile(f) {
       cfg[k] = v;
     }
   }
-  // Per-photo extras (not in LOOK_KEYS — partner files / signature /
-  // alternate bg / per-shot crop / rotation are per-photo, not part of
-  // the "look" that propagates via presets/share-codes).
+  // What does not belong to the look
   if (c.customLogo) cfg.customLogo = { ...c.customLogo };
   if (c.customBg)   cfg.customBg = { ...c.customBg };
   if (c.collage)    cfg.collage = { ...c.collage };
@@ -2972,12 +2918,12 @@ async function runExport(active = state.files[state.activeIdx]) {
       cfg, assets(),
       () => { setMetadata('noGps'); runExport(active); }
     );
-    if (sheet) { setStatus('status.ready'); return; }
+    if (sheet) { TOAST.settle(); return; }
     if (hasLocation) setStatus('status.exportedLocation', 'long');
     else setStatus('status.exported');
   } catch (err) {
     console.error('[export]', err);
-    setStatus(err.message || T('status.exportFail'), 'err');
+    setStatus('status.exportFail', 'err', { msg: err.message });
   } finally {
     exporting = false;
     refreshExportButtons();
@@ -3012,7 +2958,7 @@ async function runBatch(photos = state.files) {
     else setStatus('status.exported');
   } catch (err) {
     console.error('[batch]', err);
-    setStatus(err.message || T('status.batchFail'), 'err');
+    setStatus('status.exportFail', 'err', { msg: err.message });
   } finally {
     exporting = false;
     refreshExportButtons();
@@ -3131,39 +3077,21 @@ els.exportSelectedBtn.addEventListener('click', () => {
 
 // ─── Presets ─────────────────────────────────────────────────────────────
 // A preset captures the "look" half of cfg (everything except per-photo EXIF
-// overrides + global format/quality). Local presets persist to localStorage
-// and may carry the user's signature; share codes (URL hash) intentionally
-// strip customLogo because dataURLs blow up URL length.
+// overrides + global format/quality). Saved ones may carry the sticker; share
+// links never do, it would make them far too long.
 const PRESET_STORAGE_KEY = 'phototools.presets';
 const PRESET_SCHEMA_VERSION = 1;
-// LOOK_KEYS = cross-frame keys (hardcoded below) + every frame's `cfg`
-// schema key (harnessed via R.collectFrameCfgKeys at module load). The
-// harnessed half currently produces 32 keys across 8 frames (bg* / torn* /
-// filmMfAge / gal* / f35* / instax* / slide*). Adding a new frame knob =
-// declaring it on the frame file's cfg block; the preset/share-code
-// snapshot automatically picks it up.
+// Everything that belongs to a look: the keys below and those the frames
+// declare in their own `cfg` (R.collectFrameCfgKeys). The schema stays at v:1
+// while keys are only added; an old preset without one gets its default.
 const LOOK_KEYS = [
   'aspect', 'frame', 'template', 'padding', 'captionHeight',
-  // Per-edge padding (1.1+) — additive in v:1. Old presets / share-codes
-  // that don't carry these default to null = follow scalar padding.
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',   // null: follow padding
   'shadowBlur', 'shadowOffsetY', 'shadowOpacity',
-  // Additive in v:1 — old presets / share-codes that don't carry these
-  // simply default to null / false on apply, so backwards compat holds.
   'radiusOverride', 'captionForceOverlay',
-  // Top-of-frame badge + overlay text-lift (0.22+) — additive in v:1.
-  // Old share-codes that don't carry these default to 'none' / 0.
   'topTemplate', 'captionOverlayTextLift',
-  // Side of the photo the caption is on (2.0) — additive in v:1, null = below.
-  'captionSide',
-  // Frameless mode (1.12.0+) — additive in v:1. Old presets / share-codes
-  // that don't carry it leave the current value untouched on apply.
+  'captionSide',   // null: below the photo
   'frameless',
-  // Frame-specific cfg keys (32 across 8 frames):
-  //   bg*  · torn*  · filmMfAge  · gal*  · f35*  · instax*  · slide*
-  // Each frame declares its keys via `def.cfg = { ... }`; the harness
-  // walks all registered frames at module load. Old presets / share-codes
-  // that don't carry these keys still apply correctly (null → frame default).
   ...R.collectFrameCfgKeys()
 ];
 
@@ -3176,10 +3104,7 @@ const LOOK_KEYS = [
 //     Same fields but with conditional inclusion (absent = "follow frame
 //     default"), matching the export convention.
 //
-// Both iterate LOOK_KEYS (canonical + frame.cfg harnessed) so new knobs
-// declared in any frame file propagate automatically — preventing the
-// silent drift that bit applyFrameToAll for 7 fields between 0.22 and
-// 1.10.3 (caught + fixed in 1.10.4).
+// Both walk LOOK_KEYS, so a knob declared by a frame arrives by itself.
 function snapshotCfgForRender(c) {
   const out = {};
   for (const k of LOOK_KEYS) out[k] = c[k];
@@ -3192,44 +3117,26 @@ function snapshotCfgForRender(c) {
   return out;
 }
 
-// ─── Dev-only schema sanity check ──────────────────────────────────────
-// Warns if a frame with documented user-facing knobs is silent (missing
-// its `cfg` declaration), or if the harness produces an unexpectedly
-// small key set. Gated on localhost so production console stays clean.
-// Catches silent regressions when adding/refactoring frames.
+// ─── On localhost: is every declared knob wired up? ─────────────────────
+// A knob declared in a frame's `cfg` reaches the panel, presets and exports by
+// itself, but R.resolveRenderParams reads the keys by hand. One that is missing
+// there would be ignored without a word, so each is tried with another value and
+// must change the result.
 (function frameSchemaSanity() {
   if (typeof window === 'undefined' || !window.location) return;
   if (!/localhost|127\.0\.0\.1/.test(window.location.host)) return;
   const harnessed = R.collectFrameCfgKeys();
   if (harnessed.length < 20) {
-    // 8 frames × 4 knobs/frame avg = 32; anything under 20 means a
-    // frame regressed its schema or a new frame forgot to declare one.
-    // eslint-disable-next-line no-console
-    console.warn('[frame-cfg] harness produced only', harnessed.length, 'keys — expected ~32 across 8 frames');
+    console.warn('[frame-cfg] only', harnessed.length, 'frame knobs found');
   }
   const FRAMES_WITH_KNOBS = ['frosted-noir', 'torn', 'film-mf', 'gallery-white', 'film-35', 'instax', 'slide-mount', 'halftone'];
   for (const name of FRAMES_WITH_KNOBS) {
     const f = R.FRAMES[name];
     if (f && !f.cfg) {
-      // eslint-disable-next-line no-console
       console.warn('[frame-cfg]', name, 'is registered but has no cfg schema');
     }
   }
 
-  // ─── resolveRenderParams drift detector (1.10.6) ──────────────────────
-  // The 1.10.x audit flagged that R.resolveRenderParams still reads cfg
-  // knobs via hand-written if-chains (cfg.bgBlur, cfg.tornJitter, ...). A
-  // knob declared on a frame's `cfg` schema auto-propagates to defaultCfg /
-  // LOOK_KEYS / presets / the projection refactors (1.10.5) — but if you
-  // forget to wire it into resolveRenderParams, the user's value is
-  // silently ignored at render time (same shape as the 1.10.4 bug).
-  //
-  // A full schema-driven rewrite of resolveRenderParams (each knob declares
-  // its target params path) is bigger + render-path risk; deferred. This is
-  // the cheap, zero-production-risk detector: feed each knob a value ≠ its
-  // frameDefault, run resolveRenderParams with and without it, and warn if
-  // the output is byte-identical (→ the knob isn't read). Localhost-only,
-  // fully wrapped so it can never break boot.
   try {
     const probeValue = (spec) => {
       if (!spec) return undefined;
@@ -3259,30 +3166,16 @@ function snapshotCfgForRender(c) {
         try { probed = JSON.stringify(R.resolveRenderParams(frame, { [key]: probe })); }
         catch (_) { continue; }
         if (probed === base) {
-          // eslint-disable-next-line no-console
-          console.warn('[frame-cfg] resolveRenderParams ignores cfg.' + key +
-            ' (declared by frame "' + frameName + '") — render-path drift: the user\'s value will silently fall back to the frame default. Wire it into resolveRenderParams.');
+          console.warn('[frame-cfg] resolveRenderParams ignores cfg.' + key + ' of frame ' + frameName);
         }
       }
     }
-  } catch (_) { /* detector must never break boot */ }
+  } catch (_) { /* must never stop the app from starting */ }
 })();
 
-// Factory ("seed") presets — curated combos shipped with the app to
-// showcase what the DIY engine can do. Read-only, never written to
-// localStorage. The product position is "starting points the user
-// then twists into their own look", not "ready-made skins" — every
-// field a factory preset sets is also reachable via UI controls so
-// the user can override and save back into "我的预设".
-//
-// 0.22.0 rework: dropped from 7 → 4 seeds. Each remaining seed
-// represents one identifiable real-world aesthetic (frosted glass,
-// torn paper, 35mm negative, gelatin silver print), tuned end-to-end
-// rather than picking a frame + template + leaving defaults. Removed
-// seeds (magazine-editorial / hasselblad-tribute / leica-side-rail /
-// kodak-professional / polaroid-classic / frosted-classic / film-35-
-// authentic) were unfocused — they showcased frame×template
-// combinations without committing to a finished look.
+// The looks that come with the app: starting points, each a finished picture.
+// They are not stored, and everything they set has a control, so that a person
+// can change one and save it under "My looks".
 const FACTORY_PRESETS = [
   // Frosted noir · tech-stack — dark blurred-self-bg with a moody
   // depth pop. Showcases bg dim + heavy floating shadow + bumped radius.
@@ -3299,8 +3192,7 @@ const FACTORY_PRESETS = [
               paddingTop: null, paddingRight: null, paddingBottom: null, paddingLeft: null,
               showFields: { brand: true, model: true, focal: true, aperture: true, shutter: true, iso: true, lens: false, date: true, gps: false, author: true, flash: false } } },
   // Torn paper · date-lens + top brand-model — handmade scrapbook feel.
-  // Showcases the new topTemplate ('brand-model' stamps FUJIFILM · X-T5
-  // above the photo) + torn-paper jitter/density knobs.
+  // Brand and model stand above the photo.
   { id: 'torn-paper-stack',   nameKey: 'preset.factory.tornPaperStack',   iconEmoji: '📜',
     preset: { v: 1, frame: 'torn', template: 'date-lens',
               aspect: '9:16', padding: 32, captionHeight: 360,
@@ -3315,7 +3207,6 @@ const FACTORY_PRESETS = [
               showFields: { brand: true, model: true, focal: true, aperture: true, shutter: true, iso: true, lens: false, date: true, gps: false, author: true, flash: false } } },
   // Film 35mm · tech-stack + overlay watermark — caption stamped onto the
   // negative, lifted 32px from the bottom edge for breathing room.
-  // Showcases captionForceOverlay + new captionOverlayTextLift knob.
   { id: 'film-35-stack',      nameKey: 'preset.factory.film35Stack',      iconEmoji: '🎞',
     preset: { v: 1, frame: 'film-35', template: 'tech-stack',
               aspect: '9:16', padding: 60, captionHeight: 228,
@@ -3456,7 +3347,7 @@ function nowDefaultPresetName() {
   const d = new Date();
   const ts = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
            + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  return T('frame.presetDefaultName', { ts });
+  return T('look.defaultName', { ts });
 }
 
 // ─── LOOK system ──────────────────────────────────────────────────────────
@@ -3512,7 +3403,7 @@ const lookName = (look) => look.nameKey ? T(look.nameKey) : look.label;
 
 function syncLookValueDisplay() {
   const look = activeLook();
-  els.lookBtnName.textContent = look ? lookName(look) : T('lookbar.look');
+  els.lookBtnName.textContent = look ? lookName(look) : T('look.title');
   els.lookBtnDot.hidden = !look || !cfgDivergesFromBaseline(activeCfg(), look.baseline);
   highlightActiveLook();
 }
@@ -3695,25 +3586,12 @@ async function shareCfgAsLink(preset) {
   const p = preset || presetFromCfg(activeCfg(), { includeCustomLogo: false });
   const code = b64urlEncode(JSON.stringify(p));
   const url = location.origin + location.pathname + '#p=' + code;
-  try {
-    await navigator.clipboard.writeText(url);
-    setStatus('status.presetShareCopied');
-  } catch (_) {
-    // Clipboard API gated on user gesture + secure context. Try the legacy
-    // execCommand path before giving up.
-    const ta = document.createElement('textarea');
-    ta.value = url;
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); setStatus('status.presetShareCopied'); }
-    catch (_) { setStatus('status.presetShareFail', 'err'); }
-    document.body.removeChild(ta);
-  }
+  if (await copyText(url)) setStatus('status.presetShareCopied');
 }
 
 els.lookSaveBtn.addEventListener('click', () => {
   const def = nowDefaultPresetName();
-  const raw = window.prompt(T('frame.presetSavePrompt'), def);
+  const raw = window.prompt(T('look.namePrompt'), def);
   if (raw == null) return;
   const name = raw.trim().slice(0, 60);
   if (!name) {
@@ -3726,8 +3604,7 @@ els.lookSaveBtn.addEventListener('click', () => {
     setStatus('status.presetSaveFail', 'err');
     return;
   }
-  // Adopt the just-saved preset as the current applied look so the chip
-  // shows the new name and modified-state clears.
+  // The looks button shows the new name, without the sign for "changed".
   setLookActive({ baseline: captureLookBaseline(map[name]), label: name });
   HISTORY.adopt();
   renderLookUserList();
@@ -3774,9 +3651,7 @@ function applyHashPresetIfPresent() {
     return;
   }
   syncControlsFromCfg(state.draftCfg);
-  // Adopt the hash-supplied preset as the current look so the chip reflects
-  // it (and modifies-from-baseline detection works correctly when the user
-  // starts dialing things).
+  // So that the looks button names it and shows when something was changed.
   setLookActive({ baseline: captureLookBaseline(state.draftCfg), nameKey: 'look.pastedLabel' });
   // Strip the hash so a refresh doesn't reapply (and so the user doesn't
   // accidentally copy the preset URL into their next share).
@@ -3795,11 +3670,11 @@ const bundlePromise = loadBundle();
 applyHashPresetIfPresent();
 renderRail();
 bundlePromise.then(() => {
-  setStatus('status.ready');
+  TOAST.settle();
   if (state.activeIdx >= 0) requestRender();
   paintTiles();
 }).catch((err) => {
-  setStatus('status.bundleFail', 'err', { msg: err.message });
+  setStatus('status.bundleFail', 'err');
   console.error(err);
 });
 
@@ -4318,23 +4193,12 @@ function showUpdateBanner(waitingSw) {
     }
     const code = CS.encodeShareCode(cfg);
     const url = location.origin + location.pathname + SHARE_PREFIX + code;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        prompt('Share link:', url);
-      }
-      // Save-as-side-effect mirrors what users mentally do anyway: they only
-      // share configs they've validated as their own.
-      adopt(cfg);
-      setStatus('status.s3LinkCopied');
-      // Surface the read-write warning conspicuously — the link grants the
-      // bearer full bucket permission, and the user just put it on their
-      // clipboard.
-      window.setTimeout(() => alert(T('s3.shareWarning')), 50);
-    } catch (_) {
-      setStatus('status.s3LinkFail', 'err');
-    }
+    if (!await copyText(url)) return;
+    // Only settings that work are worth sharing, so keep them.
+    adopt(cfg);
+    setStatus('status.s3LinkCopied');
+    // Who has the link has the keys. That needs more than a passing message.
+    window.setTimeout(() => alert(T('s3.shareWarning')), 50);
   });
 
   // ── Upload helpers ──────────────────────────────────────────────────────
@@ -4377,7 +4241,7 @@ function showUpdateBanner(waitingSw) {
           // Thumbnail first — if the source can't be decoded we fail before
           // pushing the original up, so the bucket never holds an original-
           // without-thumbnail (gallery list keys off `_thumbs/`).
-          const thumb = await makeThumbForUpload(file);
+          const thumb = await makeThumbForUpload(file).catch((err) => { throw new Error(humanizeDecodeError(err, file)); });
           await CS.putObject(client, cfg.endpoint, basePrefix + name, file);
           await CS.putObject(client, cfg.endpoint, basePrefix + THUMB_PREFIX + name + '.jpg', thumb);
           sent++;

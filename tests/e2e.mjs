@@ -50,6 +50,8 @@ export default async function e2e(ctx) {
   const source = await readExif(fs.readFileSync(files[0]));
   if (source.Make !== 'FUJIFILM' || source.Orientation !== 6) throw new Error('test photos have no EXIF');
 
+  await texts(ctx, url);
+
   for (const [i, screen] of SCREENS.entries()) {
     if (!ctx.wants(screen.name)) continue;
     const check = (what, ...rest) => ctx.check(`${screen.name}: ${what}`, ...rest);
@@ -317,6 +319,45 @@ export default async function e2e(ctx) {
       }
     }
   }
+}
+
+// I18N.t gives the English text, or the key itself, for a text that is missing,
+// and nobody sees it who reads the other language.
+async function texts(ctx, url) {
+  const window = {};
+  const source = fs.readFileSync(path.join(ctx.headDir, 'i18n.js'), 'utf8').replace('const DICT =', 'const DICT = window.DICT =');
+  vm.runInNewContext(source, {
+    window, navigator: { language: 'en', platform: '' }, localStorage: { getItem: () => null },
+    document: { readyState: 'loading', addEventListener() {} }
+  });
+  const flat = (o, at = '') => Object.entries(o).flatMap(([k, v]) => typeof v === 'string' ? [[at + k, v]] : flat(v, at + k + '.'));
+  const [zh, en] = ['zh-CN', 'en'].map((l) => new Map(flat(window.DICT[l])));
+  const blanks = (text = '') => [...new Set(text.match(/\{\w+\}/g))].sort().join();
+  const unequal = [...new Set([...zh.keys(), ...en.keys()])].filter((k) => !zh.get(k) || !en.get(k) || blanks(zh.get(k)) !== blanks(en.get(k)));
+  ctx.check('texts: both languages have the same', !unequal.length, unequal.join(', '));
+
+  const code = fs.readdirSync(ctx.headDir, { recursive: true })
+    .filter((f) => /\.(js|html)$/.test(f) && !/^(vendor|logos|fonts)\b|^i18n\.js$/.test(f))
+    .map((f) => fs.readFileSync(path.join(ctx.headDir, f), 'utf8')).join('\n')
+    .replace(/^\s*(\/?\*|\/\/).*$/gm, '');   // comments
+  // 'frame.radius', and the start of a key put together at run time: 'frame.'
+  const named = new Set([...code.matchAll(/['"`]([a-z]\w*(?:\.[\w-]+)+|(?:[a-z]\w*\.)+)['"`$]/gi)].map((m) => m[1])
+    .filter((k) => Object.hasOwn(window.DICT.en, k.split('.')[0]) && !k.endsWith('.js')));
+  const starts = [...named].filter((k) => k.endsWith('.'));
+  const missing = [...named].filter((k) => k.endsWith('.') ? ![...en.keys()].some((e) => e.startsWith(k)) : !en.has(k));
+  const page = await ctx.browser.newPage();
+  await page.goto(`${url}/head/index.html`);   // with the rows that are made from the frames
+  missing.push(...await page.eval(`(() => {
+    const names = ['data-i18n', 'data-i18n-title', 'data-i18n-aria-label'];
+    return [...document.querySelectorAll(names.map((n) => '[' + n + ']'))].flatMap((e) => names.map((n) => e.getAttribute(n)))
+      .filter((k) => k && I18N.t(k) === k);
+  })()`));
+  await page.close();
+  ctx.check('texts: every text in use exists', named.size > 200 && !missing.length, missing.join(', ') || `only ${named.size} found`);
+
+  const unused = [...en.keys()].filter((k) => !named.has(k)
+    && !(starts.some((s) => k.startsWith(s)) && new RegExp(`(?<![\\w-])${k.split('.').pop()}(?![\\w-])`).test(code)));
+  ctx.check('texts: none is left over', !unused.length, unused.join(', '));
 }
 
 // Uses the vendored piexif, which expects a browser global.

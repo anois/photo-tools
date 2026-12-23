@@ -33,7 +33,7 @@
       <span class="brand-dot" aria-hidden="true"></span>
       <h1 class="brand-name">photo-tools</h1>
     </div>
-    <button id="import-btn" class="topbar-btn topbar-import" type="button" data-i18n-aria-label="source.importTitle" data-i18n-title="source.importTitle">
+    <button id="import-btn" class="topbar-btn topbar-import" type="button" data-i18n-aria-label="topbar.importTitle" data-i18n-title="topbar.importTitle">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
       <span data-i18n="topbar.import">Import</span>
     </button>
@@ -42,7 +42,7 @@
     </button>
   </div>
   <button id="look-btn" class="look-btn" type="button">
-    <span id="look-btn-name" data-i18n="lookbar.look">Looks</span>
+    <span id="look-btn-name" data-i18n="look.title">Looks</span>
     <span class="look-btn-dot" id="look-btn-dot" hidden></span>
   </button>
   <div class="topbar-right">
@@ -105,7 +105,7 @@
       </div>
       <div id="preview-loading" class="preview-loading" hidden>
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span data-i18n="canvas.rendering">rendering</span>
+        <span data-i18n="canvas.rendering">Working</span>
       </div>
       <!-- Name and value of the slider in hand -->
       <div class="stage-label" id="stage-label" aria-hidden="true"><span id="stage-label-key"></span><span id="stage-label-val"></span></div>
@@ -182,9 +182,9 @@
             <span data-i18n="frame.crop">Crop</span>
           </button>
           <!-- One tile per frame, built by app.js: the photo in that frame. -->
-          <div class="tiles" id="frame-strip" role="radiogroup" data-i18n-aria-label="picker.frame"></div>
+          <div class="tiles" id="frame-strip" role="radiogroup" data-i18n-aria-label="frame.title"></div>
         </section>
-        <p class="page-note" id="frameless-note" data-i18n="frame.noFrameNote" hidden></p>
+        <p class="page-note" id="frameless-note" data-i18n="frame.noFrameNote" hidden>Without a frame only the photo is exported; ratio, margins, corners, shadow and caption have no effect</p>
         <div class="page-col">
           <section class="group" data-with-margin>
             <h3 class="group-title" data-i18n="frame.aspect">Ratio</h3>
@@ -209,7 +209,7 @@
                 <span class="seg-sep" aria-hidden="true">:</span>
                 <label><span data-i18n="frame.aspectCustomHeight">Height</span><input id="ratio-h" type="number" min="0.1" max="100" step="any" inputmode="decimal"></label>
               </div>
-              <p class="field-note" id="ratio-bad" role="alert" data-i18n="frame.aspectCustomError" hidden></p>
+              <p class="field-note" id="ratio-bad" role="alert" data-i18n="frame.aspectCustomError" hidden>The ratio must be between 1:10 and 10:1</p>
             </div>
           </section>
           <!-- One card per frame, built by ui/knobs.js from the frame's cfg. -->
@@ -224,7 +224,7 @@
                 <img id="custom-bg-preview" alt="" hidden />
                 <span class="file-drop-copy">
                   <strong data-i18n="frame.customBg">Background image</strong>
-                  <span id="custom-bg-hint" data-i18n="frame.customBgHint"></span>
+                  <span id="custom-bg-hint" data-i18n="frame.customBgHint">JPEG / PNG / HEIC, blurred behind the photo</span>
                   <span id="custom-bg-name" hidden></span>
                 </span>
               </span>
@@ -236,7 +236,7 @@
           <section class="knob-card" data-knobs="margins" data-with-margin></section>
           <section class="knob-card" data-knobs="corners" data-with-margin></section>
           <section class="knob-card" data-knobs="shadow" data-with-margin></section>
-          <button id="reset-photo-btn" type="button" class="btn btn-wide" data-i18n="workshop.resetAll" data-i18n-title="workshop.resetAllTitle">Reset photo</button>
+          <button id="reset-photo-btn" type="button" class="btn btn-wide" data-i18n="frame.resetPhoto" data-i18n-title="frame.resetPhotoTitle">Reset photo</button>
         </div>
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-caption" data-page="caption" aria-labelledby="tab-caption" hidden>
@@ -248,11 +248,11 @@
         </section>
         <section class="group group-wide" data-with-caption>
           <h3 class="group-title" data-i18n="caption.content">Content</h3>
-          <p class="field-note" id="exif-warn" data-i18n="exif.warn" hidden>This file holds no photo info.</p>
+          <p class="field-note" id="exif-warn" data-i18n="exif.warn" hidden>This file holds no photo info; WeChat, Instagram and others remove it. Type it below, or use the original file.</p>
           <div id="info-fields"></div>
           <div class="group-actions">
-            <button id="exif-to-others" type="button" class="btn" data-i18n="exif.applyAll" data-i18n-title="exif.applyAllTitle">Copy to other photos</button>
-            <button id="clear-exif-btn" type="button" class="btn" data-i18n="exif.resetAuto">Use detected values</button>
+            <button id="exif-to-others" type="button" class="btn" data-i18n="exif.toOthers" data-i18n-title="exif.toOthersTitle">Copy to other photos</button>
+            <button id="clear-exif-btn" type="button" class="btn" data-i18n="exif.resetAuto">Clear what you typed</button>
           </div>
         </section>
         <section class="knob-card" data-knobs="caption" data-with-caption>
@@ -269,7 +269,7 @@
           <h3 class="group-title" data-i18n="topTemplate.title">Top badge</h3>
           <div class="seg seg-wrap" id="top-template-seg" role="radiogroup" data-i18n-aria-label="topTemplate.title">
             <button type="button" class="active" data-val="none" role="radio" aria-checked="true" data-i18n="topTemplate.none">None</button>
-            <button type="button" data-val="brand-model" role="radio" aria-checked="false" data-i18n="topTemplate.brandModel">Brand and model</button>
+            <button type="button" data-val="brand-model" role="radio" aria-checked="false" data-i18n="topTemplate.brandModel">Brand + model</button>
             <button type="button" data-val="brand-only" role="radio" aria-checked="false" data-i18n="topTemplate.brandOnly">Brand</button>
             <button type="button" data-val="wordmark" role="radio" aria-checked="false" data-i18n="topTemplate.wordmark">Large name</button>
           </div>
@@ -287,7 +287,7 @@
               </span>
               <span class="file-drop-copy">
                 <strong data-i18n="stickers.add">Add an image</strong>
-                <span data-i18n="stickers.hint"></span>
+                <span data-i18n="stickers.hint">SVG or PNG, best with a transparent background</span>
               </span>
             </span>
             <img id="signature-preview-img" alt="" data-with-sticker hidden />
@@ -324,11 +324,11 @@
           <div class="sticker-turns">
             <button type="button" class="btn" id="seal-left">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="11.5" width="11" height="8.5" rx="1"/><path d="M20 15a8.5 8.5 0 0 0-8.5-8.5H8M10.5 3.5l-3 3 3 3"/></svg>
-              <span data-i18n="crop.left">Left 90°</span>
+              <span data-i18n="crop.left">Turn left 90°</span>
             </button>
             <button type="button" class="btn" id="seal-right">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9.5" y="11.5" width="11" height="8.5" rx="1"/><path d="M4 15a8.5 8.5 0 0 1 8.5-8.5H16M13.5 3.5l3 3-3 3"/></svg>
-              <span data-i18n="crop.right">Right 90°</span>
+              <span data-i18n="crop.right">Turn right 90°</span>
             </button>
           </div>
         </section>
@@ -354,7 +354,7 @@
         <div class="layout-tiles" id="collage-layout" role="radiogroup" data-i18n-aria-label="collage.layout">
           <button type="button" class="tile" data-val="off" role="radio" aria-checked="false">
             <span class="layout-sign is-off" aria-hidden="true"><i></i></span>
-            <span class="tile-label" data-i18n="collage.off">Off</span>
+            <span class="tile-label" data-i18n="collage.off">Single</span>
           </button>
           <button type="button" class="tile" data-val="h2" role="radio" aria-checked="false">
             <span class="layout-sign is-h2" aria-hidden="true"><i></i><i></i></span>
@@ -382,20 +382,20 @@
       <section class="panel-page" tabindex="-1" id="page-looks" data-page="looks" aria-labelledby="looks-title" hidden>
         <div class="tiles" id="look-factory-grid" role="list"></div>
         <div class="look-actions">
-          <button id="look-save-btn" type="button" class="btn" data-i18n="look.save">Save current look</button>
-          <button id="look-share-btn" type="button" class="btn" data-i18n="look.share" data-i18n-title="look.shareTitle">Copy share link</button>
-          <button id="look-paste-btn" type="button" class="btn" data-i18n="look.paste" data-i18n-title="look.pasteTitle">Paste share code</button>
-          <button id="look-to-others" type="button" class="btn" data-i18n="frame.applyAll" data-i18n-title="frame.applyAllTitle">Use on all photos</button>
+          <button id="look-save-btn" type="button" class="btn" data-i18n="look.save">Save this look</button>
+          <button id="look-share-btn" type="button" class="btn" data-i18n="look.share" data-i18n-title="look.shareTitle">Copy link</button>
+          <button id="look-paste-btn" type="button" class="btn" data-i18n="look.paste" data-i18n-title="look.pasteTitle">Paste link</button>
+          <button id="look-to-others" type="button" class="btn" data-i18n="look.toOthers" data-i18n-title="look.toOthersTitle">Use on all other photos</button>
         </div>
         <section class="group">
           <h3 class="group-title"><span data-i18n="look.userHead">My looks</span> <span id="look-user-count">0</span></h3>
           <div class="look-user-list" id="look-user-list" role="list"></div>
-          <p class="look-user-empty" id="look-user-empty" data-i18n="look.userEmpty">No saved looks yet.</p>
+          <p class="look-user-empty" id="look-user-empty" data-i18n="look.userEmpty">None yet. Press “Save this look” when you like one.</p>
         </section>
       </section>
       <section class="panel-page crop-page" tabindex="-1" id="page-crop" data-page="crop" data-i18n-aria-label="frame.crop" hidden>
-        <p class="field-note" id="crop-bad" role="alert" data-i18n="frame.aspectCustomError" hidden></p>
-        <p class="field-note" id="crop-note" data-i18n="crop.collageNote" hidden></p>
+        <p class="field-note" id="crop-bad" role="alert" data-i18n="frame.aspectCustomError" hidden>The ratio must be between 1:10 and 10:1</p>
+        <p class="field-note" id="crop-note" data-i18n="crop.collageNote" hidden>Collage: the crop is for the first photo, the rotation for all</p>
         <button type="button" class="btn" id="crop-reset" data-i18n="crop.reset">Reset</button>
         <div class="seg crop-chips" id="crop-chips" role="radiogroup" data-i18n-aria-label="frame.aspect">
           <button type="button" data-val="free" role="radio" data-i18n="crop.free">Free</button>
@@ -463,11 +463,11 @@
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/></svg>
         <span data-i18n="panel.peek">Original</span>
       </button>
-      <button id="bench-proof-btn" type="button" disabled data-i18n-aria-label="panel.beforeTitle" data-i18n-title="workshop.proof.btn">
+      <button id="bench-proof-btn" type="button" disabled data-i18n-aria-label="panel.beforeTitle" data-i18n-title="panel.beforeHelp">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
         <span data-i18n="panel.before">Before</span>
       </button>
-      <button id="bench-strip-btn" type="button" disabled data-i18n-aria-label="workshop.strip.btn" data-i18n-title="workshop.strip.btn">
+      <button id="bench-strip-btn" type="button" disabled data-i18n-aria-label="panel.tryHelp" data-i18n-title="panel.tryHelp">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14"/></svg>
         <span data-i18n="panel.tryValues">Try values</span>
       </button>
@@ -488,12 +488,12 @@
   <div class="changelog-modal-inner">
     <div class="changelog-modal-head">
       <h3 id="changelog-modal-title" data-i18n="changelog.title">What's new</h3>
-      <button id="changelog-modal-close" type="button" class="modal-x" data-i18n-aria-label="changelog.close" aria-label="Close">
+      <button id="changelog-modal-close" type="button" class="modal-x" data-i18n-aria-label="panel.close" aria-label="Close">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
     <div class="changelog-modal-body" id="changelog-body">
-      <p data-i18n="changelog.loading">loading…</p>
+      <p data-i18n="changelog.loading">Loading…</p>
     </div>
   </div>
 </dialog>
@@ -507,17 +507,17 @@
     </div>
     <dl class="changelog-modal-body shortcuts-list">
       <dt><kbd>Ctrl O</kbd></dt><dd data-i18n="more.keys.import">Import photos</dd>
-      <dt><kbd>J</kbd><kbd>K</kbd></dt><dd data-i18n="more.keys.photos">Previous, next photo</dd>
+      <dt><kbd>J</kbd><kbd>K</kbd></dt><dd data-i18n="more.keys.photos">Next and previous photo (arrow keys work too)</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd data-i18n="more.keys.tabs">The four tabs</dd>
-      <dt><kbd data-i18n="more.keys.wheelKey">Wheel</kbd></dt><dd data-i18n="more.keys.wheel">Zoom the photo</dd>
-      <dt><kbd>Space</kbd></dt><dd data-i18n="more.keys.peek">Hold: the original photo</dd>
+      <dt><kbd data-i18n="more.keys.wheelKey">Wheel</kbd></dt><dd data-i18n="more.keys.wheel">Zoom the photo, then drag it; double-click for all of it</dd>
+      <dt><kbd>Space</kbd></dt><dd data-i18n="more.keys.peek">Hold to see the original</dd>
       <dt><kbd>Ctrl Z</kbd><kbd>Shift Ctrl Z</kbd></dt><dd data-i18n="more.keys.undo">Undo, redo</dd>
-      <dt><kbd>Ctrl E</kbd></dt><dd data-i18n="more.keys.export">Export; press again to export this photo</dd>
+      <dt><kbd>Ctrl E</kbd></dt><dd data-i18n="more.keys.export">Open export; press again to export this photo</dd>
       <dt><kbd>Shift Ctrl E</kbd></dt><dd data-i18n="more.keys.exportAll">Export all photos</dd>
-      <dt><kbd data-i18n="more.keys.arrowsKey">Arrows</kbd></dt><dd data-i18n="more.keys.sticker">Move the sticker after Tab has reached it</dd>
-      <dt><kbd>Ctrl </kbd><kbd>Shift </kbd></dt><dd data-i18n="more.keys.pick">Select several photos in the roll</dd>
-      <dt><kbd>Ctrl A</kbd></dt><dd data-i18n="more.keys.pickAll">Select all, with the focus in the roll</dd>
-      <dt><kbd>Delete</kbd></dt><dd data-i18n="more.keys.remove">Remove, with the focus in the roll</dd>
+      <dt><kbd data-i18n="more.keys.arrowsKey">Arrows</kbd></dt><dd data-i18n="more.keys.sticker">Move the sticker, further with Shift (reach it with Tab on the Stickers page)</dd>
+      <dt><kbd>Ctrl </kbd><kbd>Shift </kbd></dt><dd data-i18n="more.keys.pick">Hold and click photos in the roll: selects one more, or all up to it</dd>
+      <dt><kbd>Ctrl A</kbd></dt><dd data-i18n="more.keys.pickAll">Select all photos, with the focus in the roll</dd>
+      <dt><kbd>Delete</kbd></dt><dd data-i18n="more.keys.remove">Remove a photo, with the focus in the roll, or the sticker, with the focus on it</dd>
       <dt><kbd>Esc</kbd></dt><dd data-i18n="more.keys.esc">Close what is open</dd>
     </dl>
   </div>
@@ -554,19 +554,19 @@
 <dialog id="export-modal" class="export-modal" aria-labelledby="export-modal-title">
   <div class="export-modal-inner">
     <div class="export-modal-head">
-      <h3 id="export-modal-title" data-i18n="export.modalTitle">Exporting…</h3>
-      <button id="export-modal-close" class="modal-x" type="button" hidden data-i18n-aria-label="export.close" aria-label="Close">
+      <h3 id="export-modal-title" data-i18n="export.modalTitle">Exporting</h3>
+      <button id="export-modal-close" class="modal-x" type="button" hidden data-i18n-aria-label="panel.close" aria-label="Close">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
     <div class="export-modal-body">
-      <div class="export-stage" id="export-stage" data-i18n="export.stageRender">Rendering</div>
+      <div class="export-stage" id="export-stage" data-i18n="export.stageRender">Drawing the photos</div>
       <div class="export-counter">
         <em id="export-done">0</em><span class="export-sep">/</span><em id="export-total">0</em>
       </div>
       <div class="export-bar"><div class="export-bar-fill" id="export-bar-fill"></div></div>
       <div class="export-current" id="export-current">—</div>
-      <p class="export-location" id="export-location" data-i18n="export.metadata.notice" hidden></p>
+      <p class="export-location" id="export-location" data-i18n="export.metadata.notice" hidden>The files say where the photos were taken. You can remove that on the export page.</p>
       <ul class="export-errors" id="export-errors" hidden></ul>
     </div>
   </div>
@@ -577,7 +577,7 @@
   <div class="share-inner">
     <div class="share-head">
       <h3 id="share-title"></h3>
-      <button id="share-close" class="modal-x" type="button" data-i18n-aria-label="export.close" aria-label="Close">
+      <button id="share-close" class="modal-x" type="button" data-i18n-aria-label="panel.close" aria-label="Close">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
@@ -585,10 +585,10 @@
     <div class="share-side">
       <p class="share-errors" id="share-errors" hidden></p>
       <p class="share-location" id="share-location" hidden>
-        <span data-i18n="share.location"></span>
-        <button id="share-strip-location" type="button" data-i18n="share.stripLocation"></button>
+        <span data-i18n="share.location">The file says where the photo was taken.</span>
+        <button id="share-strip-location" type="button" data-i18n="share.stripLocation">Remove location</button>
       </p>
-      <p class="share-note" id="share-note" data-i18n="share.note" hidden></p>
+      <p class="share-note" id="share-note" data-i18n="share.note" hidden>This browser could not share them. The photos are still here: use download instead.</p>
       <button id="share-go" class="share-go" type="button"></button>
       <button id="share-download" class="share-download" type="button"></button>
     </div>
@@ -600,7 +600,7 @@
   <div class="s3-modal-inner">
     <div class="s3-modal-head">
       <h3 id="s3-modal-title" data-i18n="s3.settings">Cloud settings</h3>
-      <button id="s3-close" type="button" class="modal-x" data-i18n-aria-label="s3.close" aria-label="Close">
+      <button id="s3-close" type="button" class="modal-x" data-i18n-aria-label="panel.close" aria-label="Close">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
@@ -630,23 +630,23 @@
             <input id="s3-bucket" type="text" autocomplete="off" spellcheck="false" placeholder="my-bucket">
           </div>
           <div class="s3-field">
-            <label class="s3-field-label" for="s3-prefix" data-i18n="s3.prefix">Folder / prefix</label>
+            <label class="s3-field-label" for="s3-prefix" data-i18n="s3.prefix">Folder (optional)</label>
             <input id="s3-prefix" type="text" autocomplete="off" spellcheck="false" placeholder="trips/2024">
           </div>
         </div>
 
         <div class="s3-field">
-          <label class="s3-field-label" for="s3-endpoint" data-i18n="s3.endpoint">Endpoint (auto-resolved · edit to override)</label>
+          <label class="s3-field-label" for="s3-endpoint" data-i18n="s3.endpoint">Endpoint (filled in for you, can be changed)</label>
           <input id="s3-endpoint" type="text" autocomplete="off" spellcheck="false" placeholder="https://bucket.s3.region.amazonaws.com/">
         </div>
 
         <div class="s3-grid">
           <div class="s3-field">
-            <label class="s3-field-label" for="s3-access-key" data-i18n="s3.accessKeyId">Access key ID</label>
+            <label class="s3-field-label" for="s3-access-key" data-i18n="s3.accessKeyId">Access Key ID</label>
             <input id="s3-access-key" type="text" autocomplete="off" spellcheck="false">
           </div>
           <div class="s3-field">
-            <label class="s3-field-label" for="s3-secret-key" data-i18n="s3.secretAccessKey">Secret access key</label>
+            <label class="s3-field-label" for="s3-secret-key" data-i18n="s3.secretAccessKey">Secret Access Key</label>
             <div class="s3-secret-wrap">
               <input id="s3-secret-key" type="password" autocomplete="off" spellcheck="false">
               <button type="button" id="s3-secret-toggle" class="s3-secret-toggle" data-i18n-aria-label="s3.toggleSecret" aria-label="Show/hide secret">
@@ -659,7 +659,7 @@
         <div id="s3-config-error" class="s3-error" hidden></div>
 
         <details class="s3-guide" id="s3-guide">
-          <summary data-i18n="s3.guideHeader">Setup guide · create bucket → credentials → CORS</summary>
+          <summary data-i18n="s3.guideHeader">How to set it up</summary>
           <div class="s3-guide-body" id="s3-guide-body"></div>
         </details>
       </div>
@@ -677,8 +677,8 @@
 <!-- UPDATE BANNER -->
 <div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
   <span data-i18n="update.available">New version available</span>
-  <button id="update-banner-btn" type="button" class="update-banner-btn" data-i18n-text="update.refresh" data-i18n="update.refresh">Refresh</button>
-  <button id="update-banner-dismiss" type="button" class="update-banner-dismiss" data-i18n-aria-label="update.dismiss" aria-label="Dismiss">×</button>
+  <button id="update-banner-btn" type="button" class="update-banner-btn" data-i18n="update.refresh">Refresh</button>
+  <button id="update-banner-dismiss" type="button" class="update-banner-dismiss" data-i18n-aria-label="panel.close" aria-label="Dismiss">×</button>
 </div>
 
 <!-- MENUS -->
@@ -688,9 +688,9 @@
     <div id="roll-menu-source"></div>
   </div>
   <button type="button" data-action="look-selected" role="menuitem"></button>
-  <button type="button" data-action="look" role="menuitem" data-i18n="rail.applyFrameFromHere">Copy this look to all others</button>
+  <button type="button" data-action="look" role="menuitem" data-i18n="rail.applyFrameFromHere">Copy this look to all other photos</button>
   <button type="button" data-action="exif-selected" role="menuitem"></button>
-  <button type="button" data-action="exif" role="menuitem" data-i18n="rail.applyExifFromHere">Copy this photo info to all others</button>
+  <button type="button" data-action="exif" role="menuitem" data-i18n="rail.applyExifFromHere">Copy this photo info to all other photos</button>
   <hr>
   <button type="button" data-action="select" role="menuitem" data-i18n="rail.select">Select several</button>
   <button type="button" class="is-danger" data-action="remove" role="menuitem"></button>

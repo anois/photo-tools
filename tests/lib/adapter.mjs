@@ -377,6 +377,8 @@ export function adapt(win) {
     async fillSlot(f, n = 0) { pick(`${PLACES.slot(n + 1)} input`, [f]); await pause(200); },
     looksKept: () => Object.keys(app('loadPresets()')).join(),
     say: (key, mode) => app('setStatus')(key, mode),
+    text: (key, vars) => win.I18N.t(key, vars),
+    workOver: () => app('TOAST').settle(),
     openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
     menuShown: () => !$('#roll-menu').hidden,
     undoKey: () => win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })),

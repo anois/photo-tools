@@ -92,7 +92,7 @@ Aliyun mainland-region direct OSS URLs (`*.oss-cn-<region>.aliyuncs.com`) someti
 
 ## Custom domain
 
-For GitHub Pages: Settings → Pages → **Custom domain**. Add a `CNAME` DNS record pointing your domain at `<username>.github.io`. The workflow already includes a `CNAME` file step that writes the domain into `public/CNAME` at publish time — adjust to your domain if forking.
+For GitHub Pages: Settings → Pages → **Custom domain**. Add a `CNAME` DNS record pointing your domain at `<username>.github.io`. With the Actions source no `CNAME` file is needed; the setting is enough.
 
 For Aliyun OSS: bind a custom domain in the bucket → **Domain Names** panel, then point your DNS at the bucket. If you also want HTTPS, attach an SSL cert in OSS → Domain Names → HTTPS settings. (Both steps require ICP filing for mainland domains.)
 
