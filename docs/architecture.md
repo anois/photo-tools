@@ -69,11 +69,11 @@ Plus two main-thread niceties: **eager prefetch** (`mergeFiles()` fires `loadBit
 
 Each `state.files[i]` carries its own complete `cfg` object — frame · aspect · template · padding · **paddingTop/Right/Bottom/Left** (1.1+ per-edge overrides) · captionHeight · bg* · shadow* · radiusOverride · captionSide · captionForceOverlay · captionOverlayTextLift · topTemplate · torn* · filmMfAge · showFields · customLogo · customBg · collage · rotation · crop · exifOverride. Only `format` and `quality` are global (apply to a whole batch uniformly).
 
-Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
+Switching the active photo in the roll or with J/K re-syncs **all** controls to that photo's cfg via `syncControlsFromCfg(cfg)`. Editing any control writes through to `activeCfg()` only — other photos are unaffected. The roll menu copies the look or the typed photo info to the selected photos or to all others. Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` if nothing is loaded), with `exifOverride` reset to `{}` so each photo gets its own auto-parsed metadata.
 
 ### Crop and rotation
 
-`cfg.rotation` is in degrees clockwise. `cfg.crop` is `null` or `{ x, y, w, h }` in 0–1, measured in `R.inscribedSafeArea(bitmap, rotation)`: the largest upright rectangle inside the rotated photo. Both are set on the stage by [`public/ui/stage-crop.js`](../public/ui/stage-crop.js), and both belong to one photo: looks and "Apply to all" leave them alone. Straightening is always computed from the crop as it was before, which is kept per photo while the app is open, so 0° gives it back exactly.
+`cfg.rotation` is in degrees clockwise. `cfg.crop` is `null` or `{ x, y, w, h }` in 0–1, measured in `R.inscribedSafeArea(bitmap, rotation)`: the largest upright rectangle inside the rotated photo. Both are set on the stage by [`public/ui/stage-crop.js`](../public/ui/stage-crop.js), and both belong to one photo: looks leave them alone, also when they are copied to other photos. Straightening is always computed from the crop as it was before, which is kept per photo while the app is open, so 0° gives it back exactly.
 
 ### Sticker
 
@@ -106,7 +106,7 @@ Two storage paths:
 
 Schema v:1 stays additive — new fields are introduced without bumping `v`. A field that an old preset or share-code doesn't carry takes the frame's default on apply. The version bumps only when an existing field's *meaning* changes.
 
-Applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports inherit, but does not mutate other already-loaded photos, except for a sticker the preset may hold. The user propagates via "Apply frame to all" if needed.
+Applying a preset writes to the shown photo, to all photos that were not edited on their own, and to `state.draftCfg` so future imports inherit. Every photo remembers what it last got together with others (`entry.look.given`); if its look differs from that, it was edited on its own, is skipped, and the message says so. The switch "This photo only" limits a look to the shown photo.
 
 `applyHashPresetIfPresent()` runs once after `loadBundle()` — decodes `#p=…`, applies it, then `history.replaceState`s the hash away so a refresh doesn't reapply.
 

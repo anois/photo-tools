@@ -63,10 +63,14 @@
 
   <!-- ROLL: a column beside the stage, a strip above it on upright phones -->
   <aside class="pane pane-rail" data-i18n-aria-label="rail.ariaPane">
-    <div class="rail-items" id="thumb-rail" role="listbox" data-i18n-aria-label="rail.ariaList"></div>
+    <div class="rail-items" id="thumb-rail" role="listbox" aria-multiselectable="true" data-i18n-aria-label="rail.ariaList"></div>
     <div class="rail-tools">
       <span class="rail-pos" id="rail-pos"></span>
-      <button type="button" class="rail-btn" id="rail-remove" data-i18n-aria-label="rail.removeOne" data-i18n-title="rail.removeOne">
+      <button type="button" class="rail-selected" id="rail-selected" hidden>
+        <span></span>
+        <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <button type="button" class="rail-btn" id="rail-remove">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
       </button>
       <button type="button" class="rail-btn" id="rail-more" aria-haspopup="menu" aria-expanded="false" data-i18n-aria-label="rail.more" data-i18n-title="rail.more">
@@ -218,6 +222,10 @@
     </nav>
     <header class="panel-head" data-for="looks" hidden>
       <h2 id="looks-title" data-i18n="look.title">Looks</h2>
+      <label class="look-only" hidden>
+        <span data-i18n="look.only">This photo only</span>
+        <input type="checkbox" class="knob-switch" id="look-only">
+      </label>
       <button type="button" class="panel-size" id="looks-size" aria-controls="panel-body" aria-expanded="false" data-i18n-aria-label="panel.size" data-i18n-title="panel.size">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
       </button>
@@ -268,7 +276,7 @@
           </section>
           <!-- One card per frame, built by ui/knobs.js from the frame's cfg. -->
           <div id="frame-knobs"></div>
-          <div class="custom-bg" id="custom-bg-block">
+          <div class="file-slot" id="custom-bg-block">
             <label class="file-drop" id="custom-bg-drop">
               <input id="custom-bg-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" />
               <span class="file-drop-inner">
@@ -405,36 +413,33 @@
         </section>
       </section>
       <section class="panel-page" tabindex="-1" role="tabpanel" id="page-collage" data-page="collage" aria-labelledby="tab-collage" hidden>
-        <div>
-          <div class="sealcard-clamps" id="collage-layout" role="radiogroup" data-i18n-aria-label="collage.layout">
-            <button type="button" class="sealcard-clamp active" data-val="off" role="radio" aria-checked="true">
-              <span class="sealcard-clamp-visual sealcard-clamp-visual--off"><span></span></span>
-              <span class="sealcard-clamp-label" data-i18n="collage.off">Off</span>
-            </button>
-            <button type="button" class="sealcard-clamp" data-val="h2" role="radio" aria-checked="false" data-i18n-aria-label="collage.h2" data-i18n-title="collage.h2">
-              <span class="sealcard-clamp-visual sealcard-clamp-visual--h2"><span></span><span></span></span>
-              <span class="sealcard-clamp-label">1×2</span>
-            </button>
-            <button type="button" class="sealcard-clamp" data-val="v2" role="radio" aria-checked="false" data-i18n-aria-label="collage.v2" data-i18n-title="collage.v2">
-              <span class="sealcard-clamp-visual sealcard-clamp-visual--v2"><span></span><span></span></span>
-              <span class="sealcard-clamp-label">2×1</span>
-            </button>
-            <button type="button" class="sealcard-clamp" data-val="h3" role="radio" aria-checked="false" data-i18n-aria-label="collage.h3" data-i18n-title="collage.h3">
-              <span class="sealcard-clamp-visual sealcard-clamp-visual--h3"><span></span><span></span><span></span></span>
-              <span class="sealcard-clamp-label">1×3</span>
-            </button>
-            <button type="button" class="sealcard-clamp" data-val="v3" role="radio" aria-checked="false" data-i18n-aria-label="collage.v3" data-i18n-title="collage.v3">
-              <span class="sealcard-clamp-visual sealcard-clamp-visual--v3"><span></span><span></span><span></span></span>
-              <span class="sealcard-clamp-label">3×1</span>
-            </button>
-            <button type="button" class="sealcard-clamp" data-val="2x2" role="radio" aria-checked="false" data-i18n-aria-label="collage.2x2" data-i18n-title="collage.2x2">
-              <span class="sealcard-clamp-visual sealcard-clamp-visual--2x2"><span></span><span></span><span></span><span></span></span>
-              <span class="sealcard-clamp-label">2×2</span>
-            </button>
-          </div>
-
-          <div class="collage-slots" id="collage-slots"></div>
+        <div class="layout-tiles" id="collage-layout" role="radiogroup" data-i18n-aria-label="collage.layout">
+          <button type="button" class="tile" data-val="off" role="radio" aria-checked="false">
+            <span class="layout-sign is-off" aria-hidden="true"><i></i></span>
+            <span class="tile-label" data-i18n="collage.off">Off</span>
+          </button>
+          <button type="button" class="tile" data-val="h2" role="radio" aria-checked="false">
+            <span class="layout-sign is-h2" aria-hidden="true"><i></i><i></i></span>
+            <span class="tile-label" data-i18n="collage.h2">2 across</span>
+          </button>
+          <button type="button" class="tile" data-val="v2" role="radio" aria-checked="false">
+            <span class="layout-sign is-v2" aria-hidden="true"><i></i><i></i></span>
+            <span class="tile-label" data-i18n="collage.v2">2 down</span>
+          </button>
+          <button type="button" class="tile" data-val="h3" role="radio" aria-checked="false">
+            <span class="layout-sign is-h3" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="tile-label" data-i18n="collage.h3">3 across</span>
+          </button>
+          <button type="button" class="tile" data-val="v3" role="radio" aria-checked="false">
+            <span class="layout-sign is-v3" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="tile-label" data-i18n="collage.v3">3 down</span>
+          </button>
+          <button type="button" class="tile" data-val="2x2" role="radio" aria-checked="false">
+            <span class="layout-sign is-2x2" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="tile-label" data-i18n="collage.2x2">2 × 2</span>
+          </button>
         </div>
+        <div class="collage-slots" id="collage-slots"></div>
       </section>
       <section class="panel-page" tabindex="-1" id="page-looks" data-page="looks" aria-labelledby="looks-title" hidden>
         <div class="tiles" id="look-factory-grid" role="list"></div>
@@ -575,6 +580,8 @@
       <dt><kbd>Ctrl E</kbd></dt><dd data-i18n="more.keys.export">Export; press again to export this photo</dd>
       <dt><kbd>Shift Ctrl E</kbd></dt><dd data-i18n="more.keys.exportAll">Export all photos</dd>
       <dt><kbd data-i18n="more.keys.arrowsKey">Arrows</kbd></dt><dd data-i18n="more.keys.sticker">Move the sticker after Tab has reached it</dd>
+      <dt><kbd>Ctrl </kbd><kbd>Shift </kbd></dt><dd data-i18n="more.keys.pick">Select several photos in the roll</dd>
+      <dt><kbd>Ctrl A</kbd></dt><dd data-i18n="more.keys.pickAll">Select all, with the focus in the roll</dd>
       <dt><kbd>Delete</kbd></dt><dd data-i18n="more.keys.remove">Remove, with the focus in the roll</dd>
       <dt><kbd>Esc</kbd></dt><dd data-i18n="more.keys.esc">Close what is open</dd>
     </dl>
@@ -717,11 +724,17 @@
 
 <!-- MENUS -->
 <div id="roll-menu" class="menu" role="menu" hidden>
-  <div class="menu-head" id="roll-menu-file"></div>
+  <div class="menu-head">
+    <div id="roll-menu-head"></div>
+    <div id="roll-menu-source"></div>
+  </div>
+  <button type="button" data-action="look-selected" role="menuitem"></button>
   <button type="button" data-action="look" role="menuitem" data-i18n="rail.applyFrameFromHere">Copy this look to all others</button>
+  <button type="button" data-action="exif-selected" role="menuitem"></button>
   <button type="button" data-action="exif" role="menuitem" data-i18n="rail.applyExifFromHere">Copy this photo info to all others</button>
   <hr>
-  <button type="button" class="is-danger" data-action="remove" role="menuitem" data-i18n="rail.removeOne">Remove</button>
+  <button type="button" data-action="select" role="menuitem" data-i18n="rail.select">Select several</button>
+  <button type="button" class="is-danger" data-action="remove" role="menuitem"></button>
 </div>
 <div id="more-menu" class="menu" role="menu" hidden>
   <div class="menu-lang" id="lang-seg" role="group" data-i18n-aria-label="lang.label">
@@ -739,6 +752,7 @@
 <!-- TOAST — a popover, so it lies above open dialogs -->
 <div id="toast" class="toast" role="status" popover="manual" hidden>
   <span class="toast-text"></span>
+  <button type="button" class="toast-action"></button>
   <button type="button" class="toast-undo" data-i18n="history.undo">Undo</button>
 </div>
 

@@ -120,6 +120,8 @@ function cloneCfg(c) {
 const state = {
   files: [],            // { file, url, exif, normalized, cfg }
   activeIdx: -1,
+  selected: new Set(),  // photos picked out in the roll, for its menu
+  selecting: false,     // every press in the roll picks one, for fingers
   draftCfg: defaultCfg(),  // referenced via activeCfg() when no files are loaded
   draftLook: null,
   format: 'jpeg',
@@ -131,13 +133,15 @@ const state = {
   pendingRender: false
 };
 
-// Which look a photo carries: { baseline, label, nameKey, isFactory, id }. The
-// name is `label`, or the text behind `nameKey` where the app gave it.
+// Which look a photo carries: { baseline, label, nameKey, isFactory, id, given }.
+// The name is `label`, or the text behind `nameKey` where the app gave it.
+// `given` is what the photo last got together with others, see
+// editedOnItsOwn(); it is there without a name too.
 // Each photo entry has its own (`entry.look`); state.draftLook is the one the
-// next import starts from. null = no named look. See the "LOOK system" block.
-function activeLook() {
-  const f = state.files[state.activeIdx];
-  return (f ? f.look : state.draftLook) || null;
+// next import starts from. See the "LOOK system" block.
+function activeLook() {   // null without a name
+  const f = state.files[state.activeIdx], look = f ? f.look : state.draftLook;
+  return look?.label || look?.nameKey ? look : null;
 }
 
 function activeCfg() {
@@ -168,6 +172,7 @@ const els = {
   topTemplateSeg: document.getElementById('top-template-seg'),
   captionNoneNote: document.getElementById('caption-none-note'),
   lookToOthersBtn: document.getElementById('look-to-others'),
+  lookOnly: document.getElementById('look-only'),
   lookBtn: document.getElementById('look-btn'),
   lookBtnName: document.getElementById('look-btn-name'),
   lookBtnDot: document.getElementById('look-btn-dot'),
@@ -214,6 +219,8 @@ const els = {
   dropHint: document.getElementById('drop-hint'),
   exifWarn: document.getElementById('exif-warn'),
   railPos: document.getElementById('rail-pos'),
+  railSelected: document.getElementById('rail-selected'),
+  railRemove: document.getElementById('rail-remove'),
 };
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -227,9 +234,9 @@ const TOAST = window.createToast({
   newest: () => HISTORY.top(),
   undo: () => travel('undo')
 });
-function setStatus(key, mode, vars) {
+function setStatus(key, mode, vars, action) {
   if (key === 'status.ready') TOAST.settle();
-  else TOAST.show(key, mode, vars);
+  else TOAST.show(key, mode, vars, action);
 }
 
 const panel = window.createPanel({
@@ -237,6 +244,7 @@ const panel = window.createPanel({
   phone: matchMedia(PHONE_QUERY),
   hasPhotos: () => state.files.length > 0,
   leaving: () => endGestures(),
+  back: () => endSelection(),
   shown() {
     if (benchStrip.active) TESTSTRIP.exit();
     if (benchLive.isOn()) benchLive.exit();
@@ -320,43 +328,103 @@ function buildCurrentExif() {
 
 // ─── Rail (thumbnail strip) ──────────────────────────────────────────────
 let railEntries = [];   // the photos as last drawn
+let railShown = null;   // and the one that was shown
 function renderRail() {
   HISTORY.noteSoon();
   const rail = els.thumbRail;
   // The items are built anew; focus and scroll position stay with the photo.
   const focusedAt = [...rail.children].indexOf(document.activeElement);
-  const focused = railEntries[focusedAt];
   const { scrollLeft, scrollTop } = rail;
+  const next = railEntries.slice(Math.max(0, focusedAt)).find((f) => state.files.includes(f));
+  const shown = state.files[state.activeIdx] || null;
+  const moved = shown !== railShown || railEntries.length !== state.files.length;
   railEntries = [...state.files];
+  railShown = shown;
   rail.replaceChildren(...state.files.map((f, i) => {
     const item = document.createElement('button');
     item.type = 'button';
-    item.className = 'rail-item' + (i === state.activeIdx ? ' active' : '');
+    item.className = 'rail-item' + (f === shown ? ' active' : '');
     item.setAttribute('role', 'option');
-    item.setAttribute('aria-selected', i === state.activeIdx);
+    if (f === shown) item.setAttribute('aria-current', 'true');
     item.setAttribute('aria-label', f.file.name);
     item.title = f.file.name;
     item.dataset.idx = i;
-    item.innerHTML = `<span class="rail-idx">${pad2(i + 1)}</span><img alt="" src="${f.url}">`;
-    item.onclick = () => { if (!stage.busy) selectFile(i); };
+    item.innerHTML = `<span class="rail-idx">${pad2(i + 1)}</span><img alt="" src="${f.url}">
+      <svg class="rail-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>`;
+    item.onclick = (e) => pressPhoto(f, e);
     return item;
   }));
   rail.scrollTo(scrollLeft, scrollTop);
-  if (focusedAt >= 0) {
-    const kept = railEntries.indexOf(focused);
-    const next = rail.children[kept >= 0 ? kept : Math.min(focusedAt, railEntries.length - 1)] || els.empty;
-    next.focus({ preventScroll: true });
-  }
-  rail.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  if (focusedAt >= 0) (rail.children[next ? railEntries.indexOf(next) : railEntries.length - 1] || els.empty).focus({ preventScroll: true });
+  if (moved) rail.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
 
   const n = state.files.length;
   document.body.dataset.roll = n ? 'on' : 'off';
   els.railPos.textContent = n ? `${state.activeIdx + 1}/${n}` : '';
-  els.exportFile.textContent = state.files[state.activeIdx]?.file.name || '';
+  els.exportFile.textContent = shown?.file.name || '';
   els.exportAllBtn.textContent = T('export.all', { n });
+  els.lookOnly.closest('label').hidden = n < 2;
+  // Photos that left the roll, also by undo, are no longer selected.
+  const had = state.selected.size;
+  for (const f of state.selected) if (!state.files.includes(f)) state.selected.delete(f);
+  if (!n || had && !state.selected.size) state.selecting = false;
+  paintSelection();
   panel.guard();
   refreshCropButton();
 }
+
+// ── Several photos at once ──
+// A press shows a photo. Ctrl or Cmd picks one, Shift all up to it; fingers
+// choose "Select several" in the menu first.
+let selectedLast = null;   // where a range starts
+function pressPhoto(f, e) {
+  if (stage.busy) return;
+  e.currentTarget.focus({ preventScroll: true });   // Safari does not do it
+  const { files, selected } = state;
+  if (e.shiftKey) {
+    const from = files.includes(selectedLast) ? selectedLast : files[state.activeIdx];
+    const [a, b] = [files.indexOf(from), files.indexOf(f)].sort((x, y) => x - y);
+    state.selected = new Set(files.slice(a, b + 1));
+    selectedLast = from;
+  } else if (state.selecting || e.ctrlKey || e.metaKey) {
+    if (!selected.delete(f)) selected.add(f);
+    selectedLast = f;
+  } else {
+    endSelection();
+    selectFile(files.indexOf(f));
+    return;
+  }
+  paintSelection();
+}
+function selectAll() {
+  state.selected = new Set(state.files);
+  paintSelection();
+}
+function endSelection() {
+  if (!state.selecting && !state.selected.size) return false;
+  state.selecting = false;
+  state.selected.clear();
+  selectedLast = null;
+  paintSelection();
+  return true;
+}
+function paintSelection() {
+  const n = state.selected.size, on = state.selecting || n > 0;
+  els.thumbRail.classList.toggle('is-selecting', on);
+  railEntries.forEach((f, i) => els.thumbRail.children[i].setAttribute('aria-selected', state.selected.has(f)));
+  els.railPos.hidden = on;
+  if (!on && document.activeElement === els.railSelected) els.thumbRail.querySelector('.active')?.focus({ preventScroll: true });
+  els.railSelected.hidden = !on;
+  els.railSelected.firstElementChild.textContent = T('rail.selected', { n });
+  els.railSelected.title = T('rail.endSelection');
+  els.railSelected.setAttribute('aria-label', `${T('rail.selected', { n })}, ${T('rail.endSelection')}`);
+  els.railRemove.title = n > 1 ? T('rail.removeMany', { n }) : T('rail.removeOne');
+  els.railRemove.setAttribute('aria-label', els.railRemove.title);
+}
+els.railSelected.addEventListener('click', endSelection);
+
+// What the buttons below the roll act on.
+const chosenPhotos = () => state.selected.size ? state.files.filter((f) => state.selected.has(f)) : state.files.filter((f, i) => i === state.activeIdx);
 
 // ─── Client-side preview render ──────────────────────────────────────────
 // Schedule via requestAnimationFrame so a burst of input events (slider
@@ -1138,84 +1206,74 @@ function syncCustomBgFromCfg(cfg) {
 const COLLAGE_PARTNERS = { h2: 1, v2: 1, h3: 2, v3: 2, '2x2': 3 };
 
 function syncCollageFromActive() {
-  const cfg = activeCfg();
-  const active = state.files[state.activeIdx];
-  const layout = (cfg.collage && cfg.collage.layout) || 'off';
+  const layout = activeCfg().collage?.layout;
   setSegActive(els.collageLayout, COLLAGE_PARTNERS[layout] ? layout : 'off');
-  renderCollageSlots(layout, active);
+  renderCollageSlots(COLLAGE_PARTNERS[layout] || 0, state.files[state.activeIdx]);
 }
 
-// Render N-1 file slots for the active layout. Each slot owns a hidden file
-// input + a label/readout swap so that when a slot is empty we show the
-// upload affordance and when populated we show the filename + a remove
-// button. Re-rendered on layout change and on selectFile so the slots
-// always reflect the active entry's partnerFiles[].
-function renderCollageSlots(layout, active) {
-  els.collageSlots.innerHTML = '';
-  const N = COLLAGE_PARTNERS[layout] || 0;
-  if (!N) return;
-  for (let i = 0; i < N; i++) {
-    const file = active ? active.partnerFiles[i] : null;
-    if (file) {
-      const row = document.createElement('div');
-      row.className = 'collage-readout';
-      const name = document.createElement('span');
-      name.className = 'collage-name';
-      name.textContent = `#${i + 2}  ${file.name}`;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-ghost';
-      btn.textContent = T('collage.clear');
-      btn.addEventListener('click', () => {
-        active.partnerFiles[i] = null;
-        renderCollageSlots(layout, active);
-        requestRender();
-        setStatus('status.collagePartnerRemoved', null, { name: file.name });
-      });
-      row.appendChild(name);
-      row.appendChild(btn);
-      els.collageSlots.appendChild(row);
-    } else {
-      const label = document.createElement('label');
-      label.className = 'file-drop collage-drop';
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/jpeg,image/png,image/heic,image/heif,.heic,.heif';
-      input.addEventListener('change', async () => {
-        const f = input.files && input.files[0];
-        input.value = '';
-        if (!f || !active) return;
-        try {
-          let partner = f;
-          if (window.HeicTools && window.HeicTools.isHeic(f)) {
-            partner = await window.HeicTools.transcode(f);
-          }
-          // Undone, removed or another layout while the file was converted.
-          const now = active.cfg.collage && COLLAGE_PARTNERS[active.cfg.collage.layout];
-          if (!state.files.includes(active) || !(i < now)) return;
-          active.partnerFiles[i] = partner;
-          syncCollageFromActive();
-          requestRender();
-          setStatus('status.collagePartnerSet', null, { n: i + 2, name: partner.name });
-        } catch (err) {
-          console.error('[collage]', err);
-          setStatus('status.collagePartnerFail', 'err', { msg: err.message });
-        }
-      });
-      const inner = document.createElement('div');
-      inner.className = 'file-drop-inner';
-      inner.innerHTML = `
-        <div class="file-drop-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 6h7v12H4zM13 6h7v12h-7z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>
-        </div>
-        <div class="file-drop-copy">
-          <strong>${T('collage.choose', { n: i + 2 })}</strong>
-          <span>JPEG / PNG / HEIC</span>
-        </div>`;
-      label.appendChild(input);
-      label.appendChild(inner);
-      els.collageSlots.appendChild(label);
-    }
+// One field per further photo. Another file can be chosen for a filled one,
+// or dropped on it.
+function renderCollageSlots(count, active) {
+  const make = (tag, className, ...children) => {
+    const e = document.createElement(tag);
+    e.className = className;
+    e.append(...children);
+    return e;
+  };
+  els.collageSlots.replaceChildren(...Array.from({ length: count }, (_, i) => {
+    const file = active?.partnerFiles[i] || null, n = i + 2;
+    const input = make('input', '');
+    input.type = 'file';
+    input.accept = 'image/jpeg,image/png,image/heic,image/heif,.heic,.heif';
+    input.disabled = !active;
+    input.addEventListener('change', () => { if (input.files[0]) fillCollageSlot(active, i, input.files[0]); });
+    const picture = make('canvas', 'slot-picture');
+    const icon = make('span', 'file-drop-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+    const field = make('label', 'file-drop', input, make('span', 'file-drop-inner', file ? picture : icon,
+      make('span', 'file-drop-copy', make('strong', '', T('collage.photo', { n })),
+        make('span', 'file-drop-name', file ? file.name : T(active ? 'collage.choose' : 'collage.needsPhoto')))));
+    const slot = make('div', 'file-slot', field);
+    if (!file) return slot;
+    paintThumb(picture, file);
+    const remove = make('button', 'btn', T('collage.clear'));
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `${T('collage.clear')}, ${T('collage.photo', { n })}`);
+    remove.addEventListener('click', () => {
+      active.partnerFiles[i] = null;
+      syncCollageFromActive();
+      els.collageSlots.children[i].querySelector('input').focus({ preventScroll: true });
+      requestRender();
+      paintTiles();
+      setStatus('status.collagePartnerRemoved', null, { name: file.name });
+    });
+    slot.append(remove);
+    return slot;
+  }));
+}
+// The middle of the photo as a square, from the copy that the stage uses too.
+async function paintThumb(canvas, file) {
+  const bm = await CR.loadBitmap(file, 1440).catch(() => null);
+  if (!bm) return;
+  const side = Math.min(bm.width, bm.height);
+  canvas.width = canvas.height = 88;
+  canvas.getContext('2d').drawImage(bm, (bm.width - side) / 2, (bm.height - side) / 2, side, side, 0, 0, 88, 88);
+}
+async function fillCollageSlot(photo, i, file) {
+  try {
+    const partner = window.HeicTools.isHeic(file) ? await window.HeicTools.transcode(file) : file;
+    await CR.loadBitmap(partner, 1440).catch((err) => { throw new Error(humanizeDecodeError(err, partner)); });
+    // Undone, removed or another layout while the file was read.
+    if (!state.files.includes(photo) || !(i < COLLAGE_PARTNERS[photo.cfg.collage?.layout])) return;
+    photo.partnerFiles[i] = partner;
+    syncCollageFromActive();
+    requestRender();
+    paintTiles();
+    setStatus('status.collagePartnerSet', null, { n: i + 2, name: partner.name });
+  } catch (err) {
+    console.warn('[collage]', err);
+    setStatus('status.collagePartnerFail', 'err', { msg: err.message });
   }
 }
 
@@ -1330,29 +1388,30 @@ function clearActivePreview() {
   if (['export', 'crop'].includes(panel.page())) panel.close();
 }
 
-// Remove a single photo from the rail. Adjusts activeIdx to a sensible
-// neighbor when the active photo is removed. The entry lives on in the undo
-// history, which revokes its blob URL once nothing can bring it back. Used by
-// the rail context menu (right-click on desktop, long-press on mobile).
-function removeFile(idx) {
+// Removes photos in one undo step. When the shown one goes, the next that is
+// left is shown. The entries live on in the undo history, which revokes their
+// blob URLs once nothing can bring them back.
+function removeFiles(list) {
   endGestures();
-  if (idx < 0 || idx >= state.files.length) return;
-  const wasActive = idx === state.activeIdx;
-  const [removed] = state.files.splice(idx, 1);
-  CR.forgetBitmaps(removed.file);
-  setStatus('status.photoRemoved', null, { name: removed.file.name });
-  if (state.files.length === 0) {
+  const gone = state.files.filter((f) => list.includes(f));
+  if (!gone.length) return;
+  const before = state.activeIdx, shown = state.files[before];
+  const next = state.files.slice(before).find((f) => !gone.includes(f));
+  state.files = state.files.filter((f) => !gone.includes(f));
+  for (const f of gone) CR.forgetBitmaps(f.file);
+  if (gone.length > 1) setStatus('status.photosRemoved', null, { n: gone.length });
+  else setStatus('status.photoRemoved', null, { name: gone[0].file.name });
+  if (!state.files.length) {
     clearActivePreview();
     syncControlsFromCfg(state.draftCfg);
     renderRail();
     return;
   }
-  if (wasActive) {
-    selectFile(Math.min(idx, state.files.length - 1));
-  } else if (idx < state.activeIdx) {
-    state.activeIdx -= 1;
-    renderRail();
+  const idx = next ? state.files.indexOf(next) : state.files.length - 1;
+  if (gone.includes(shown)) {
+    selectFile(idx);
   } else {
+    state.activeIdx = idx;
     renderRail();
   }
 }
@@ -1366,6 +1425,7 @@ async function mergeFiles(newFiles) {
   const inRoll = () => new Set(state.files.map((s) => keyOf(s.heicSource || s.file)));
   const seen = inRoll();
   const seedCfg = activeCfg();
+  const look = { ...activeLook(), given: captureLookBaseline(seedCfg) };
   const added = [];
   for (const file of newFiles) {
     if (seen.has(keyOf(file))) continue;
@@ -1375,7 +1435,7 @@ async function mergeFiles(newFiles) {
     // entry.heicSource (if set) keeps the original HEIC file around for
     // exifr — exifr can parse HEIC EXIF directly, but the bitmap pipeline
     // works on the transcoded JPEG (entry.file).
-    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, look: activeLook(), heicSource: null, partnerFiles: [] };
+    const entry = { file, url: URL.createObjectURL(file), normalized: null, cfg, look, heicSource: null, partnerFiles: [] };
     added.push(entry);
   }
 
@@ -2147,6 +2207,8 @@ els.collageLayout.addEventListener('click', (e) => {
   if (active) active.partnerFiles.length = COLLAGE_PARTNERS[v] || 0;
   syncCollageFromActive();
   requestRender();
+  paintTiles();
+  if (cfg.collage) panel.raise();   // to the photos that it needs
 });
 
 // Hydrate from localStorage on boot so a returning user finds their sticker
@@ -2303,78 +2365,57 @@ els.clearExifBtn.addEventListener('click', () => {
   paintTiles();
 });
 
-// Apply a source photo's full frame configuration (everything *except* EXIF)
-// to all OTHER loaded photos. The intent: once you've dialed a look on one
-// photo, propagate it across the batch.
-//
-// LOOK_KEYS is the canonical whitelist (declared once, lower in this file,
-// and auto-extended via R.collectFrameCfgKeys for every frame's `cfg`
-// schema). We project through it directly so new knobs are propagated
-// automatically — previously this function maintained a hand-rolled
-// FRAME_KEYS list that silently drifted (1.10.3 audit caught it missing
-// topTemplate / captionOverlayTextLift / perEdge padding / filmMfAge).
-//
-// Source is the active photo, or the one the roll menu was opened on.
-function applyFrameToAll(src) {
-  if (!src) return;
-  if (state.files.length <= 1) {
-    setStatus('status.onlyOne', 'err');
-    return;
-  }
-  for (const f of state.files) {
-    if (f === src) continue;
+// Copies the look of one photo to others: LOOK_KEYS, the list of everything a
+// look consists of, and the caption fields. What belongs to a photo stays:
+// photo info, crop, rotation and collage. All of them count as given together
+// afterwards, also the one it came from.
+// `skipped`: photos left out because of their own edits. The message offers
+// to include them.
+function applyFrameToAll(src, targets, skipped = []) {
+  const given = captureLookBaseline(src.cfg);
+  if (targets.length) src.look = { ...src.look, given };
+  for (const f of targets) {
     for (const k of LOOK_KEYS) f.cfg[k] = src.cfg[k];
-    f.look = src.look;
-    // showFields / customLogo / customBg aren't in LOOK_KEYS (they're
-    // tracked separately on the preset schema); copy explicitly.
     f.cfg.showFields = { ...src.cfg.showFields };
-    f.cfg.customLogo = src.cfg.customLogo ? { ...src.cfg.customLogo } : null;
-    f.cfg.customBg = src.cfg.customBg ? { ...src.cfg.customBg } : null;
+    f.look = src.look;
   }
-  // If the active photo received settings, re-sync its controls to reflect
-  // them. (When the source IS the active photo this is a noop.)
-  if (state.activeIdx >= 0 && state.files[state.activeIdx] !== src) {
-    syncControlsFromCfg(state.files[state.activeIdx].cfg);
+  if (targets.includes(state.files[state.activeIdx])) {
+    syncControlsFromCfg(activeCfg());
+    paintTiles();
   }
   requestRender();
-  setStatus('status.appliedFrame', null, { n: state.files.length - 1 });
+  const n = targets.length;
+  if (!skipped.length) setStatus('status.appliedFrame', null, { n });
+  else setStatus(n ? 'status.appliedFrameSome' : 'status.appliedFrameNone', null, { n, skipped: skipped.length },
+    { key: 'look.includeOwn', run: () => applyFrameToAll(src, skipped) });
 }
-els.lookToOthersBtn.addEventListener('click', () => {
-  applyFrameToAll(state.files[state.activeIdx]);
-});
+// To all others, except those that were edited on their own.
+function lookToOthers(src) {
+  const others = state.files.filter((f) => f !== src);
+  if (!others.length) { setStatus('status.onlyOne', 'err'); return; }
+  applyFrameToAll(src, others.filter((f) => !editedOnItsOwn(f)), others.filter(editedOnItsOwn));
+}
+els.lookToOthersBtn.addEventListener('click', () => lookToOthers(state.files[state.activeIdx]));
 
-// Apply a source photo's EXIF override to all OTHER loaded photos. Each
-// other photo keeps its own auto-parsed metadata for keys NOT in the
-// override — only the user-edited fields propagate. Useful for e.g.
-// setting author across the whole batch, or correcting a misparsed brand
-// globally.
-function applyExifToAll(src) {
-  if (!src) return;
-  const ov = src.cfg.exifOverride || {};
-  if (state.files.length <= 1) {
-    setStatus('status.onlyOne', 'err');
-    return;
-  }
-  for (const f of state.files) {
-    if (f === src) continue;
-    f.cfg.exifOverride = { ...ov };
-  }
-  if (state.activeIdx >= 0 && state.files[state.activeIdx] !== src) {
+// Copies the photo info that was typed. What a file says itself stays, in every
+// field that `src` has no text for.
+function applyExifToAll(src, targets) {
+  if (!targets.length) { setStatus('status.onlyOne', 'err'); return; }
+  for (const f of targets) f.cfg.exifOverride = { ...src.cfg.exifOverride };
+  if (targets.includes(state.files[state.activeIdx])) {
     paintInfo(activeCfg());
     paintTiles();
   }
   requestRender();
-  setStatus('status.appliedExif', null, { n: state.files.length - 1 });
+  setStatus('status.appliedExif', null, { n: targets.length });
 }
 els.exifToOthersBtn.addEventListener('click', () => {
-  applyExifToAll(state.files[state.activeIdx]);
+  const src = state.files[state.activeIdx];
+  applyExifToAll(src, state.files.filter((f) => f !== src));
 });
 
 // ─── Keyboard nav ────────────────────────────────────────────────────────
-document.getElementById('rail-remove').addEventListener('click', () => {
-  const f = state.files[state.activeIdx];
-  if (f) removeFile(state.activeIdx);
-});
+els.railRemove.addEventListener('click', () => removeFiles(chosenPhotos()));
 
 function moveSelection(delta) {
   if (!state.files.length || stage.busy) return;
@@ -2406,6 +2447,7 @@ const HISTORY_NAMES = [
 ];
 function historyLabel({ added, removed, photos, keys }) {
   if (added.length) return T('history.steps.import', { n: added.length });
+  if (removed.length > 1) return T('history.steps.removeMany', { n: removed.length });
   if (removed.length) return T('history.steps.remove', { name: removed[0].file.name });
   const group = HISTORY_NAMES.find(([, fields]) => keys.every((k) => fields.includes(k)));
   const name = keys.includes('look') ? 'look' : group ? group[0] : 'several';
@@ -2474,6 +2516,9 @@ document.addEventListener('keydown', (e) => {
       if (e.shiftKey) runBatch();
       else if (panel.page() === 'export') runExport();
       else if (state.files.length) panel.show('export');
+    } else if (key === 'a' && els.thumbRail.contains(t)) {
+      e.preventDefault();
+      selectAll();
     }
     return;
   }
@@ -2487,7 +2532,7 @@ document.addEventListener('keydown', (e) => {
   if (panel.menuOpen() && key !== 'escape') return;
   if (t.type === 'range' && key.startsWith('arrow')) return;
   if (key === 'escape') {
-    if (!panel.closeMenu() && !panel.close()) document.activeElement.blur();
+    if (!panel.closeMenu() && !panel.close() && !endSelection()) document.activeElement.blur();
   } else if (key === 'j' || key === 'arrowdown' || key === 'arrowright') {
     e.preventDefault(); moveSelection(1);
   } else if (key === 'k' || key === 'arrowup' || key === 'arrowleft') {
@@ -2496,7 +2541,7 @@ document.addEventListener('keydown', (e) => {
     panel.show(['edit', 'caption', 'stickers', 'collage'][key - 1]);
   } else if (key === 'delete' || key === 'backspace') {
     const item = t.closest?.('.rail-item');
-    if (item) removeFile(Number(item.dataset.idx));
+    if (item) removeFiles(state.selected.size ? chosenPhotos() : [state.files[item.dataset.idx]]);
   }
 });
 
@@ -2965,33 +3010,52 @@ async function runBatch() {
 els.exportAllBtn.addEventListener('click', runBatch);
 
 // ─── Menus ───────────────────────────────────────────────────────────────
-// The roll menu acts on the photo it was opened on: right click, a long press,
-// or the button for the photo that is shown.
+// The roll menu, by right click, long press or its button. The button acts on
+// the selected photos or, without any, on the shown one. So does a press on a
+// selected photo; on any other the menu acts on that one alone.
 (function wireRollMenu() {
   const menu = document.getElementById('roll-menu');
   const rail = els.thumbRail;
   const LONGPRESS_MS = 500;
-  let source = null;   // the photo itself: undo can move it while the menu is open
+  // The photos themselves: undo can move them while the menu is open.
+  let source = null;   // "this photo", the one to copy from
+  let list = [];       // what the menu acts on
+  const others = () => state.files.filter((f) => f !== source);
+  const selected = () => others().filter((f) => state.selected.has(f));
 
-  function open(idx, at, from) {
-    source = state.files[idx];
-    document.getElementById('roll-menu-file').textContent = source.file.name;
+  function open(f, photos, at, from) {
+    source = f;
+    list = photos;
+    const many = list.length > 1, n = selected().length;
+    const $ = (sel) => menu.querySelector(sel);
+    $('#roll-menu-head').textContent = many ? T('rail.photos', { n: list.length }) : list[0].file.name;
+    $('#roll-menu-source').hidden = !many;
+    $('#roll-menu-source').textContent = T('rail.thisPhoto', { name: source.file.name });
+    for (const [action, text] of [['look-selected', 'rail.lookToSelected'], ['exif-selected', 'rail.infoToSelected']]) {
+      $(`[data-action="${action}"]`).hidden = !n;
+      $(`[data-action="${action}"]`).textContent = T(text, { n });
+    }
     for (const b of menu.querySelectorAll('[data-action=look], [data-action=exif]')) b.disabled = state.files.length < 2;
+    $('[data-action=select]').hidden = state.selecting;
+    $('[data-action=remove]').textContent = many ? T('rail.removeMany', { n: list.length }) : T('rail.removeOne');
     panel.openMenu(menu, at, from);
   }
   const more = document.getElementById('rail-more');
   more.addEventListener('click', () => {
-    if (menu.hidden) open(state.activeIdx, more);
+    if (menu.hidden) open(state.files[state.activeIdx], chosenPhotos(), more);
     else panel.closeMenu();
   });
 
-  const idxOf = (item) => Number(item.dataset.idx);
+  function openOn(item, at) {
+    const f = state.files[item.dataset.idx];
+    open(f, state.selected.has(f) ? chosenPhotos() : [f], at, item);
+  }
   rail.addEventListener('contextmenu', (e) => {
     const item = e.target.closest('.rail-item');
     if (!item) return;
     e.preventDefault();
     clearTimeout(press.timer);
-    open(idxOf(item), { x: e.clientX, y: e.clientY }, item);
+    openOn(item, { x: e.clientX, y: e.clientY });
   });
 
   const press = { timer: 0, x: 0, y: 0 };
@@ -3005,7 +3069,7 @@ els.exportAllBtn.addEventListener('click', runBatch);
     press.y = e.touches[0].clientY;
     press.timer = setTimeout(() => {
       swallowClick = true;
-      open(idxOf(item), item);
+      openOn(item, item);
     }, LONGPRESS_MS);
   }, { passive: true });
   rail.addEventListener('touchmove', (e) => {
@@ -3021,11 +3085,18 @@ els.exportAllBtn.addEventListener('click', runBatch);
 
   menu.addEventListener('click', (e) => {
     const action = e.target.closest('[data-action]')?.dataset.action;
-    const idx = state.files.indexOf(source);
-    if (!action || idx < 0) return;
-    if (action === 'remove') removeFile(idx);
-    else if (action === 'look') applyFrameToAll(source);
-    else if (action === 'exif') applyExifToAll(source);
+    if (!action || !state.files.includes(source)) return;
+    if (action === 'remove') removeFiles(list);
+    else if (action === 'look') lookToOthers(source);
+    else if (action === 'look-selected') applyFrameToAll(source, selected());
+    else if (action === 'exif') applyExifToAll(source, others());
+    else if (action === 'exif-selected') applyExifToAll(source, selected());
+    else if (action === 'select') {
+      state.selecting = true;
+      for (const f of list) state.selected.add(f);
+      selectedLast = source;
+      paintSelection();
+    }
   });
 })();
 
@@ -3407,11 +3478,15 @@ function cfgDivergesFromBaseline(cfg, baseline) {
   return false;
 }
 
+// Did the photo get edits that the others don't have? Such a photo keeps them
+// when a look is chosen for the whole roll.
+const editedOnItsOwn = (f) => cfgDivergesFromBaseline(f.cfg, f.look?.given);
+
 // Every path that names a look (apply / save / paste) goes through here. The
 // draft follows along so the next import inherits it.
 function setLookActive(look) {
   const f = state.files[state.activeIdx];
-  if (f) f.look = look;
+  if (f) f.look = { given: f.look.given, ...look };
   state.draftLook = look;
   syncLookValueDisplay();
   showChosen();
@@ -3442,6 +3517,8 @@ function highlightActiveLook() {
 }
 
 // Shared apply path of the factory tiles, the saved looks and a pasted link.
+// It goes to the shown photo and to all that were not edited on their own, or
+// with "This photo only" just to the shown one.
 // look: how it is called, see activeLook().
 function applyPresetByName(preset, look) {
   if (!preset) return false;
@@ -3449,14 +3526,27 @@ function applyPresetByName(preset, look) {
   if (!applyPresetToCfg(preset, target)) return false;
   // draftCfg always tracks the latest applied look so future imports inherit.
   if (target !== state.draftCfg) applyPresetToCfg(preset, state.draftCfg);
+  look = { ...look, baseline: captureLookBaseline(target) };
+  const shown = state.files[state.activeIdx];
+  const together = !(els.lookOnly.checked && state.files.length > 1);
+  const others = shown && together ? state.files.filter((f) => f !== shown) : [];
+  const takers = others.filter((f) => !editedOnItsOwn(f));
+  for (const f of takers) {
+    applyPresetToCfg(preset, f.cfg);
+    f.look = { ...look, given: look.baseline };
+  }
   // There is one sticker, the same on every photo.
   if (preset.customLogo) applyCustomLogoEverywhere(target.customLogo);
   syncControlsFromCfg(target);
-  setLookActive({ ...look, baseline: captureLookBaseline(target) });
+  if (shown && together) shown.look = { given: look.baseline };
+  setLookActive(look);
   requestRender();
   if (preset.customLogo) paintTiles();   // the seal shows in every tile
+  const skipped = others.length - takers.length;
+  if (skipped) setStatus('status.presetAppliedSome', null, { n: takers.length + 1, skipped });
   // A getter: the message follows a change of language, and so must the name.
-  setStatus('status.presetApplied', null, { get name() { return lookName(look); } });
+  else setStatus(takers.length ? 'status.presetAppliedAll' : 'status.presetApplied', null,
+    { n: takers.length + 1, get name() { return lookName(look); } });
   return true;
 }
 
@@ -3468,7 +3558,7 @@ function resetActivePhoto() {
   const active = state.files[state.activeIdx];
   const { customLogo, customBg } = cfg;
   Object.assign(cfg, lookDefaults(cfg.frame), { customLogo, customBg });
-  if (active) { active.partnerFiles = []; active.look = null; }
+  if (active) { active.partnerFiles = []; active.look = { given: captureLookBaseline(cfg) }; }
   else state.draftLook = null;
   frameMemory.delete(active || state);
   syncControlsFromCfg(cfg);
@@ -3544,17 +3634,29 @@ function renderLookUserList() {
 
     const delAction = action(' is-danger', 'look.delete', '×');
     delAction.addEventListener('click', () => {
-      const m = loadPresets();
-      delete m[name];
-      savePresets(m);
+      const before = loadPresets();
+      const { [name]: gone, ...rest } = before;
+      savePresets(rest);
       // Photos wearing the deleted look keep their settings, not its name.
-      const gone = (l) => l && !l.isFactory && l.label === name;
-      for (const f of state.files) if (gone(f.look)) f.look = null;
-      if (gone(state.draftLook)) state.draftLook = null;
-      HISTORY.adopt();
-      syncLookValueDisplay();
-      renderLookUserList();
-      setStatus('status.presetDeleted', null, { name });
+      const wears = (l) => l && !l.isFactory && l.label === name;
+      const worn = new Map(state.files.filter((f) => wears(f.look)).map((f) => [f, f.look]));
+      for (const [f, { given }] of worn) f.look = { given };
+      const draft = wears(state.draftLook) ? state.draftLook : null;
+      if (draft) state.draftLook = null;
+      const shown = () => { HISTORY.adopt(); syncLookValueDisplay(); renderLookUserList(); };
+      shown();
+      setStatus('status.presetDeleted', null, { name }, {
+        key: 'history.undo',
+        run() {
+          // Back in its place, unless its name was used again.
+          const now = loadPresets();
+          savePresets({ ...Object.fromEntries(Object.entries(before).filter(([k]) => k === name || k in now)), ...now });
+          for (const [f, l] of worn) if (!f.look?.baseline) f.look = { ...l, given: f.look.given };
+          if (draft && !state.draftLook) state.draftLook = draft;
+          shown();
+          setStatus('status.presetBack', null, { name });
+        }
+      });
     });
 
     use.append(tilePicture(lookPicture(preset)), text);

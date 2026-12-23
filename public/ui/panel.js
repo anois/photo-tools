@@ -16,9 +16,10 @@
   // sideDock, phone: media queries, the same as in styles.css
   // hasPhotos(): something would be lost by leaving
   // leaving(): another page is about to open
+  // back(): the Back button may first end something outside; true if it did
   // shown(page): it is open
   // say(key): shows a message
-  function createPanel({ sideDock, phone, hasPhotos, leaving, shown, say }) {
+  function createPanel({ sideDock, phone, hasPhotos, leaving, back, shown, say }) {
     const root = document.getElementById('panel');
     const body = document.getElementById('panel-body');
     const tabBar = document.getElementById('panel-tabs');
@@ -49,6 +50,8 @@
       height = next;
       paint();
     }
+    // There is more to do further down.
+    function raise() { if (twoHeights()) setHeight('high'); }
     function show(next) {
       if (next === page) return;
       leaving();
@@ -124,9 +127,10 @@
       const w = el.offsetWidth, h = el.offsetHeight;
       const r = at.getBoundingClientRect?.() || { left: at.x, right: at.x + w, top: at.y, bottom: at.y };
       const left = r.left + w + EDGE_PX > innerWidth ? r.right - w : r.left;
-      const top = r.bottom + h + EDGE_PX > innerHeight ? r.top - h : r.bottom;
+      const end = innerHeight - EDGE_PX - (parseFloat(getComputedStyle(el).getPropertyValue('--safe-bottom')) || 0);
+      const top = r.bottom + h > end ? r.top - h : r.bottom;
       el.style.left = Math.max(EDGE_PX, Math.min(left, innerWidth - w - EDGE_PX)) + 'px';
-      el.style.top = Math.max(EDGE_PX, Math.min(top, innerHeight - h - EDGE_PX)) + 'px';
+      el.style.top = Math.max(EDGE_PX, Math.min(top, end - h)) + 'px';
       if (from.hasAttribute('aria-haspopup')) from.setAttribute('aria-expanded', 'true');
       items(el)[0].focus();
     }
@@ -167,6 +171,7 @@
       for (const group of document.querySelectorAll(GROUPS)) {
         const all = items(group);
         const stop = all.find((b) => b === document.activeElement)
+          || all.find((b) => b.matches('[aria-current=true]'))   // of several selected photos the shown one
           || all.find((b) => b.matches('[aria-checked=true], [aria-selected=true]')) || all[0];
         for (const b of all) b.tabIndex = b === stop ? 0 : -1;
       }
@@ -255,10 +260,10 @@
       history.pushState({ guard: 'top' }, '');
       guarded = true;
     }
-    function back() {
+    function goBack() {
       const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
       if (dialog) { dialog.requestClose?.(); return true; }
-      if (closeMenu() || close()) return true;
+      if (closeMenu() || close() || back()) return true;
       if (!twoHeights() || height !== 'high') return false;
       setHeight('low');
       return true;
@@ -267,7 +272,7 @@
       if (!guarded || history.state?.guard !== 'under') return;
       guarded = false;
       if (!hasPhotos()) history.back();
-      else if (back()) guard();
+      else if (goBack()) guard();
       else say('panel.leaving');
     });
     for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, guard, true);
@@ -275,7 +280,7 @@
 
     paint();
     return {
-      show, close, setHeight, typing, openMenu, closeMenu, toggleMenu, guard,
+      show, close, setHeight, raise, typing, openMenu, closeMenu, toggleMenu, guard,
       menuOpen: () => !!menu,
       page: () => page,
       isTab: () => TABS.includes(page)

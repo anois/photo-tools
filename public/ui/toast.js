@@ -2,7 +2,7 @@
  *
  * Every message owns its time: no caller has to clear it, and nothing old can
  * close something newer. A message about a step that undo can take back gets
- * an Undo button.
+ * an Undo button. The caller can add a button of its own.
  */
 (function () {
   'use strict';
@@ -13,8 +13,9 @@
   const BUSY_DELAY_MS = 300;    // quick work shows nothing
 
   const UNDOABLE = new Set([
-    'status.appliedFrame', 'status.appliedExif', 'status.presetApplied',
-    'status.photoRemoved', 'status.photoReset',
+    'status.appliedFrame', 'status.appliedFrameSome', 'status.appliedExif',
+    'status.presetApplied', 'status.presetAppliedAll', 'status.presetAppliedSome',
+    'status.photoRemoved', 'status.photosRemoved', 'status.photoReset',
     'status.sealRemoved', 'status.customBgRemoved', 'status.collagePartnerRemoved'
   ]);
 
@@ -22,7 +23,8 @@
   function createToast({ el, newest, undo }) {
     const text = el.querySelector('.toast-text');
     const button = el.querySelector('.toast-undo');
-    let message = null;   // on screen: { key, vars, mode, step }
+    const own = el.querySelector('.toast-action');
+    let message = null;   // on screen: { key, vars, mode, action, step, at }
     let waiting = null;   // busy, not on screen yet
     let hideTimer = 0, busyTimer = 0;
 
@@ -34,6 +36,8 @@
       el.classList.toggle('busy', message.mode === 'busy');
       el.classList.toggle('err', message.mode === 'err');
       button.hidden = !message.step;
+      own.hidden = !message.action;
+      own.textContent = message.action ? T(message.action.key) : '';
     }
     function hide() {
       message = null;
@@ -53,7 +57,7 @@
       if (el.showPopover) { el.hidePopover(); el.showPopover(); }
       repaint();
       if (next.mode === 'busy') clearTimeout(hideTimer);
-      else hideAfter(next.mode ? LONG_MS : SHORT_MS);
+      else hideAfter(next.mode || next.action ? LONG_MS : SHORT_MS);
     }
     function drop() {
       waiting = null;
@@ -61,37 +65,42 @@
     }
 
     // mode: 'busy' stays until the next message or settle(), 'err', 'long', or none.
-    function show(key, mode, vars) {
-      const next = { key, vars, mode, step: null };
+    // action: a button, { key, run }
+    function show(key, mode, vars, action = null) {
+      const next = { key, vars, mode, action, step: null };
       if (mode === 'busy' && message?.mode !== 'busy') {
         if (!waiting) busyTimer = setTimeout(() => present(waiting), BUSY_DELAY_MS);
         waiting = next;
         return;
       }
       present(next);
-      if (!UNDOABLE.has(key)) return;
       // The step is recorded once the caller is done. The same newest step as
       // before means that nothing changed, so there is nothing to take back.
       const before = newest();
       setTimeout(() => {
-        const step = newest();
-        if (message !== next || !step || step === before) return;
-        next.step = step;
+        next.at = newest();
+        if (message !== next || !UNDOABLE.has(key) || !next.at || next.at === before) return;
+        next.step = next.at;
         repaint();
         hideAfter(LONG_MS);
       });
     }
 
     button.addEventListener('click', undo);
+    own.addEventListener('click', () => {
+      const { run } = message.action;
+      hide();
+      run();
+    });
 
     return {
       show,
       repaint,
       settle() { drop(); if (message?.mode === 'busy') hide(); },
-      // With another step on top, the button would take back something else.
+      // With another step on top, the buttons would act on something else.
       stepsChanged() {
-        if (!message?.step || message.step === newest()) return;
-        message.step = null;
+        if (!message || message.at === undefined || message.at === newest()) return;
+        message.step = message.action = null;
         repaint();
       }
     };

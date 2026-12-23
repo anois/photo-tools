@@ -81,7 +81,7 @@ When iterating on this project:
    - HEIC import shim: `public/heic.js` (lazy-loads libheif-js, transcodes HEIC → JPEG `File` at import).
    - Panel sliders, swatches and steppers: `public/ui/knobs.js` (`SHARED_KNOBS`, rows built from the schemas, `paintKnobs`, the touch guard). A frame's own knobs are declared in its `cfg`.
    - Crop and rotation: `public/ui/stage-crop.js`, the sticker on the stage: `public/ui/stage-seal.js`. Reached through `crop` and `seal` in the block "Tools on the stage" of `public/app.js`.
-   - Messages: `public/ui/toast.js`, reached through `setStatus(key, mode, vars)` in `public/app.js`.
+   - Messages: `public/ui/toast.js`, reached through `setStatus(key, mode, vars, action)` in `public/app.js`.
    - Per-photo cfg model + UI wiring: `public/app.js`.
    - UI strings + locale switching: `public/i18n.js` (zh-CN + en dictionaries; nothing else owns user-visible copy).
    - Presets (save / load / share): a self-contained block in `public/app.js`, keyed off `LOOK_KEYS` and `localStorage['phototools.presets']`. Factory ("seed") presets live in `FACTORY_PRESETS` const in the same file — same v:1 schema as user presets so `applyPresetToCfg` / `applyPresetByName` is the single apply path.
@@ -445,7 +445,7 @@ The user interface says 贴纸 / sticker; code and stored data keep the older na
 
 **Render**: `customLogoRect(layout, customLogo, imgAspect)` returns `{x,y,w,h,rotation,flipH,blend,opacity}` (x/y = top-left of the UNROTATED box; longer edge capped at `0.8·max(canvasW,canvasH)`). `compose()` uses it as: `save → globalAlpha → globalCompositeOperation=blend → translate(center) → rotate → flipH ? scale(-1,1) → drawImage(-w/2,-h/2) → restore`. `restore()` resets the blend so it can't leak into later draws. No clip.
 
-**Global identity model** (1.11.0 — unified the old "upload global / position per-photo" split): the entire seal object is ONE global identity. `applyCustomLogoEverywhere(payload)` is the single commit path — used by everything on the Stickers page, by the gestures on the stage and by a saved look that has a sticker — writing to `draftCfg` + every loaded photo + `localStorage['phototools.customLogo']`. `setSeal(sticker)` also repaints the page and the picture, `patchSeal(partial)` changes single fields through it. "Apply frame to all" also carries `customLogo`.
+**Global identity model** (1.11.0 — unified the old "upload global / position per-photo" split): the entire seal object is ONE global identity. `applyCustomLogoEverywhere(payload)` is the single commit path — used by everything on the Stickers page, by the gestures on the stage and by a saved look that has a sticker — writing to `draftCfg` + every loaded photo + `localStorage['phototools.customLogo']`. `setSeal(sticker)` also repaints the page and the picture, `patchSeal(partial)` changes single fields through it. copying a look to other photos also carries `customLogo`.
 
 **The Stickers page** has everything as a control, also size and angle (`SEAL_KNOBS` in app.js); without a sticker only the upload field (`data-with-sticker`, `data-without-sticker`). The field stays a `<label>` with the thumbnail in it, so that a file can be dropped there both times. On upright screens replace, opacity and remove share one row, which is what the low panel shows.
 
@@ -472,12 +472,12 @@ Storage: 2MB upload cap (pre-encoding). The clear button (`#signature-clear-btn`
 
 A look is the whole appearance in one tap. `#look-btn` in the top bar opens the **looks page** (`#page-looks`): the factory looks, the saved ones, and save / share / paste. It opens by itself after importing into an empty roll. Tabs are for changing one thing, looks for changing everything, which is why the button stands apart from them.
 
-**Changed since the look was applied.** `applyPresetByName(preset, look)` stores the cfg of that moment in the photo's own `entry.look` (`{ baseline, label or nameKey, … }`, painted through `lookName()` so that names the app gave follow the language; `state.draftLook` when nothing is loaded; read through `activeLook()`). It covers LOOK_KEYS + showFields only: the seal, custom background and collage are choices of their own, and swapping a seal must not say that the look has changed. `syncLookValueDisplay()` runs with every render request and shows a dot on the button when `cfgDivergesFromBaseline(cfg, look.baseline)`; the comparison is a loose `==`, so that fields missing from old share codes don't count as changes.
+**Changed since the look was applied.** `applyPresetByName(preset, look)` stores the cfg of that moment in the photo's own `entry.look` (`{ baseline, label or nameKey, given, … }`, painted through `lookName()` so that names the app gave follow the language; `state.draftLook` when nothing is loaded; read through `activeLook()`, which is null for a look without a name). It covers LOOK_KEYS + showFields only: the seal, custom background and collage are choices of their own, and swapping a seal must not say that the look has changed. `syncLookValueDisplay()` runs with every render request and shows a dot on the button when `cfgDivergesFromBaseline(cfg, look.baseline)`; the comparison is a loose `==`, so that fields missing from old share codes don't count as changes.
 
 **Tiles (looks 1.17.0, frames and captions 2.0).** Every frame tile, look tile, caption tile and saved-look row holds a `.tile-shot` canvas, registered with `tilePicture(draw)`; `draw(canvas, photo)` resolves to false if there is nothing to show. Frames and looks use `photoWearing(dress, scale)`, where `dress(cfg)` changes a copy of the photo's cfg to what choosing the tile gives. Captions use `captionIn(template)`: `CR.renderCaption` draws the caption alone, cut to its inked part, with the photo's own info; gaps are filled from `SAMPLE_INFO` where the tile would be empty. A tile must not promise what choosing it does not give: tile and click both take the switches from `fieldsFor(template)`, which turns on the date and lens for the styles that are about them (`STYLE_FIELDS`), but never the location. If the chosen style still draws nothing, `isEmpty` puts a line below the tiles. A line longer than `CAPTION_MAX_RATIO` is cut on the tile, or it would be too small to read. It draws the SVG as an image and not inline in the page, because the `<style>` in the caption SVG would apply to the whole app. `paintTiles()` draws those of the open page one after another. Call it after anything that changes what the tiles show; it is not called for every edit. **It must never delay the photo on the stage**: a tile starts only when the photo's own picture is finished (`pictureOf`), nothing was touched for 300 ms and no finger or button is down; visible tiles go first and a new call ends the old run. The layout suite checks this (`tiles`). It uses `CR.renderPreview` with `transient: true`, which bypasses the bg / caption caches: they are small (6 / 20 entries), and six side renders would evict the main preview's entries. The sign (emoji, or a small frame) shows until there is a picture.
 
 **Save / share / paste flow** (single panel, no dialogs):
-- ✚ Save — prompt for name, snapshot cfg via `presetFromCfg(activeCfg(), { includeCustomLogo: true })`, write to `localStorage['phototools.presets']`, then `setLookActive` adopts the just-saved preset as the current applied look (so the modified-pulse clears immediately).
+- ✚ Save — prompt for name, snapshot cfg via `presetFromCfg(activeCfg(), { includeCustomLogo: true })`, write to `localStorage['phototools.presets']`, then `setLookActive` adopts the just-saved preset as the current applied look (so the modified-pulse clears immediately). Deleting one offers an undo in its message: it writes the look back to its place and gives the photos its name again. That is an action of the toast, not a step of the photo history.
 - ↗ Share — `presetFromCfg` with `includeCustomLogo: false`, base64url-encode, copy `#p=<code>` URL to clipboard. Also available per-row in the user list.
 - ⎘ Paste — `navigator.clipboard.readText()` (with `prompt()` fallback for browsers that gate readText), accept either a full URL with `#p=...` or a bare base64url code, decode, apply.
 
@@ -511,7 +511,7 @@ Schema:
 
 **Applying a look starts from defaults (1.16.4).** `applyPresetToCfg` writes every LOOK_KEYS field: fields the preset lacks get the frame's default (`lookDefaults(frame)`), never the photo's previous value. Before that, the same look gave different results depending on what the photo had been through. Seal, custom background, crop, rotation, collage and typed EXIF are left alone.
 
-**Apply scope**: applying a preset writes to `activeCfg()` + `state.draftCfg` so future imports inherit, but **does not** mutate other already-loaded photos. Users propagate via "Apply frame to all" if needed (matches the existing one-look-many-photos flow).
+**Apply scope (2.0)**: a look goes to the shown photo and to every photo that was not edited on its own (see "The roll" under *Per-photo cfg model*), in one undo step, and to `state.draftCfg` so that later imports inherit it. `#look-only`, 只改这张, limits it to the shown photo; the switch is off at every start and not stored.
 
 **Hash boot**: `applyHashPresetIfPresent()` runs once after `loadBundle()` — decodes `#p=…`, applies to draftCfg, `history.replaceState`'s the hash away (so refresh doesn't reapply, and the URL doesn't leak into the user's next share). Auto-apply, no confirmation dialog. Decode failure surfaces `status.presetHashBad`.
 
@@ -586,7 +586,7 @@ The rotation is **not** baked into the source pixels — it lives on cfg and is 
 2. `compose()` rotates the frosted bg around the canvas center so the blurred backdrop tracks the rotated fg. The `bgCacheKey` mixes in rotation, so changing rotation invalidates only the rotated bg variant.
 3. `drawCellPhoto(ctx, cell, bm, rot, radius)` clips to the cell, translates to the cell center, rotates, and cover-fits the bitmap using post-rotation effective dims. Used by both single-photo and every collage cell.
 
-Rotation is **not** carried by presets or by "Apply frame to all" — it's intentionally per-photo (a "this specific shot was framed wrong" fix, not a stylistic choice). Collage applies the same rotation to every cell uniformly; for v1 we don't expose per-cell rotation.
+Rotation is **not** carried by presets or by copying a look to other photos — it's intentionally per-photo (a "this specific shot was framed wrong" fix, not a stylistic choice). Collage applies the same rotation to every cell uniformly; for v1 we don't expose per-cell rotation.
 
 ### Collage (2–4 photos in one frame)
 
@@ -605,13 +605,15 @@ A photo entry can pair with up to three additional photos to render as a multi-c
 
 When `cfg.collage.layout` is set AND the active entry has the right number of partner files, `compose()` swaps the single-bitmap fg pass for a cell loop using `R.collageCellRects(collage, layout)`. Each cell uses the same rounded radius as the full fg, so the visual reads as one rounded panel split by 12-px gutters (scaled). Caption + frame + seal still treat the collage as one unit — caption uses the primary photo's EXIF, the seal is canvas-normalized (cx/cy over the whole canvas) so it just works regardless of cell layout, shadow renders under the full envelope.
 
-HEIC partner files are transcoded via `HeicTools.transcode` at upload time (in the per-slot file input handler in `app.js`), same as primaries, so `entry.partnerFiles[i]` is always JPEG/PNG by the time it reaches the worker.
+UI: the Collage tab. `#collage-layout` holds six tiles, all visible at the low height too, and `renderCollageSlots` one `.file-slot` per further photo (the class is shared with the background image), disabled while there is no photo 1. Choosing a layout raises the low panel, because the fields lie below the fold and nothing else would say that photos are missing. `fillCollageSlot` decodes the file before it takes it, and checks afterwards that photo and slot still exist.
+
+HEIC partner files are transcoded via `HeicTools.transcode` at upload time (in `fillCollageSlot`), same as primaries, so `entry.partnerFiles[i]` is always JPEG/PNG by the time it reaches the worker.
 
 Layout switch resets `partnerFiles.length` to the new requirement: shrinking drops trailing entries, growing leaves new slots empty for the user to fill.
 
 Limitations:
 - Caption is keyed off the primary's EXIF — partners' metadata is ignored.
-- Collage layout is in cfg (so it survives photo switch + preset apply via "Apply frame to all"), but `partnerFiles` is per-entry and not propagated by either path. Re-binding partners is a per-entry action.
+- Layout and partners belong to one photo: neither a look nor copying one takes them along.
 
 ### Layout and panel (2.0)
 
@@ -635,9 +637,9 @@ One grid on `body`: top bar, roll, stage, panel. **Nothing lies over the photo**
 - **Rows that scroll sideways** (frames, templates, looks on phones). `showChosen()` brings the chosen item into view after a page, height, photo or look change. A new row of that kind belongs in its selector.
 - **An open menu belongs to one photo.** While `panel.menuOpen()`, the main key handler takes only Esc (and undo), and a press on the photo closes it.
 - **On-screen keyboard.** Measured with `visualViewport`; `body[data-typing]` leaves only the photo and the page, inside `--vvh`. Its value says where the panel was before (`beside` / `below`): some browsers shrink the page for the keyboard, and an upright tablet then matches `orientation: landscape`. It ends when the height comes back, not on blur, or the panel would jump away under the finger.
-- **Back.** One extra history entry as soon as there are photos. Back closes the dialog, menu or page, then lowers the panel, then warns once before leaving. A new thing that Back should close goes into `back()`.
+- **Back.** One extra history entry as soon as there are photos. Back closes the dialog, menu or page, then ends a selection in the roll (the `back` callback), then lowers the panel, then warns once before leaving. A new thing that Back should close goes into `goBack()`.
 
-What is needed rarely sits in two menus: `#roll-menu` for one photo or all of them (also by right click or long press on a photo), and `#more-menu` in the top bar for language, changelog and shortcuts.
+What is needed rarely sits in two menus: `#roll-menu` for one photo, the selected ones or all of them (also by right click or long press on a photo), and `#more-menu` in the top bar for language, changelog and shortcuts.
 
 The `layout` suite presses every control with real taps. One that is hidden until something else is set must be named in `HIDDEN` in `tests/lib/adapter.mjs`, one that only some screens have in `NOT_EVERYWHERE`; everything else has to be reachable everywhere.
 
@@ -669,7 +671,7 @@ Principle: **the photo is the first feedback surface.** Since 2.0 it is never co
 
 Each `state.files[i]` carries its own complete `cfg` (frame / aspect / template / padding / captionHeight / bg* / shadow* / radiusOverride / captionSide / captionForceOverlay / captionOverlayTextLift / topTemplate / torn* / showFields / customLogo / customBg / collage / rotation / crop / exifOverride). Only `format` and `quality` stay global because they apply to a batch uniformly. The collage `partnerFiles` array lives on the rail entry itself (not in cfg) because `File` is not JSON-serializable.
 
-**`radiusOverride` / `captionForceOverlay`** were added 2026-05-09 (0.19.0) as the first cfg-level unlocks of frame-internal knobs. `radiusOverride: null` means "fall through to frame.layout.radiusOverride or aspect base"; any number 0–72 wins. `captionForceOverlay: true` short-circuits `computeCaptionZone` straight to overlay regardless of `prefer` / available padding. Both are reset to default on frame switch (consistent with bg* / shadow*) and propagated by "Apply frame to all" + presets.
+**`radiusOverride` / `captionForceOverlay`** were added 2026-05-09 (0.19.0) as the first cfg-level unlocks of frame-internal knobs. `radiusOverride: null` means "fall through to frame.layout.radiusOverride or aspect base"; any number 0–72 wins. `captionForceOverlay: true` short-circuits `computeCaptionZone` straight to overlay regardless of `prefer` / available padding. Both are reset to default on frame switch (consistent with bg* / shadow*) and propagated by copying a look to other photos + presets.
 
 **`tornJitter` / `tornStep` / `tornEdgeOpacity`** (0.21+) — torn-paper frame's procedural-tear knobs, shown in the Edit tab with the `torn` frame. `null` = use frame default (jitter 6 / step 7 / edgeOpacity 0.22). Plumbed via `R.resolveRenderParams` into `params.torn`, which `tornClip` + `decorate` consume from `args.params.torn`. Same reset / preset / share-code semantics as the radius/overlay pair.
 
@@ -690,7 +692,7 @@ Each `state.files[i]` carries its own complete `cfg` (frame / aspect / template 
 **Adding a new cfg field — full checklist (DO NOT SKIP).** A cfg field that's read in render code (clientRender / worker / shared/render.js) is *not* automatically reachable from the UI just because it exists on the cfg object. Multiple touchpoints have to know about it. For **per-frame knobs declared via `frame.cfg` schema** (the harness pattern — see [public/frames/film-35.js](public/frames/film-35.js) or any frame file), #1 to #4 and #7 to #9 are handled automatically: the row is built from the declaration, ids follow the key (`bgBlur` → `#bg-blur`, `#bg-blur-val`), and `main: true` keeps it in view instead of under More. The spec's fields are described at the top of `public/ui/knobs.js`. Declaring `frame.cfg.X = { kind, default, frameDefault, format, main }` flows into `defaultCfg()` via `R.collectFrameCfgDefaults()`, `LOOK_KEYS` via `R.collectFrameCfgKeys()`, and both `doRender` + `buildConfigForFile` projections via the LOOK_KEYS iteration (1.10.5+). For non-frame cfg keys (cross-frame knobs like `captionHeight` / `topTemplate` / `paddingTop`), the touchpoints are done by hand, except that a knob listed in `SHARED_KNOBS` and `SHARED_GROUPS` (ui/knobs.js) gets its row, listener, sync and readout from the same code.
 
 1. **`defaultCfg()`** in `public/app.js` — the field's initial value + presence on every fresh cfg.
-2. **`LOOK_KEYS`** array — what gets snapshotted into presets / share-codes / "Apply frame to all".
+2. **`LOOK_KEYS`** array — what gets snapshotted into presets / share-codes / copying a look to other photos.
 3. **`doRender()` cfg projection** via `snapshotCfgForRender()` — the preview path. As of 1.10.5 iterates `LOOK_KEYS` automatically, so any field in LOOK_KEYS lands here for free. Non-LOOK_KEYS fields (showFields / customLogo / customBg / collage / rotation / crop) need explicit handling.
 4. **`buildConfigForFile()`** — the export path. As of 1.10.5 iterates `LOOK_KEYS` automatically with conditional inclusion (null = "follow frame default", omitted from output). Same caveat for non-LOOK_KEYS fields.
 5. **`R.buildLayout`** in `shared/render.js`, if the field affects the layout: passes it on to `computeLayout`. Preview and both exports follow from that.
@@ -717,16 +719,20 @@ When debugging "the new cfg field doesn't seem to do anything," historically #3 
 - Changing any control writes through to `activeCfg()` only — other photos are unaffected.
 - Newly imported photos inherit a deep-cloned cfg from the active photo (or `state.draftCfg` when no photo is loaded), but `exifOverride` is reset to `{}` so each photo gets its own auto-parsed metadata.
 
-Two batch-apply buttons let users propagate the active photo's settings:
+**The roll (2.0).** `state.selected` is a Set of entries (not in the history, pruned by `renderRail`), `state.selecting` makes every press select, for fingers. `aria-selected` means selected, `aria-current` (class `active`) shown. `paintSelection()` only changes classes and texts; `renderRail()` builds the items anew. The roll menu has a `source` ("this photo") and a `list` (what it acts on): with ⋯ the shown photo and the selection; on a pressed photo that photo, and the selection only if it belongs to it. Its head says which. `removeFiles(list)`, `applyFrameToAll(src, targets)` and `applyExifToAll(src, targets)` take lists of entries and write everything in one go, so each is one undo step.
 
-| Button | Location | Copies | Excludes |
+**Edited on its own (2.0).** `entry.look.given` is the `captureLookBaseline` of what the photo last got *together with others*: import, a look for the roll, a copied look, a reset. `editedOnItsOwn(f)` compares its cfg with it. Looks and "to all others" skip such photos and say so; copying to a selection does not, since those were chosen by hand. A look for one photo only must leave `given` alone, or the photo would count as unedited. Whatever replaces `entry.look` has to carry `given` over; every entry has one from its import on.
+
+Two commands copy the settings of one photo to all others, from the panel or the roll menu; the menu also offers the selection as the target:
+
+| Command | Location | Copies | Excludes |
 |---|---|---|---|
-| **Apply to all photos** | the roll's ⋯ menu (`#look-to-others`) | every `LOOK_KEYS` field (canonical look whitelist, frame.cfg keys auto-harnessed) + `showFields` / `customLogo` / `customBg` | `exifOverride`, `rotation`, `crop`, `collage` (per-photo) |
-| **Apply EXIF to all** | below the photo info in the Caption tab (`#exif-to-others`) | `exifOverride` (raw form strings) | everything else |
+| **Look to all others** | the looks page (`#look-to-others`), the roll menu | every `LOOK_KEYS` field (canonical look whitelist, frame.cfg keys auto-harnessed) + `showFields` | `exifOverride`, `rotation`, `crop`, `collage` (per-photo); the sticker and the background image are the same everywhere already |
+| **Photo info to all others** | below the photo info in the Caption tab (`#exif-to-others`), the roll menu | `exifOverride` (raw form strings) | everything else |
 
 **Drift-proofing**: `applyFrameToAll` was previously a hand-maintained `FRAME_KEYS` list that silently drifted from `LOOK_KEYS` — 1.10.4 caught it missing 7 fields (topTemplate / captionOverlayTextLift / paddingTop/R/B/L / filmMfAge) added between 0.22 and 1.1. The function now iterates `LOOK_KEYS` directly, so any new field declared in `LOOK_KEYS` (whether hardcoded or harnessed via `frame.cfg`) propagates automatically without touching this code path again.
 
-The split is deliberate: photos in a batch usually share one *look* (frame/aspect/etc.) but differ in *metadata* (each has its own auto-parsed Make/Model/focal). One button propagates the look without overwriting per-photo EXIF; the other propagates EXIF without resetting per-photo frame tweaks.
+The split is deliberate: photos in a batch usually share one *look* (frame/aspect/etc.) but differ in *metadata* (each has its own auto-parsed Make/Model/focal). One command copies the look without overwriting per-photo EXIF; the other copies EXIF without resetting per-photo frame tweaks.
 
 ## Export pipeline (`public/exporter.js` + `public/worker.js`)
 
@@ -776,10 +782,11 @@ First-visit detection: if no localStorage key, look at `navigator.language` — 
 
 **Adding a new translatable string:** add the key to *both* locales in `DICT` inside `public/i18n.js`. Static UI gets `data-i18n="..."` in `index.html`; dynamic code paths call `T('key.path', { var })`. Don't add literal Chinese or English copy anywhere outside `i18n.js` — that's the convention. Keep keys grouped by section (`status.*`, `frame.*`, `caption.fields.*`).
 
-**Messages (`public/ui/toast.js`, 2.0).** `setStatus(key, mode, vars)` shows one short text on the photo. Pass an i18n key, so that a locale flip can repaint it; a literal stays as it is and is only for `err.message` and the like.
+**Messages (`public/ui/toast.js`, 2.0).** `setStatus(key, mode, vars, action)` shows one short text on the photo. Pass an i18n key, so that a locale flip can repaint it; a literal stays as it is and is only for `err.message` and the like.
 - `mode`: `'busy'` stays until the next message or `setStatus('status.ready')` and is only shown when the work takes longer than 300 ms; `'err'` and `'long'` stay 6 s; none is 3 s. The toast owns its time: never clear a message with a timer of your own, it would close a newer one.
 - `'status.ready'` takes away a busy message and nothing else. Every busy message needs an end on every path.
 - An edit whose message should offer Undo goes into `UNDOABLE`. The button is tied to the step the edit made (`HISTORY.top()`), so it is missing when nothing changed and goes away when another step is newer.
+- `action: { key, run }` adds a button of the caller's own beside it, e.g. "Include them". It goes away with the next step too.
 - It is a `popover`, shown again for each message, so it lies above open dialogs. Outside a modal dialog everything is inert: the text can be read there, but a button could not be pressed.
 
 ### Big-photo path

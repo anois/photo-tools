@@ -546,6 +546,118 @@ async function gestures() {
     await pause(1500); await app.settled();
     return app.photoCount() ? 'photos are left' : !app.emptyShown() || !app.canvasBlank() ? 'the removed photo is still on the canvas' : null;
   });
+  // Four photos, the shown one is the first.
+  async function four() {
+    await app.importFiles([await jpeg('b', 300, 200), await jpeg('c', 300, 200), await jpeg('d', 300, 200)]); await count(4);
+    await app.shows(0); await pause(60);
+  }
+  const photos = () => app.everything().photos;
+  const paddings = () => photos().map((p) => p.cfg.padding).join();
+  const frames = () => photos().map((p) => p.cfg.frame).join();
+  async function editOnItsOwn(n, padding) { await app.shows(n); app.set('padding', padding); await pause(60); }
+  // The state before, whatever the gesture did to however many photos.
+  async function wholeStep(gesture) {
+    const before = JSON.stringify(app.everything());
+    await gesture(); await pause(60);
+    if (JSON.stringify(app.everything()) === before) return 'changed nothing';
+    await undo();
+    if (JSON.stringify(app.everything()) !== before) return 'one undo was not enough';
+    app.travel('redo'); await pause(60); await app.settled();
+    return null;
+  }
+  await check('removing three photos is one step', async () => {
+    await four();
+    await app.shows(2);
+    for (const n of [0, 2, 3]) app.pressPhoto(n, { ctrlKey: true });
+    app.moreMenu();
+    const wrong = await wholeStep(() => app.menuPress('remove'));
+    return wrong || (app.everything().roll.join() === 'b.jpg' && app.shown() === 0 && !app.pickedText() ? null : 'wrong ones are gone: ' + app.everything().roll);
+  });
+  await check('copying to a selection leaves the others alone', async () => {
+    await four();
+    await editOnItsOwn(3, 33); await editOnItsOwn(0, 90);
+    app.pressPhoto(1, { ctrlKey: true }); app.pressPhoto(3, { ctrlKey: true });
+    app.moreMenu();
+    const wrong = await wholeStep(() => app.menuPress('look-selected'));
+    const others = photos()[2].cfg.padding;
+    if (wrong || paddings() !== [90, 90, others, 90].join() || others === 90) return wrong || paddings();
+    app.type(FIELDS.make, 'Leica'); await pause(60);
+    app.moreMenu(); app.menuPress('exif-selected'); await pause(60);
+    const makes = photos().map((p) => p.cfg.exifOverride.make || '').join();
+    return makes === 'Leica,Leica,,Leica' ? null : 'photo info: ' + makes;
+  });
+  await check('the menu of a photo that is not shown acts on that photo', async () => {
+    await four();
+    await editOnItsOwn(2, 120); await app.shows(0);
+    app.openMenu(2); app.menuPress('look'); await pause(60); await app.settled();
+    if (paddings() !== '120,120,120,120') return 'copied: ' + paddings();
+    if (app.controls().padding !== '120') return 'the panel shows the old margin of the shown photo';
+    app.openMenu(2); app.menuPress('remove'); await pause(60);
+    return app.everything().roll.join() === 'small.jpg,b.jpg,d.jpg' && app.shown() === 0 ? null : 'removed another one: ' + app.everything().roll;
+  });
+  await check('a menu elsewhere leaves the selection alone', async () => {
+    await four();
+    app.pressPhoto(1, { ctrlKey: true }); app.pressPhoto(2, { ctrlKey: true });
+    app.openMenu(3); app.menuPress('remove'); await pause(60);
+    if (app.picked() !== '1,2') return 'selected afterwards: ' + app.picked();
+    app.openMenu(2); app.menuPress('remove'); await pause(60);
+    return app.everything().roll.join() === 'small.jpg' && !app.pickedText() ? null : 'left: ' + app.everything().roll;
+  });
+  await check('a look goes to the whole roll, not to photos edited on their own', async () => {
+    await four();
+    await editOnItsOwn(1, 33); await app.shows(2); app.edits.reset(); await pause(60);
+    await app.shows(0);
+    const own = photos()[1];
+    const wrong = await wholeStep(() => app.look(2));
+    if (wrong) return wrong;
+    if (frames() !== `torn,${own.cfg.frame},torn,torn` || photos()[1].cfg.padding !== 33) return frames();
+    // Crop, rotation and photo info are no part of a look.
+    await app.shows(2); app.set('rotation', 7); app.type(FIELDS.make, 'Leica'); await pause(60);
+    app.look(3); await pause(60);
+    if (!/3.* 1/.test(app.toast().text)) return 'said ' + app.toast().text;
+    return photos().filter((p) => p.cfg.frame === 'film-35').length === 3 && photos()[2].cfg.rotation === 7 ? null : 'then: ' + frames();
+  });
+  await check('this photo only means it', async () => {
+    await four();
+    app.onlyThis(true);
+    app.look(2); await pause(60);
+    app.onlyThis(false);
+    if (frames().split(',').filter((f) => f === 'torn').length !== 1) return frames();
+    await app.shows(1); app.look(3); await pause(60);
+    return frames() === 'torn,film-35,film-35,film-35' ? null : 'then: ' + frames();
+  });
+  await check('copying to all others skips the same photos, and offers them', async () => {
+    await four();
+    await editOnItsOwn(1, 33); await editOnItsOwn(0, 90);
+    app.edits.lookToAll(); await pause(60);
+    if (paddings() !== '90,33,90,90') return paddings();
+    if (!app.toast().action || !app.toast().undo) return 'the message has no two buttons';
+    const wrong = await wholeStep(() => app.pressToastAction());
+    if (wrong || paddings() !== '90,90,90,90') return wrong || 'included: ' + paddings();
+    await editOnItsOwn(1, 33); await app.shows(0);
+    app.edits.lookToAll(); await pause(60);
+    if (!app.toast().action) return 'no offer the second time';
+    await drag(KNOBS.margin, [110, 120]); await pause(60);
+    return app.toast().action ? 'the offer outlives another edit' : null;
+  });
+  await check('a deleted look comes back with its place and its photos', async () => {
+    await four();
+    for (const name of ['one', 'two', 'three']) { app.set('padding', 50 + name.length); await pause(20); app.saveLook(name); await pause(20); }
+    app.savedLook(); await pause(60);
+    const first = app.lookName(), before = JSON.stringify(app.everything()), kept = app.looksKept();
+    app.deleteLook(); await pause(60);
+    if (app.lookName() || app.looksKept() === kept) return 'it was not deleted';
+    if (!app.toast().action) return 'there is no undo';
+    app.pressToastAction(); await pause(60);
+    if (app.looksKept() !== kept || app.lookName() !== first) return `back: ${app.looksKept()}, ${app.lookName()}`;
+    return JSON.stringify(app.everything()) === before ? null : 'the photos are different';
+  });
+  await check('a file that is no photo leaves the collage alone', async () => {
+    app.edits.collage(); await app.edits.partner(); await pause(250);
+    const before = JSON.stringify(app.everything());
+    await app.fillSlot(new File(['no photo'], 'broken.jpg', { type: 'image/jpeg' })); await pause(250);
+    return JSON.stringify(app.everything()) === before && /broken|JPEG|decod|解码|读取/.test(app.toast().text) ? null : 'said ' + app.toast().text;
+  });
   await check('the thumbnail menu keeps its photo through an undo', async () => {
     await app.importFiles([await jpeg('other', 300, 200)]); await count(2);
     app.remove(0); await pause(60);

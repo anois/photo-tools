@@ -69,6 +69,9 @@ export default async function layout(ctx) {
   await session('before', wide, before);
   await session('tiles', phone, tiles, 30);
   await session('back', phone, back);
+  await session('several photos', wide, severalMouse, 5);
+  await session('several photos by touch', phone, severalTouch, 5);
+  await session('collage without a photo', phone, collageEmpty, 0);
   await session('drop', wide, (t) => drop(t, dir));
 }
 
@@ -251,7 +254,7 @@ async function lab({ P, HIDDEN, insets }) {
 }
 
 // Every page of the panel on one screen.
-async function states(screen, controls, { page, check }) {
+async function states(screen, controls, { page, check, tap }) {
   const touch = screen.width !== 1440;
   const upright = screen.width < 560;   // the panel has two heights there
   const strict = !touch || screen.width === 768;   // no rows that scroll sideways
@@ -342,6 +345,28 @@ async function states(screen, controls, { page, check }) {
     const hit = await page.eval(`L.stickerGrips(${touch ? 21 : 11})`);
     check(`a sticker, ${height}: it and its handles can be taken`, !hit, hit);
   }
+  // Collage with every field filled, and a selection in the roll with its menu.
+  await page.eval(`__app.openPage('collage'); __app.panelHeight('low'); L.rest()`);
+  const layouts = await page.eval(`L.offScreen('${P.layout('off')}, ${P.layout('2x2')}')`);
+  check('every collage layout is in view', !layouts, layouts);
+  await tap(P.layout('2x2'));
+  await page.eval(`L.pictures.reduce((before, b, i) => before.then(() => __app.fillSlot(new File([b], 'a photo with a very long name ' + i + '.jpg', { type: 'image/jpeg' }), i)), Promise.resolve()).then(() => new Promise((r) => setTimeout(r, 300))).then(() => L.rest())`);
+  if (upright) check('choosing one makes room for its photos', !await page.eval(`L.offScreen('${P.slot(1)}')`));
+  await page.eval(`__app.pressPhoto(0, { ctrlKey: true }); __app.pressPhoto(1, { ctrlKey: true }); L.rest()`);
+  for (const language of LANGUAGES) {
+    await page.eval(`__app.language('${language}'); L.rest()`);
+    const wrong = await page.eval(`L.photo() || L.unusable(${touch}, '${P.body}') || L.tooWide(${strict})`);
+    check(`a collage: every control can be reached in ${language}`, !wrong, wrong);
+    const roll = await page.eval(`L.unusable(${touch}, '${P.roll}') || L.offScreen('${P.picked}') || (__app.pickedText() ? '' : 'does not say how many')`);
+    check(`a selection: every control can be reached in ${language}`, !roll, roll);
+    await page.eval(`__app.moreMenu(); L.rest()`);
+    const menu = await page.eval(`L.unusable(${touch}, '${P.rollMenu}') || L.offScreen('${P.rollMenu}')`);
+    check(`and in its menu in ${language}`, !menu, menu);
+    await page.eval('__app.closeMenu()');
+  }
+  await tap(P.picked);
+  check('one press ends the selection', await page.eval(`!__app.picked() && !__app.pickedText()`));
+
   const back = await page.eval(`document.querySelectorAll('${P.fieldReset}').length`);
   check('every value of your own can be taken back', back === 2, `${back} buttons`);
   await page.eval(`__app.edits.reset(); __app.chooseFrame('frosted-noir'); L.rest()`);
@@ -375,7 +400,14 @@ async function states(screen, controls, { page, check }) {
   check('the fields for another crop can be used', !own && await page.eval(`L.box('${P.cropFields}').height > 0`), own);
   await page.eval(`__app.travel('undo'); __app.openPage('edit'); L.rest()`);
 
-  // A long message, and pictures of any shape.
+  // A message with two buttons, a long one, and pictures of any shape.
+  await page.eval(`__app.shows(1); L.rest()`);
+  await page.eval(`__app.look(2); L.rest()`);
+  await page.eval(`L.photos(1)`);
+  await page.eval(`__app.set('padding', 33); L.rest()`);
+  await page.eval(`__app.shows(0); __app.set('padding', 44); L.rest().then(() => { __app.edits.lookToAll(); return L.rest(); })`);
+  const two = await page.eval(`(__app.toast().action && __app.toast().undo ? '' : 'a button is missing') || L.onStage('${S.toast}') || L.unusable(${touch}, '${S.toast}')`);
+  check('a message with two buttons fits', !two, two);
   await page.eval(`__app.openPage('collage'); __app.say('caption.compat.narrow', 'long'); L.rest()`);
   const out = await page.eval(`L.onStage('${S.toast}')`);
   check('a long message stays on the stage', !out, out);
@@ -915,6 +947,80 @@ async function back({ page, check, tap }) {
   const dialog = await asked.catch(() => null);
   check('and leaves the second time', dialog?.type === 'beforeunload', JSON.stringify(dialog));
   if (dialog) await page.cdp('Page.handleJavaScriptDialog', { accept: false });
+}
+
+// Ctrl, Shift and the keys, with real clicks.
+async function severalMouse({ page, check, spot, tap, key }) {
+  const state = () => page.eval(`__app.picked() + '; ' + __app.shown()`);
+  const click = async (n, modifiers = 0) => {
+    const { x, y } = await spot(P.rollItem(n));
+    for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, modifiers });
+    await page.eval('L.rest()');
+  };
+  const CTRL = 4, SHIFT = 8;   // Cmd: with Ctrl a Mac makes it a right click
+  await page.eval(`__app.shows(0); L.rest()`);
+  await click(1, CTRL); await click(3, CTRL); await click(1, CTRL);
+  check('Cmd adds and takes away one, and shows none', await state() === '3; 0', await state());
+  await click(4, SHIFT);
+  check('Shift selects from the last one up to it', await state() === '1,2,3,4; 0', await state());
+  await key('a', { ctrl: true });
+  check('Ctrl A selects all', await state() === '0,1,2,3,4; 0', await state());
+  await page.eval(`__app.openPage('export')`);
+  await key('Escape');
+  check('Esc closes the page first', await page.eval('__app.pageOpen()') !== 'export' && await state() === '0,1,2,3,4; 0');
+  await key('Escape');
+  check('and then ends the selection', await state() === '; 0', await state());
+  await click(2, SHIFT);
+  check('Shift starts at the shown photo', await state() === '0,1,2; 0', await state());
+  await click(4);
+  check('a click shows the photo and ends the selection', await state() === '; 4', await state());
+  await click(1, CTRL); await click(2, CTRL);
+  await key('Delete');
+  await page.eval('L.rest()');
+  check('Delete removes the selected ones', await page.eval('__app.photoCount()') === 3 && await state() === '; 2', await state());
+  await page.eval(`document.querySelector('${P.panel} button').focus()`);
+  await key('a', { ctrl: true });
+  check('Ctrl A elsewhere selects no photo', await state() === '; 2', await state());
+}
+
+async function severalTouch({ page, check, spot, tap }) {
+  const state = () => page.eval(`__app.picked() + '; ' + __app.shown()`);
+  const hold = async (n) => {
+    const { x, y } = await spot(P.rollItem(n));
+    await page.drag([{ x, y }, { x, y }], { end: 'hold' });
+    await page.waitFor('__app.menuShown()', 'the menu', 3000);
+    await page.release();
+    await page.eval('L.rest()');
+  };
+  await page.eval(`__app.language('en'); __app.openPage('edit'); __app.shows(0); L.rest()`);
+  await tap(P.rollMore);
+  await tap(P.menuItem('select'));
+  await tap(P.rollItem(2)); await tap(P.rollItem(3)); await tap(P.rollItem(2)); await tap(P.rollItem(1));
+  check('taps select and take back', await state() === '0,1,3; 0', await state());
+  await hold(3);
+  const menu = await page.eval('__app.menuText()');
+  check('holding a selected photo opens the menu for all of them', /^3 photos/.test(menu) && /2 selected/.test(menu) && /these 3/.test(menu) && !/Select several/.test(menu), menu);
+  check('and the hold itself selects nothing', await state() === '0,1,3; 0', await state());
+  await page.eval('__app.closeMenu()');
+  await hold(4);
+  const other = await page.eval('__app.menuText()');
+  check('holding another one means that one', /^photo-4/.test(other) && /3 selected/.test(other), other);
+  await tap(P.menuItem('look-selected'));
+  check('and leaves the selection', await state() === '0,1,3; 0', await state());
+  for (const n of [0, 1, 3]) await tap(P.rollItem(n));
+  check('with none left more can be selected', /0/.test(await page.eval('__app.pickedText()')), await page.eval('__app.pickedText()'));
+  await page.eval(`history.back()`); await sleep(200);
+  check('Back ends it', await page.eval(`!__app.pickedText() && __app.photoCount() === 5`));
+  await tap(P.rollItem(2));
+  check('and a tap shows a photo again', await state() === '; 2', await state());
+}
+
+async function collageEmpty({ page, check, tap }) {
+  await page.eval(`__app.openPage('collage'); L.rest()`);
+  await tap(P.layout('h2'));
+  const off = await page.eval(`document.querySelector('${P.slot(1)} input').disabled`);
+  await page.eval('L.photos(1)');
+  check('its field waits for the first photo', off && !await page.eval(`document.querySelector('${P.slot(1)} input').disabled`));
 }
 
 // Real files over real elements: what is not caught makes the browser leave.

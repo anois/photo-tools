@@ -22,7 +22,8 @@ export const SELECTORS = {
   shareDownload: '#share-download',
   shareClose: '#share-close',
   toast: '#toast',
-  toastUndo: '#toast .toast-undo'
+  toastUndo: '#toast .toast-undo',
+  toastAction: '#toast .toast-action'
 };
 
 // Controls the suites use by hand, by meaning.
@@ -37,7 +38,8 @@ export const PLACES = {
   cropFrame: '#crop-frame', cropMain: '#crop-reset, #crop-done', cropChips: '#crop-chips', cropFields: '#crop-custom', cropWide: '#crop-w', cropHigh: '#crop-h', cropOk: '#crop-custom-ok', cropBack: '#crop-custom-back', cropBad: '#crop-bad', cropCustom: '#crop-chips [data-val=custom]', cropEdges: '#crop-frame > :is([data-side=t], [data-side=b], [data-side=l], [data-side=r])', angleLabel: '#crop-angle-label', sliders: '#panel input[type=range]',
   strip: '#bench-strip-btn', before: '#bench-proof-btn', sealField: '#signature-drop', sealBox: '#seal-box', sealGrips: '#seal-box > :not([hidden])',
   sealGrip: { size: '#seal-box > :not([hidden], [data-grip=turn])', turn: '#seal-box > [data-grip=turn]' },
-  sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`,
+  sealMain: '#signature-drop, #signature-opacity, #signature-clear-btn', rollItem: (n) => `#thumb-rail [data-idx="${n}"]`, rollMore: '#rail-more', rollMenu: '#roll-menu', picked: '#rail-selected', onlyThis: '#look-only',
+  menuItem: (action) => `#roll-menu [data-action="${action}"]`, layout: (name) => `#collage-layout [data-val="${name}"]`, slot: (n) => `#collage-slots > :nth-child(${n})`,
   menus: ['#more-menu', '#roll-menu'],
   dialogs: ['#changelog-modal', '#share-modal', '#s3-modal']
 };
@@ -49,6 +51,7 @@ export const HIDDEN = [
   '.field-reset',                                  // only with a value of your own
   '#template-strip [data-val="passport"]',         // only on photos that have it from before 2.0
   '#custom-bg-clear-btn',                          // nothing to remove yet
+  '#rail-selected[hidden]',                        // only with photos selected
   '[data-with-sticker][hidden], [data-with-sticker][hidden] *'
 ];
 // Not on every screen: only upright phones have two heights, and phones have
@@ -353,10 +356,22 @@ export function adapt(win) {
     saveLook(name) { win.prompt = () => name; press('#look-save-btn'); },
     savedLook: () => press('#look-user-list .look-user-row-use'),   // the first
     deleteLook: () => press('#look-user-list .look-user-row-action.is-danger'),
-    remove: (n) => app('removeFile')(n),
+    remove: (...ns) => app('removeFiles')(ns.map((n) => app('state').files[n])),
+    // ── several photos ──
+    pressPhoto: (n, keys = {}) => $(PLACES.rollItem(n)).dispatchEvent(new win.MouseEvent('click', { bubbles: true, ...keys })),
+    picked: () => [...win.document.querySelectorAll('#thumb-rail [aria-selected=true]')].map((e) => Number(e.dataset.idx)).join(),
+    pickedText: () => { const b = $(PLACES.picked); return b.hidden ? '' : b.innerText.trim(); },
+    menuText: () => $('#roll-menu').innerText,
+    menuPress: (action) => { const b = $(`#roll-menu [data-action="${action}"]`); if (b.hidden || b.disabled) throw new Error(`no ${action} in the menu`); b.click(); },
+    moreMenu: () => press(PLACES.rollMore),
+    onlyThis: (on) => { const box = $(PLACES.onlyThis); if (box.checked !== on) box.click(); },
+    look: (n) => press(SELECTORS.lookTile(n)),
     beginStep: () => app('HISTORY').begin(),
-    toast: () => ({ shown: !$(SELECTORS.toast).hidden, undo: !$(SELECTORS.toastUndo).hidden, text: $(SELECTORS.toast).querySelector('.toast-text').textContent }),
+    toast: () => ({ shown: !$(SELECTORS.toast).hidden, undo: !$(SELECTORS.toastUndo).hidden, action: !$(SELECTORS.toastAction).hidden, text: $(SELECTORS.toast).querySelector('.toast-text').textContent }),
     pressToastUndo: () => press(SELECTORS.toastUndo),
+    pressToastAction: () => press(SELECTORS.toastAction),
+    async fillSlot(f, n = 0) { pick(`${PLACES.slot(n + 1)} input`, [f]); await pause(200); },
+    looksKept: () => Object.keys(app('loadPresets()')).join(),
     say: (key, mode) => app('setStatus')(key, mode),
     openMenu(n) { $(`#thumb-rail [data-idx="${n}"]`).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); },
     menuShown: () => !$('#roll-menu').hidden,
